@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"path"
+	"strings"
 
 	"github.com/Alexis-Marcel/eriphe-system/core/nodefile"
 )
@@ -101,5 +101,19 @@ func (s *Store) NodeFile(id string) (io.ReadSeekCloser, nodefile.Meta, error) {
 	return f, m, nil
 }
 
-// fileExt is a stored file's extension, from its name.
-func fileExt(name string) string { return path.Ext(name)[1:] }
+// FreeTitle is base, or base with « 2 », « 3 »… when a node has that
+// title already: a file node a link names by its title opens that one.
+func (s *Store) FreeTitle(base string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	base = strings.TrimSpace(base)
+	for n := 1; ; n++ {
+		t := base
+		if n > 1 {
+			t = fmt.Sprintf("%s %d", base, n)
+		}
+		if id, err := byTitleKey(s.db, nodefile.LinkKey(t), ""); err != nil || id == "" {
+			return t
+		}
+	}
+}

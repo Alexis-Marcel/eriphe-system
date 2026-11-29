@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -73,17 +74,17 @@ func sinkCore(t *testing.T) (*core, *fakeSink) {
 // the card and the log keep its reference, the server gets its bytes.
 func TestToolTakesNodeFile(t *testing.T) {
 	c, sink := sinkCore(t)
-	d, err := c.nodes.Create(nodestore.New{Title: "Recette", Author: byBrain})
+	pdf := []byte("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n")
+	d, err := c.nodes.CreateFile(nodestore.New{Title: "Recette", Author: byBrain}, bytes.NewReader(pdf), "pdf")
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := d.Node.Meta.ID
-	pdf := []byte("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n")
-	name, err := c.nodes.PutFile(id, byBrain, "pdf", pdf)
+	ref := id
+	plain, err := c.nodes.Create(nodestore.New{Title: "Sans fichier", Author: byBrain})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref := "media:" + id + "/" + name
 	u := c.pool.get("sink")
 	call := func(in map[string]any) *mcp.CallToolResult {
 		t.Helper()
@@ -110,7 +111,7 @@ func TestToolTakesNodeFile(t *testing.T) {
 	}
 
 	// Without a ticket: refused, nothing read nor sent.
-	in := map[string]any{"document": ref, "title": "media:" + id + "/" + name}
+	in := map[string]any{"document": ref, "title": id}
 	if res := call(in); !res.IsError || len(sink.calls()) != 0 {
 		t.Fatalf("no ticket = %+v", res)
 	}
@@ -137,10 +138,10 @@ func TestToolTakesNodeFile(t *testing.T) {
 	for _, bad := range []string{
 		"data:application/pdf;base64,JVBERi0=", // bytes of the caller's own
 		"/etc/passwd",
-		"media:" + name, // without the node
-		"media:" + id + "/../" + name,
-		"media:" + id + "/med_00000000000000000000000000000000.pdf", // no such file
-		"media:nope/" + name, // no such node
+		"media:" + id + "/med_00000000000000000000000000000000.pdf", // format 4's reference
+		"../" + id,
+		plain.Node.Meta.ID, // a node that carries no file
+		"nope",             // no such node
 	} {
 		in := map[string]any{"document": bad}
 		c.store.recordDecision("t-1", "p1", "mcp__sink__send", in, decideAllow, byUser, "")
@@ -160,29 +161,29 @@ func TestToolTakesNodeFile(t *testing.T) {
 // A card's yes sends the file too, its call kept with the reference.
 func TestCardCallTakesNodeFile(t *testing.T) {
 	c, sink := sinkCore(t)
-	d, err := c.nodes.Create(nodestore.New{Title: "Facture", Author: byBrain})
-	if err != nil {
-		t.Fatal(err)
-	}
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
-	name, err := c.nodes.PutFile(d.Node.Meta.ID, byBrain, "png", png)
+	d, err := c.nodes.CreateFile(nodestore.New{Title: "Facture", Author: byBrain}, bytes.NewReader(png), "png")
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(map[string]any{"document": "media:" + d.Node.Meta.ID + "/" + name})
+	plain, err := c.nodes.Create(nodestore.New{Title: "Sans fichier", Author: byBrain})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"document": d.Node.Meta.ID})
 	var allowed map[string]any
 	if _, _, code, why := c.catalogCall(context.Background(), "mcp__sink__send", string(raw), func(in map[string]any) { allowed = in }); code != "" {
 		t.Fatalf("card call = %s %s", code, why)
 	}
-	if !strings.HasPrefix(allowed["document"].(string), "media:") {
+	if allowed["document"] != d.Node.Meta.ID {
 		t.Errorf("decision kept %v", allowed)
 	}
 	got := sink.calls()
 	if len(got) != 1 || got[0]["document"] != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(png) {
 		t.Fatalf("sent = %+v", got)
 	}
-	// A file gone meanwhile: the call does not run.
-	raw, _ = json.Marshal(map[string]any{"document": "media:" + d.Node.Meta.ID + "/med_00000000000000000000000000000000.png"})
+	// A node that carries no file: the call does not run.
+	raw, _ = json.Marshal(map[string]any{"document": plain.Node.Meta.ID})
 	if _, _, code, _ := c.catalogCall(context.Background(), "mcp__sink__send", string(raw), func(map[string]any) { t.Error("recorded") }); code != callWhyGone {
 		t.Errorf("gone file = %q", code)
 	}

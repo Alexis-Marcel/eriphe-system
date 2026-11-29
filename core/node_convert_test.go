@@ -91,7 +91,7 @@ func TestBlockTablesDropped(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("not a node"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openNodes(cfg, st.db)
+	s, err := openNodes(cfg, st.db, "fr")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestBlockTablesDropped(t *testing.T) {
 		t.Fatal("dropped while a node does not read")
 	}
 	os.Remove(bad)
-	s, err = openNodes(cfg, st.db)
+	s, err = openNodes(cfg, st.db, "fr")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestBlockTablesDropped(t *testing.T) {
 		}
 	}
 	// Opened again, nothing to drop: no error.
-	s, err = openNodes(cfg, st.db)
+	s, err = openNodes(cfg, st.db, "fr")
 	if err != nil {
 		t.Fatal(err)
 	}

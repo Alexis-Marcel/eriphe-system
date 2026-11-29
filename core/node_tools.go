@@ -67,7 +67,7 @@ type brainNodeSetIn struct {
 	Done        *bool  `json:"done,omitempty" jsonschema:"true once what it is for is reached; false when it comes back"`
 	// Parent is a pointer: "" moves the node to the top.
 	Parent *string        `json:"parent,omitempty" jsonschema:"the node it becomes a part of, never itself nor one below it; \"\" for the top"`
-	Props  map[string]any `json:"props,omitempty" jsonschema:"properties to set: a text, a number, a date (2026-10-01), a [[link]] or a list of them; null removes one; tags is a list (cuisine/recette); an attachment's id (att_…, an image or a PDF) keeps that file in the node (media:…)"`
+	Props  map[string]any `json:"props,omitempty" jsonschema:"properties to set: a text, a number, a date (2026-10-01), a [[link]] or a list of them; null removes one; tags is a list (cuisine/recette); an attachment's id (att_…, an image or a PDF) keeps that file as a node of its own, linked from the property ([[its title]])"`
 }
 
 type nodeShowIn struct {
@@ -461,7 +461,7 @@ func (c *core) brainNodeSet(in brainNodeSetIn) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		props, media, err := c.nodeAttach(id, cur.Node.Meta, in.Props) // an attachment's id: kept in the node's files
+		props, media, err := c.nodeAttach(id, cur.Node.Meta, in.Props) // an attachment's id: kept as a file node, linked
 		if err != nil {
 			return nil, err
 		}
@@ -469,8 +469,8 @@ func (c *core) brainNodeSet(in brainNodeSetIn) (map[string]any, error) {
 			if cur, err = c.nodes.Read(id, 0); err != nil {
 				return nil, err
 			}
-			out["media"] = media
-			out["note"] = "Kept in the node: its page shows it, node_find columns give it."
+			out["files"] = media
+			out["note"] = "Each kept as a file node, linked from the property: the page shows it."
 		}
 		tainted := len(c.turnTaint()) > 0
 		d, err := c.nodes.Change(id, cur.Version.Hash, byBrain, func(n *nodefile.Node) error {

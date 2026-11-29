@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -27,9 +29,9 @@ func postTaskMedia(t *testing.T, c *core, task, node, secret string, body []byte
 	return rec.Code, rec.Body.String()
 }
 
-// A task's capture is kept in its own node's files, never another's; a
-// property of that node shows it through eriphe-core, signed for that
-// node only: it carries nothing out.
+// A task's capture becomes a file node under its own node, never
+// another's; the page shows it through eriphe-core, signed for that node
+// and that file only: it carries nothing out.
 func TestTaskMediaInItsNode(t *testing.T) {
 	tw, _ := graphWeb(t)
 	c := tw.c
@@ -52,7 +54,7 @@ func TestTaskMediaInItsNode(t *testing.T) {
 		{"t-none", mine, "device-secret", capturedPNG, http.StatusForbidden}, // no node of its own
 		{"t-cap", other, "device-secret", capturedPNG, http.StatusForbidden}, // not its node
 		{"t-cap", mine, "device-secret", []byte("<svg onload=x>"), http.StatusUnsupportedMediaType},
-		{"t-cap", mine, "device-secret", make([]byte, nodestore.MaxFile+1), http.StatusRequestEntityTooLarge},
+		{"t-cap", mine, "device-secret", make([]byte, captureMax+1), http.StatusRequestEntityTooLarge},
 	} {
 		if code, body := postTaskMedia(t, c, x.task, x.node, x.secret, x.body); code != x.want {
 			t.Errorf("%s → %s: %d %s, want %d", x.task, x.node, code, body, x.want)
@@ -62,41 +64,54 @@ func TestTaskMediaInItsNode(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("kept: %d %s", code, body)
 	}
-	var got struct{ Src, Type string }
+	var got struct{ Node, Title, Type string }
 	json.Unmarshal([]byte(body), &got)
-	name, ok := strings.CutPrefix(got.Src, mediaScheme)
-	if !ok || !nodestore.ValidFileName(name) || got.Type != "image/png" {
+	if got.Title != "Capture · Prod" || got.Type != "image/png" {
 		t.Fatalf("answered %s", body)
 	}
-	if b, err := c.nodes.File(mine, name); err != nil || !bytes.Equal(b, capturedPNG) {
-		t.Fatalf("not in its node: %v", err)
+	sum, err := c.nodes.Get(got.Node)
+	if err != nil || sum.Parent != mine || !sum.External || sum.TitleExternal() {
+		t.Fatalf("its file node %+v %v", sum, err)
+	}
+	f, m, err := c.nodes.NodeFile(got.Node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(f)
+	f.Close()
+	if !bytes.Equal(b, capturedPNG) || !nodefile.ValidFileName(m.File) {
+		t.Fatalf("its file %q %+v", b, m)
+	}
+	// A second capture takes another title.
+	if _, body := postTaskMedia(t, c, "t-cap", mine, "device-secret", capturedPNG); !strings.Contains(body, "Capture · Prod 2") {
+		t.Errorf("again: %s", body)
 	}
 
-	// Named by a property of its node, the page shows it through
-	// eriphe-core.
-	nameIt := func(id string) string {
-		t.Helper()
-		d, _ := c.nodes.Read(id, 0)
-		if _, err := c.nodes.Change(id, d.Version.Hash, byBrain, func(n *nodefile.Node) error { return n.Meta.SetProp("capture", got.Src) }); err != nil {
-			t.Fatal(err)
-		}
-		p, err := tw.w.nodePageOf(id, 0, "fr")
-		if err != nil || len(p.Props) != 1 || len(p.Props[0].Media) != 1 {
-			t.Fatalf("page %+v %v", p, err)
-		}
-		return p.Props[0].Media[0].Src
+	// Embedded in its node's page, the page shows it through eriphe-core.
+	d, _ := c.nodes.Read(mine, 0)
+	if _, err := c.nodes.Change(mine, d.Version.Hash, byBrain, func(n *nodefile.Node) error { return n.CodeBody("![[" + got.Title + "]]\n") }); err != nil {
+		t.Fatal(err)
 	}
-	code, img, h := tw.do("GET", nameIt(mine), nil, nil)
+	p, err := tw.w.nodePageOf(mine, 0, "fr")
+	ref := p.Refs[got.Title]
+	if err != nil || ref.ID != got.Node || ref.File == nil || !ref.File.Image {
+		t.Fatalf("page refs %+v %v", p.Refs, err)
+	}
+	code, img, h := tw.do("GET", ref.File.Src, nil, nil)
 	if code != http.StatusOK || img != string(capturedPNG) || h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("served %d %q %v", code, img, h)
 	}
-	// Another node naming the same file shows nothing of it: it is
-	// signed for its own node, where there is no such file.
-	if code, _, _ := tw.do("GET", nameIt(other), nil, nil); code != http.StatusNotFound {
-		t.Errorf("another node's file served: %d", code)
+	// A range is served: a video seeks.
+	if code, part, _ := tw.do("GET", ref.File.Src, nil, map[string]string{"Range": "bytes=0-3"}); code != http.StatusPartialContent || part != string(capturedPNG[:4]) {
+		t.Errorf("range: %d %q", code, part)
 	}
 	// A signature is for its address only.
-	if code, _, _ := tw.do("GET", "/espace/media?u=media:"+other+"/"+name+"&s=x", nil, nil); code != http.StatusForbidden {
+	if code, _, _ := tw.do("GET", "/espace/media?u=file:"+other+"/"+m.File+"&s=x", nil, nil); code != http.StatusForbidden {
 		t.Errorf("unsigned: %d", code)
+	}
+	// Another node, even signed, carries no such file.
+	at := fileScheme + other + "/" + m.File
+	if code, _, _ := tw.do("GET", mediaPath+"?"+url.Values{"u": {at}, "s": {c.mediaSign(at)}}.Encode(), nil, nil); code != http.StatusNotFound {
+		t.Errorf("another node's file served: %d", code)
 	}
 }

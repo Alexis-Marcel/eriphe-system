@@ -24,7 +24,7 @@ func nodeWrite(c *core, id, body, expect, author string) (*nodestore.Doc, error)
 // links included.
 func TestNodesRefuseSecretsOnly(t *testing.T) {
 	cfg := &Config{DB: filepath.Join(t.TempDir(), "core.db")}
-	s, err := openNodes(cfg, nil)
+	s, err := openNodes(cfg, nil, "fr")
 	if err != nil {
 		t.Fatal(err)
 	}
