@@ -147,13 +147,27 @@ func (c *core) tryLook(ctx context.Context, s monitorSpec) (tried, error) {
 	return t, nil
 }
 
-// triedLent tells whether a grant lends what a poll reads: its tool, or
-// its server for a resource.
-func triedLent(grant []string, s monitorSpec) bool {
+// triedLent tells whether a task's grant lends what a poll reads, and not
+// held back (lend.go: nothing of a tool lent held is read before the
+// user's yes): its tool, or its server for a resource.
+func triedLent(grant []string, lent []ResourceRef, s monitorSpec) bool {
 	if s.Tool != "" {
-		return grantAllows(grant, s.Server, s.Tool)
+		return grantAllows(grant, s.Server, s.Tool) && !heldTool(lent, s.Server, s.Tool)
 	}
-	return slices.Contains(grantServers(grant), s.Server)
+	if !slices.Contains(grantServers(grant), s.Server) {
+		return false
+	}
+	held := false // its server lent held only
+	for _, e := range lent {
+		if e.Kind != resTool || strings.SplitN(e.Ref, ".", 2)[0] != s.Server {
+			continue
+		}
+		if !e.Hold {
+			return true
+		}
+		held = true
+	}
+	return !held
 }
 
 // tryMonitorSaid is a task's try (skill_maker.go): a monitor of the
@@ -161,7 +175,7 @@ func triedLent(grant []string, s monitorSpec) bool {
 // written. For a monitor that has looked, it also says whether a look now
 // would find a change. It reads only what the task is lent (grant), and a
 // server not trusted taints the task, as a call of its tool would.
-func (c *core) tryMonitorSaid(ctx context.Context, task string, grant []string, name string, s monitorSpec) (map[string]any, error) {
+func (c *core) tryMonitorSaid(ctx context.Context, task string, grant []string, lent []ResourceRef, name string, s monitorSpec) (map[string]any, error) {
 	var m *monitor
 	if name != "" && s.Server == "" {
 		var err error
@@ -170,8 +184,8 @@ func (c *core) tryMonitorSaid(ctx context.Context, task string, grant []string, 
 		}
 		s = m.Spec
 	}
-	if s.Way == wayPoll && !triedLent(grant, s) {
-		return map[string]any{"works": false, "error": fmt.Sprintf("%s is not lent to you: you try only what you are lent; propose it with write_monitor, the user's yes on its card turns it on", s.source())}, nil
+	if s.Way == wayPoll && !triedLent(grant, lent, s) {
+		return map[string]any{"works": false, "error": fmt.Sprintf("%s is not lent to you, or lent held back: you try only what you are lent outright; propose it with write_monitor, the user's yes on its card turns it on", s.source())}, nil
 	}
 	if s.Way == wayPoll && s.Tool != "" && (m == nil || m.State == monitorProposed) && c.monitorWhy(s) == "" {
 		// A try is a call before any yes. A read on approval waits for the

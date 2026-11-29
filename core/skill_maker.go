@@ -60,7 +60,7 @@ func proposedWords(kind string) string {
 
 // registerSkillMakerTools gives a task that makes skills their tools, on
 // its eriphe-nodes.
-func registerSkillMakerTools(s *mcp.Server, c *core, task string, grant []string) {
+func registerSkillMakerTools(s *mcp.Server, c *core, task string, grant []string, lent []ResourceRef) {
 	registerSkillTools(s, c)    // list_skills, read_skill
 	registerSkillRunsTool(s, c) // skill_runs (skill_report.go)
 	registerMonitorTools(s, c)  // monitors
@@ -79,7 +79,7 @@ func registerSkillMakerTools(s *mcp.Server, c *core, task string, grant []string
 		})
 	tool(s, "try_monitor", "Try a monitor once, writing nothing: one of the user's by name, or a draft as write_monitor's, of a tool or a server you are lent. It says what its path extracts, or why not; a read on approval is not tried before the user's yes (propose it); for changed, moves_by_itself says the value moves on its own (a time in the path).",
 		func(ctx context.Context, in tryMonitorIn) (map[string]any, error) {
-			return c.tryMonitorSaid(ctx, task, grant, strings.TrimSpace(in.Name), monitorSpec{Way: wayPoll, Server: in.Server, Tool: in.Tool, Resource: in.Resource, Args: in.Args,
+			return c.tryMonitorSaid(ctx, task, grant, lent, strings.TrimSpace(in.Name), monitorSpec{Way: wayPoll, Server: in.Server, Tool: in.Tool, Resource: in.Resource, Args: in.Args,
 				Cond: strings.TrimSpace(in.Cond), Path: in.Path, ID: in.ID, Above: in.Above, Below: in.Below})
 		})
 }

@@ -265,7 +265,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 			})
 	}
 	if c.taskMakesSkills(t.ID) && c.runOfTask(t.ID) == nil {
-		registerSkillMakerTools(s, c, t.ID, w.grant) // skill_maker.go
+		registerSkillMakerTools(s, c, t.ID, w.grant, t.Resources) // skill_maker.go
 	}
 	if r := c.runOfTask(t.ID); r != nil {
 		tool(s, "since", "What happened since a time, oldest first: tasks, Eriphe's notifications (sent, held for later, dropped), intentions, messages, the event journal. t: an RFC3339 time, YYYY-MM-DD or YYYY-MM-DDTHH:MM, away (since the user left) or last_run (since this skill's previous run). What someone else wrote is listed, not quoted. Use it for a brief: what waits for the user is there.",

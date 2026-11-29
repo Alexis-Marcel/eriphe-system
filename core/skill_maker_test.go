@@ -96,7 +96,7 @@ func TestMakeSkillsTaskProposes(t *testing.T) {
 }
 
 // A tainted task's proposal says so on its card; a try reads only what
-// the task is lent.
+// the task is lent outright, never what it is lent held back.
 func TestMakeSkillsTaskTaintedAndLent(t *testing.T) {
 	c, _, _ := viewCore(t)
 	home := mustNode(t, c, nodestore.New{Title: "Mes mails", Description: "Les mails à traiter."})
@@ -104,6 +104,16 @@ func TestMakeSkillsTaskTaintedAndLent(t *testing.T) {
 	out := mustNodes(t, c, task.ID, "try_monitor", map[string]any{"server": "monitor", "tool": "alerts"})
 	if out["works"] != false || !strings.Contains(out["error"].(string), "not lent") {
 		t.Fatalf("a try of what it is not lent: %v", out)
+	}
+	held, _ := launched(t, c, map[string]any{"title": "Écrire le tri", "ask": "Propose le skill.", "node": home, "make_skills": true,
+		"resources": []any{map[string]any{"kind": "tool", "ref": "monitor", "hold": true}}})
+	for _, try := range []map[string]any{
+		{"server": "monitor", "tool": "alerts"},
+		{"server": "monitor", "resource": "monitor://received", "cond": "new", "path": "messages", "id": "id"},
+	} {
+		if out := mustNodes(t, c, held.ID, "try_monitor", try); out["works"] != false {
+			t.Errorf("a try of a tool lent held back: %v", out)
+		}
 	}
 	c.taskRead(task.ID, "mail.read")
 	mustNodes(t, c, task.ID, "write_skill", map[string]any{"name": "jour", "description": "Le point du jour.", "instructions": "Fais le point.", "when": "time daily 08:00"})
@@ -155,4 +165,69 @@ func taskToolNames(t *testing.T, c *core, task string) []string {
 		names = append(names, tl.Name)
 	}
 	return names
+}
+
+// A change of a monitor already approved, proposed by a task, gets a card
+// of its own, shown at once in the node the task works for: the first was
+// decided, the change waits while the approved one looks.
+func TestMakeSkillsTaskChangesAMonitor(t *testing.T) {
+	c, _, _ := viewCore(t)
+	home := mustNode(t, c, nodestore.New{Title: "La prod", Description: "Ce qu'on surveille de la prod."})
+	task, _ := launched(t, c, map[string]any{"title": "Surveiller la prod", "ask": "Propose la surveillance.", "node": home,
+		"make_skills": true, "resources": []any{map[string]any{"kind": "tool", "ref": "monitor"}}})
+	spec := map[string]any{"name": "etat", "server": "monitor", "tool": "status", "args": map[string]any{"service": "web"}, "every": "5m"}
+	ref, _ := mustNodes(t, c, task.ID, "write_monitor", spec)["card"].(string)
+	card := func() (id int64, state string) {
+		c.store.db.QueryRow(`SELECT id, state FROM convo_cards WHERE ref = ?`, ref).Scan(&id, &state)
+		return
+	}
+	first, state := card()
+	if first == 0 || state != cardPending {
+		t.Fatalf("its card: %d %s", first, state)
+	}
+	if _, err := c.decideCard(context.Background(), first, true, "click"); err != nil {
+		t.Fatal(err)
+	}
+	spec["every"] = "15m"
+	if again, _ := mustNodes(t, c, task.ID, "write_monitor", spec)["card"].(string); again != ref {
+		t.Fatalf("its change's card %q, want %q", again, ref)
+	}
+	if id, state := card(); id == first || state != cardPending {
+		t.Fatalf("the change has no card of its own: id %d (first %d) %s", id, first, state)
+	}
+	if got := c.cardNodes(ref); !slices.Equal(got, []string{home}) {
+		t.Fatalf("the change's card waits in %v", got)
+	}
+	if m, _ := c.monitorNamed("etat"); m.State != monitorOn || m.Pending == nil {
+		t.Fatalf("the approved one should look while its change waits: %+v", m)
+	}
+}
+
+// What a try may read: lent outright, its tool or its server for a
+// resource; never what is lent held back only.
+func TestTriedLent(t *testing.T) {
+	tool := monitorSpec{Server: "monitor", Tool: "alerts"}
+	res := monitorSpec{Server: "monitor", Resource: "monitor://received"}
+	outright := []ResourceRef{{Kind: resTool, Ref: "monitor"}}
+	held := []ResourceRef{{Kind: resTool, Ref: "monitor", Hold: true}}
+	both := []ResourceRef{{Kind: resTool, Ref: "monitor.alerts"}, {Kind: resTool, Ref: "monitor", Hold: true}}
+	for _, tc := range []struct {
+		grant []string
+		lent  []ResourceRef
+		s     monitorSpec
+		want  bool
+	}{
+		{[]string{"monitor"}, outright, tool, true},
+		{[]string{"monitor"}, outright, res, true},
+		{[]string{"monitor"}, held, tool, false},
+		{[]string{"monitor"}, held, res, false},
+		{[]string{"monitor.alerts", "monitor"}, both, tool, true},
+		{[]string{"monitor.alerts", "monitor"}, both, res, true},
+		{nil, nil, tool, false},
+		{[]string{"other"}, nil, res, false},
+	} {
+		if got := triedLent(tc.grant, tc.lent, tc.s); got != tc.want {
+			t.Errorf("triedLent(%v, %v, %s) = %v, want %v", tc.grant, tc.lent, tc.s.source(), got, tc.want)
+		}
+	}
 }

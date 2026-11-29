@@ -2327,8 +2327,8 @@ proposing it, propose once, never call it in force).
   brain is told by an event of that node, in code's words. Its `card:` line in the node it works
   for takes the card there (#799). Nothing runs before the user's yes. A tainted task's proposal
   is marked so (`taskTaint`).
-- **A try reads only what the task is lent** (`triedLent`: its tool, or its server for a
-  resource), and a server not trusted taints the task as the read itself would; a read on
+- **A try reads only what the task is lent outright** (`triedLent`: its tool, or its server for a
+  resource; never a tool lent [held back](#resources)), and a server not trusted taints the task as the read itself would; a read on
   approval, or an open-web read by a tainted task, is not tried before the yes.
 
 ## Events

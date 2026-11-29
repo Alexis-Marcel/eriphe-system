@@ -211,7 +211,7 @@ func TestMonitorReadsResource(t *testing.T) {
 		}
 	}
 	mon.got = []map[string]any{{"id": "m1", "subject": "Newsletter"}}
-	if out, err := c.tryMonitorSaid(context.Background(), makerTask, makerGrant, "", spec); err != nil || out["works"] != true {
+	if out, err := c.tryMonitorSaid(context.Background(), makerTask, makerGrant, nil, "", spec); err != nil || out["works"] != true {
 		t.Fatalf("try %v, %v", out, err)
 	}
 	if err := c.saveMonitor("mails", spec); err != nil {
@@ -495,64 +495,6 @@ func TestTryMonitorTool(t *testing.T) {
 	}
 	if out, _ = tryMonitor(t, c, map[string]any{"name": "absent"}); out != nil && out["works"] == true {
 		t.Fatalf("an unknown monitor: %v", out)
-	}
-}
-
-// A change of a monitor already approved gets its card again: the first
-// card was decided under an old message, and the new proposal waits on it
-// with this turn's message (or queued, after an update).
-func TestMonitorChangeCardAgain(t *testing.T) {
-	c, _, _ := pollCore(t)
-	spec := monitorSpec{Server: "monitor", Tool: "status", Args: map[string]any{"service": "web"}, Every: 5}
-	c.turnMonitor("etat", spec)
-	c.attachTurnCards(3)
-	m, _ := c.monitorNamed("etat")
-	ref := proposalRef(cardMonitor, m.ID)
-	card := func() (id int64, seq, turn int, state string) {
-		c.store.db.QueryRow(`SELECT id, seq, turn, state FROM convo_cards WHERE ref = ?`, ref).Scan(&id, &seq, &turn, &state)
-		return
-	}
-	first, seq, _, _ := card()
-	if seq != 3 {
-		t.Fatalf("the first card is not with its message: %d", seq)
-	}
-	if _, err := c.decideCard(context.Background(), first, true, "click"); err != nil {
-		t.Fatal(err)
-	}
-	spec.Every = 15
-	c.turnMonitor("etat", spec)
-	id, seq, turn, state := card()
-	if id == first || state != cardPending || seq != 0 || turn != 1 {
-		t.Fatalf("the change has no card of its own: id %d (first %d) seq %d turn %d %s", id, first, seq, turn, state)
-	}
-	c.attachTurnCards(7)
-	if _, seq, _, _ := card(); seq != 7 {
-		t.Fatalf("the change's card is not with this turn's message: %d", seq)
-	}
-	// The first card stays decided under its message, and says no proposal.
-	old, err := c.card(first)
-	if err != nil || old.Seq != 3 || old.State != cardApproved {
-		t.Fatalf("the first card moved: %+v, %v", old, err)
-	}
-	if x, _ := c.liveCard(old); x.State != cardApproved {
-		t.Fatalf("the first card reads the new proposal: %+v", x)
-	}
-	// The new card's Oui is its own.
-	if x, err := c.decideCard(context.Background(), id, true, "click"); err != nil || x.ID != id || x.State != cardApproved {
-		t.Fatalf("the change's Oui: %+v, %v", x, err)
-	}
-	if m, _ := c.monitorNamed("etat"); m.Pending != nil || m.Spec.Every != 15 {
-		t.Fatalf("the change was not applied: %+v", m)
-	}
-
-	// A change waiting under a decided card: the sync gives it a card.
-	spec.Every = 30
-	c.turnMonitor("etat", spec)
-	c.cardsTurnEnded()
-	c.store.db.Exec(`UPDATE convo_cards SET state = ? WHERE ref = ?`, cardApproved, ref)
-	c.syncCards()
-	if _, seq, _, state := card(); state != cardPending || seq != 0 {
-		t.Fatalf("the sync left it decided: seq %d %s", seq, state)
 	}
 }
 

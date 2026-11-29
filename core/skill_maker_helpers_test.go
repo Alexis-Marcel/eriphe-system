@@ -59,7 +59,7 @@ func makerRefusal(t *testing.T, c *core, name string, args map[string]any) strin
 // makerServer is a server of the tools of a task that makes skills.
 func makerServer(c *core, task string, grant []string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: nodesServer, Version: version}, nil)
-	registerSkillMakerTools(s, c, task, grant)
+	registerSkillMakerTools(s, c, task, grant, nil)
 	return s
 }
 
@@ -89,13 +89,9 @@ func makerFor(t *testing.T, c *core, node string) string {
 }
 
 // turnSkill is write_skill's proposal raised as the brain's turn raises
-// its cards (cardProposed): for tests of how a turn's card waits.
+// its cards (cardProposed), on a core with no device nor agent to run the
+// task that would propose it: for tests of how a card waits in the turn's
+// node, where a task's card waits too (taskRaise: the node it works for).
 func (c *core) turnSkill(in writeSkillIn) (map[string]any, error) {
 	return c.writeSkill(in, nil, c.cardProposed)
-}
-
-// turnMonitor is write_monitor's proposal raised as the brain's turn
-// raises its cards (cardProposed).
-func (c *core) turnMonitor(name string, s monitorSpec) (map[string]any, error) {
-	return c.writeMonitor(name, s, nil, c.cardProposed)
 }
