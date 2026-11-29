@@ -434,15 +434,16 @@ prompts); a long call streams, within the server's `timeout`.
 
 **A node's file as an argument** (`tool_files.go`). A tool that takes a file names the arguments
 that take one in its `_meta`, `"eriphe/files": ["document"]` (or its preset, in its place). The caller
-gives such an argument as one of a node's files, `media:<node id>/<name>` (the node's
-`media:<name>` with its id before the name); the schema a task sees says so in the argument's
-description. The permission request, its ticket, the card and the decision log keep that short
-reference: once the call is allowed (a ticket, a free read, or a card's yes), and right before it
-goes upstream, core swaps it for the file's bytes as a data URI (`data:application/pdf;base64,…`),
-read from that node's files with the media's own rules (an image or a PDF, sniffed). A value that
-names no node's file, and a `data:` value of the caller's own, are refused before anything goes
-upstream; an argument the tool did not declare is never read. A node's file is 5 MiB at most, so
-such a call is ~7 MB of JSON: the device's stdio bridge takes up to 12 MiB a request.
+gives such an argument as the id of the node that carries the file (format 5,
+[docs/node-format.md](../docs/node-format.md#a-node-that-carries-a-file)); the schema a task sees
+says so in the argument's description. The permission request, its ticket, the card and the
+decision log keep that short reference: once the call is allowed (a ticket, a free read, or a card's
+yes), and right before it goes upstream, core swaps it for the file's bytes as a data URI
+(`data:application/pdf;base64,…`), read from the nodes' files (`nodestore.NodeFile`), its type from
+its name. A value that is not a node's id, a node that carries no file (or whose bytes are missing),
+and a `data:` value of the caller's own, are refused before anything goes upstream; an argument the
+tool did not declare is never read. A file past 25 MiB (`toolFileMax`) is refused: such a call is
+~34 MB of JSON. Whether an external node's file may go to a tool is #830's.
 
 **Tickets.** A call goes upstream only if its permission request was allowed (by the policy or the
 user) for that task, that tool and that exact input, within 30 minutes, once. An agent
@@ -756,11 +757,11 @@ whatever address it dials) and one client certificate per device.
 | `withdraw_proposal` | withdraw a card the brain made that still waits and the work made obsolete (`ref`): nothing of it runs, nothing is decided for the user; never a task's own ask or start ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
 | `node_settle` | decide on an exception of a work cut in steps, when woken by `[nœud <id> « title »]`: on a step `accept`, `retry` (with what to fix), `drop` or `replan` (with the `steps` that replace it); on the work, no step, `accept` (more time, or done after a final check that fails), `retry` (the final check again), `replan` (with `steps` to add) or `drop` ([Work in steps](#work-in-steps-node_stepsgo)) |
 | `page_format` | how a node's page is written, in French: the Markdown page and its conventions ([The page format tool](#the-page-format-tool-page_formatgo)) |
-| `node_open` | open a work node, for a new subject the brain's first call, before any read (a short title, a one-line « En cours : … » body, filled as the work goes): `title`, `parent` (a child of that node), `goal` (required: one line, what it is for, which guides what is written in it; `node_find` and the brain's node list give it), `body` (a Markdown page), `steps` and `budget_minutes` ([Work in steps](#work-in-steps-node_stepsgo)), `aside` (opened in the background: not shown, the bar stays); its `title` a short name of what it is about, never the user's sentence; written in a tainted turn, the node is external and its title marked; asked for a page, the brain opens it here, no card, and launches the task that composes it (a skill may then maintain it: [Live pages](#live-pages-node_homego)); its text held to 800 runes in a brain turn ([The brain's budget](#the-brains-budget-brain_budgetgo)); the same `openNode` as a task's `node_open`; by default it opens in front of the user (from the home, the bar moves into it) ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
-| `node_find` | find nodes by words of their title, goal, tags or content (any word of three letters or more is enough, the nodes that hold the most first), each with its `status`, found by words its `rank` (higher is better) and its best `passages` (3 at most, so that one node does not flood the list: `anchor`, `label`, `snippet`, the words found in `**`; [passages](../docs/node-format.md#passages)), a node whose content may be someone else's words (external, or a callout an event wrote in) giving its passages `withheld` (no excerpt, no heading; a page's or lines' anchor kept) unless `include_external`, `goal` (one line; an external node's only with `include_external`, as its columns) and `maintained` (the skills that maintain it); and/or by their `tags` (each, or one below it) and properties (`where`: `{key, op, value}`, `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing`; a number compares as a number, a date as a date, a text without case; `=` on a list holds when one value is equal), sorted (`sort` a property, `title`, `created` or `changed`; `desc`), the properties asked (`columns`) written beside each node's fields, `limit` (30, 200 at most); with neither words nor filters, those running or waiting, the heaviest first ([weight](#the-graph-workspace-the-home-page-)), then the last changed; `archived` the archived ones too; a title that may be someone else's words (an external node's, not `title_trusted`) says `title_external`, and is quoted only with `include_external`, which taints the turn (as `node_read` of such a node does); an external node's columns are `withheld` the same way. A task calls the same on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)), which taints the task instead. |
-| `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), goal, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end; an external node taints the turn |
+| `node_open` | open a work node, for a new subject the brain's first call, before any read (a short title, a one-line « En cours : … » body, filled as the work goes): `title`, `parent` (a child of that node), `description` (required: one line, what it is for, which guides what is written in it; `node_find` and the brain's node list give it), `body` (a Markdown page), `steps` and `budget_minutes` ([Work in steps](#work-in-steps-node_stepsgo)), `aside` (opened in the background: not shown, the bar stays); its `title` a short name of what it is about, never the user's sentence; written in a tainted turn, the node is external and its title marked; asked for a page, the brain opens it here, no card, and launches the task that composes it (a skill may then maintain it: [Live pages](#live-pages-node_homego)); its text held to 800 runes in a brain turn ([The brain's budget](#the-brains-budget-brain_budgetgo)); the same `openNode` as a task's `node_open`; by default it opens in front of the user (from the home, the bar moves into it) ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
+| `node_find` | find nodes by words of their title, description, tags or content (any word of three letters or more is enough, the nodes that hold the most first), each with its `status`, found by words its `rank` (higher is better) and its best `passages` (3 at most, so that one node does not flood the list: `anchor`, `label`, `snippet`, the words found in `**`; [passages](../docs/node-format.md#passages)), a node whose content may be someone else's words (external, or a callout an event wrote in) giving its passages `withheld` (no excerpt, no heading; a page's or lines' anchor kept) unless `include_external`, `description` (one line; an external node's only with `include_external`, as its columns) and `maintained` (the skills that maintain it); and/or by their `tags` (each, or one below it) and properties (`where`: `{key, op, value}`, `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing`; a number compares as a number, a date as a date, a text without case; `=` on a list holds when one value is equal), sorted (`sort` a property, `title`, `created` or `changed`; `desc`), the properties asked (`columns`) written beside each node's fields, `limit` (30, 200 at most); with neither words nor filters, those running or waiting, the heaviest first ([weight](#the-graph-workspace-the-home-page-)), then the last changed; `archived` the archived ones too; a title that may be someone else's words (an external node's, not `title_trusted`) says `title_external`, and is quoted only with `include_external`, which taints the turn (as `node_read` of such a node does); an external node's columns are `withheld` the same way. A task calls the same on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)), which taints the task instead. |
+| `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), description, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end; an external node taints the turn |
 | `node_write`, `node_edit` | replace a node's body on the version read (`expect`); or, with no version, replace a line or a piece of text found once (`old`, `new`) or move an item with its detail (`move`, `after`), refused once the line is gone ([the page](../docs/node-format.md#the-page)); each write answers what is wrong in the page (`problems`, nodefile's check: references, callouts, dates, `do:` links); `node_open`, `node_write` and `node_edit` list the `[[links]]` of the text that name no node yet (`links_waiting`): a stale write is refused, so is one on an archived node and one that changes code's fields (`external`: [node-format](../docs/node-format.md#codes-fields)); a `[its words](card:<ref>)` line places one of the node's cards ([the brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
-| `node_set` | change a node's `title` or `goal`, its properties and tags (`props`: `{"tags": ["cuisine/recette"], "temps": 15, "source": null}`, `null` removes one; set in a tainted turn, they mark the node external: [node-format](../docs/node-format.md#front-matter); an attachment's id as a value keeps that file in the node: [A file the user sent](#a-file-the-user-sent-kept-with-a-node-node_attachgo)), move it under another node (`parent`, `""` for the top; never under itself or a node below it, never a step: `nodestore.SetParent`), or set it `done` (a decision memory `source_ref` `node:<id>`, once; the event `node.done`) or not; a node a skill maintains is not set done |
+| `node_set` | change a node's `title` or `description`, its properties and tags (`props`: `{"tags": ["cuisine/recette"], "temps": 15, "source": null}`, `null` removes one; set in a tainted turn, they mark the node external: [node-format](../docs/node-format.md#front-matter); an attachment's id as a value keeps that file in the node: [A file the user sent](#a-file-the-user-sent-kept-with-a-node-node_attachgo)), move it under another node (`parent`, `""` for the top; never under itself or a node below it, never a step: `nodestore.SetParent`), or set it `done` (a decision memory `source_ref` `node:<id>`, once; the event `node.done`) or not; a node a skill maintains is not set done |
 | `node_show` | open a node's page on the user's screen (kv `node_show`, read by the page): asked at the home, the turn and the bar move into it (`moveHomeTurn`), from a node it opens beside; writes nothing |
 | `turn_home` | the user's message, said in a node's bar, is not about that node: the turn is about no node from then on, as at the home (`turnHome`, node_turn.go). What it raises waits above the bar (a card it raised already is unlinked from that node), and nothing of it is filed there; its lines stay in that node's bar, where the user reads them. At the home, or on events only, it does nothing |
 
@@ -1022,7 +1023,7 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
 - **Tools.** The brain finds a node before it opens another (`node_find`), opens one at once, with
   no card (`node_open`: a piece of work, or a page the user follows; a skill may then maintain it,
   [Live pages](#live-pages-node_homego)), reads it (`node_read`: its version's `hash`), writes it on the version it read
-  (`node_write`, `node_edit`, refused when stale: `ErrConflict`), sets its title, goal, `parent` or `done`
+  (`node_write`, `node_edit`, refused when stale: `ErrConflict`), sets its title, description, `parent` or `done`
   (`node_set`) and opens its page on the user's screen (`node_show`). It links nodes in their
   text, `[[Title]]` ([links between nodes](../docs/node-format.md#links-between-nodes)): there is no
   link tool; front-matter `links` are code's alone. Each
@@ -1099,7 +1100,7 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
   node a skill maintains is never set done (`maintainers`).
 - **Taint.** Reading a node marked external (or holding a callout marked `external`) taints
   the turn (`c.turn.taint`); a node written or opened in a tainted turn is marked external, so is
-  a title or goal it sets. Words filed in a node's trace from a tainted turn or task mark it
+  a title or description it sets. Words filed in a node's trace from a tainted turn or task mark it
   first (`markNodeExternal`, tried again when a write comes between its read and its own), then
   are written: never words without the mark; `node_find`, the context pack, the about cards and events name an
   external node by its id, never quoting its title.
@@ -1157,7 +1158,7 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
   unfiled message never counts.
 - **The context pack and the cards.** A fresh session's pack lists the nodes running and waiting
   (`activeNodes`, the heaviest first, at most 20: [weight](#the-graph-workspace-the-home-page-)), each with its card (`about_card.go`: the
-  node's line, its status, title, goal (« but : … », an external node's never quoted) and its doc's first line, then its decisions, facts, people,
+  node's line, its status, title, description (« description : … », an external node's never quoted) and its doc's first line, then its decisions, facts, people,
   intentions, cards and preferences); a turn about a node gets its card when the session does not
   hold it as it is. `since` lists the nodes changed (kind `node`: where each stands now, its title and its doc's first line; an external one's quoted only with `include_external`, the activity page quoting it marked « Contenu extérieur »), and `where_now` the nodes that wait for the user (`nodes_waiting`). The tasks panel lists the nodes
   running and waiting above the tasks (`/espace?open=node-<id>`).
@@ -1217,15 +1218,15 @@ that write nodes.
 The package `nodestore` keeps the nodes: the files are the truth, the index is for speed.
 
 - **Repository:** `nodes/` next to `core.db`, a git repository written with go-git (no git
-  binary). Files are flat: `<slug>-<id>.md`, its media in `files/<id>/`. Git versions the
-  documents only. The slug (lowercase ASCII from the title, 40 characters at most) is frozen at
+  binary). Files are flat: `<slug>-<id>.md`. Git versions the documents only; `files/<id>/` holds the media
+  of format 4, kept as they were (copied into the nodes' files at their conversion: `media.go`). The slug (lowercase ASCII from the title, 40 characters at most) is frozen at
   creation: a new title changes the front matter, never the file's name.
 - **Index:** `nodes.db` next to it, outside the repository: a pure index, made again from the files
   and the log when it is deleted, nothing lost: a node's status is not kept, it is computed
   (`node_status.go`). SQLite, its schema version in `meta` (9); a file at an older version is
   never migrated: at start it is deleted (`nodes.db`, its `-wal` and `-shm`, nothing else) and
   made again from the files and the log, and the log says so (`nodes: index at schema 8, an older
-  one: made again from the files`); a file at a newer version is refused, left as it is. Tables: `nodes` (file, title, goal, parent,
+  one: made again from the files`); a file at a newer version is refused, left as it is. Tables: `nodes` (file, title, description, parent,
   times, external, last version, the file's git hash, the title's link key, its words' row in
   `node_fts`, so a write replaces them without a scan, and `content_external`: external, or a
   callout an event wrote in), `node_links` (the front
@@ -1236,7 +1237,7 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
   [passages](../docs/node-format.md#passages)), `node_versions` (n → commit
   hash, author, time), `node_listens` (the events each node's `on:` lines follow),
   `node_pending` (the nodes whose values make no version yet, below), `node_props` (each value of a node's properties and tags, one row per value of a list, typed: a number's `num`, a date's ISO text, a lowercase `fold`; indexed on (key, fold) and (key, num): `nodestore.Select`, `Props`) and `node_fts` (FTS5 over the title,
-  the goal and the tags; the content is in `passage_fts`). History is never asked of git by path: a
+  the description and the tags; the content is in `passage_fts`). History is never asked of git by path: a
   version's commit is in `node_versions`.
 - **Writes:** each is one commit by its author (`brain`, `task:<id>`, `user`…), whose message names
   the versions it makes (`Node: <id> <n>`). `Create` makes version 1; `Change(id, expect,
@@ -1256,7 +1257,7 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
 - **Line edits:** `ChangeLast(id, author, fn)` is `Change` on the last version, whichever it is,
   for a change that checks what it changes itself (a line found by its text, refused when gone).
 - **Code's writes:** `Change(id, expect, author, fn)` lets code change what no author may (a
-  callout's or the node's `external`, the title, the goal); the id, parent,
+  callout's or the node's `external`, the title, the description); the id, parent,
   creation, done and archived never change this way, and the filter runs over the node written.
   `Create` with `External` marks the node; with `ID`, the node takes an id
   given beforehand (`NewID` gives a free one: a card shows the node before it exists).
@@ -1281,7 +1282,21 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
   then renames it to its address, unless that address holds a file already (the same bytes: the
   same name, the file untouched). A refused put leaves no temporary file. `OpenBytes(name)` opens a
   file by its name (checked against the pattern: no path) as a stream that seeks, for ranges. A file
-  is immutable and never deleted: there is no removal. Nothing uses the store yet (epic #832).
+  is immutable and never deleted: there is no removal.
+- **A node that carries a file** (`file.go`, format 5): `CreateFile(New, r, ext)` stores `r` then
+  makes the node, its front matter naming the file (`file`, `file_type`, `file_size`, code's only:
+  `Change` refuses a write that changes them); `SetFile(id, expect, author, r, ext)` replaces it, a
+  new version naming the new bytes, the old ones kept; `NodeFile(id)` opens the file a node carries
+  (`ErrNoFile`, `ErrFileMissing`: reported, never a crash); `FreeTitle(base)` is a title no node
+  has (« base 2 »…), for a file node a link names. Its passages (a PDF's pages: `FilePassages`,
+  `core/passage`) are indexed after the page's.
+- **Format 4's media** (`media.go`): at the start that converts a node from format 4, each media of
+  its `files/<id>/` is copied into `nodes-files/` (nothing removed from the repository) and becomes
+  a file node (`nodefile.OldMediaOf`: an id from the node's id and the media's name, a title from
+  the page's words, else the property's name, unique in the node), committed by `convert` before
+  the nodes that link it are converted; a media whose bytes are refused leaves its node unconverted
+  and reported (`Report.Broken`); every step is a line of `Report.Files`, logged
+  ([docs/node-format.md](../docs/node-format.md#format-version)).
 - **Status:** none in the store. A node's status (`running`, `waits`, `done`, `idle`) is computed
   by eriphe-core each time it is read (`node_status.go`, below).
 - **Archive:** `Archive(id, author)` archives the node and every node below it in one commit, each
@@ -1363,7 +1378,7 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
 
 Every worker task works in a node of its own (#629). `run_task` takes `node`: the task's node is
 opened as a child of it, else, for the brain's `run_task`, of its turn's node (one archived is passed over), else at the top (an unknown or archived node named refuses the start). The node
-is titled as the task, its goal its contract's objective or its prompt's (a launch's ask's) first line, `external`
+is titled as the task, its description its contract's objective or its prompt's (a launch's ask's) first line, `external`
 when the task starts on a tainted turn. Code keeps which task works in which node (`task_nodes`).
 
 **A node's status** (`node_status.go`) is computed each time it is read, never stored: the graph,
@@ -1397,7 +1412,7 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   line edit and `node_append` are made on the last version (`ChangeLast`), a line edit refused
   once its line is gone. Each answers what is wrong in the page (`problems`), a `do:` link on a
   tool the task is not lent included. `node_open`
-  opens a child (title, goal, body) of its node, or of a node where it works (`parent`); with `steps`, its work cut in steps ([below](#work-in-steps-node_stepsgo)). `page_format` gives how a page is written ([below](#the-page-format-tool-page_formatgo)). `progress` adds one line to its trace. A task that follows a skill has
+  opens a child (title, description, body) of its node, or of a node where it works (`parent`); with `steps`, its work cut in steps ([below](#work-in-steps-node_stepsgo)). `page_format` gives how a page is written ([below](#the-page-format-tool-page_formatgo)). `progress` adds one line to its trace. A task that follows a skill has
   `skill_propose` too ([Skills improve with use](#skills)). It never starts a task, and never
   archives, approves or closes a node (no `node_set`); it sets a node's properties and tags with a
   front matter at the top of the page it writes, folded into the node's (`nodefile.AuthorBody`).
@@ -1420,7 +1435,7 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   it is tainted. Two writers of one node (the brain, another task) are kept apart by `expect` for a whole body, and by the line itself for a line edit.
 - **Who writes** is code's: `skill:<name>` for a skill's run, `task:<id>` for another. Its calls
   to `eriphe-nodes` never taint it: what it reads there taints by its own record. A node whose
-  title or goal the secret filter refuses is opened without the goal, then with a neutral title
+  title or description the secret filter refuses is opened without the description, then with a neutral title
   (« Tâche <id> »): the task still starts.
 - **Taint**: a task tainted at start or by what it read (`taskTaint`, read at each call) writes
   external: code marks the node it writes, in the same version; a child it opens is
@@ -1431,8 +1446,8 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   writes whatever it reads since, as for any read (`lentByUserKey`).
 - **Its surroundings** (`task_surroundings.go`): code adds to the first prompt of every worker
   task with a node, after what it is asked, its node's place in the graph under a fixed heading:
-  its node (id, status, title, goal), its ancestors, the nearest first (8 at most), and an index of
-  its children, links and backlinks (id, status, title, goal; archived ones left out), within
+  its node (id, status, title, description), its ancestors, the nearest first (8 at most), and an index of
+  its children, links and backlinks (id, status, title, description; archived ones left out), within
   6,000 characters (about 2,000 tokens), each index ending in « … n more » when it is cut. A task
   in a node of its own (the brain's, a work's final task) gets, within the same cap, the node it
   works for's other children (« Beside it, under <id>, the node it works for ») and that node's
@@ -1440,9 +1455,9 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   its own, without those. The task's start card (its about card, below) then leaves out the line
   of a node its surroundings give, its own or an ancestor (`aroundHolds`): one place for it. Nothing about the user, no memory: the task
   reads more with `node_read` and `node_find`. No one else's words in it: a title that may be
-  (written after an external read) is named, not quoted, and an external node's goal is left out,
+  (written after an external read) is named, not quoted, and an external node's description is left out,
   as `node_find` gives them. It goes in the device's spec only, never in the task's kept prompt
-  (its title, its node's goal and the [turn report](#usage-and-measures-task_statsgo) read that).
+  (its title, its node's description and the [turn report](#usage-and-measures-task_statsgo) read that).
 - **Its report**: at the end of each turn, the task's last message (its receipt left out) is filed
   by code, whole: in its node's trace (in several entries past 256 KiB), and as its doc when the
   task wrote none. A turn held only for its receipt files its report then. The same report is
@@ -1593,7 +1608,7 @@ sheet (`page_format`).
   via `statusFacts.homes`), `node_find`'s and `node_read`'s `maintained`, the brain's node line
   (« entretenu par <skill> »), the refusal to set it done (« a node maintained by a skill (…) is not
   set done »), and its page's ⋯ (`node_alive.go`, only for a maintained node). Whether answers are
-  written in it is the brain's call, from the node's `goal` (« tenu par le skill mails ; on n'y
+  written in it is the brain's call, from the node's `description` (« tenu par le skill mails ; on n'y
   écrit pas de réponses »): no code rule.
 - **The page first, then its skill**: asked for a page, the brain opens it at once (`node_open`,
   or `node_write` on the node that holds it), no card, and launches the task that writes what its
@@ -2536,7 +2551,7 @@ server (a receiving middleware of `newMCPServer`) and on its catalog calls (the 
 
 | Constant | Value | Refused in a turn of the brain's |
 |---|---|---|
-| `brainWriteRunes` | 800 | a node write carrying more text (`node_open`'s title, goal and body; `node_write`'s body; `node_edit`'s new text): a whole page; and the turn's `node_write` and `node_edit` together past it, so a page split in pieces is one. A work's `steps` are not counted |
+| `brainWriteRunes` | 800 | a node write carrying more text (`node_open`'s title, description and body; `node_write`'s body; `node_edit`'s new text): a whole page; and the turn's `node_write` and `node_edit` together past it, so a page split in pieces is one. A work's `steps` are not counted |
 | `brainNodeWrites` | 3 | a fourth `node_write` or `node_edit` |
 | `brainSkillWrites` | 1 | a second `write_skill` |
 | `brainGestures` | 6 | a seventh change of any kind: the writes above, `node_set`, an intention, `notify`, a rule, a setting, `write_monitor`, `try_monitor`, a catalog call that is not a read |
@@ -3678,7 +3693,7 @@ with no AI to work for it, is told above the bar: the boot's `setup` (`noai`, wi
   ce qu'a vu la surveillance « m », sans demande de ta part », « Ouvert après un événement, sans
   demande de ta part », « Origine inconnue » for a node made before); `origin.unasked` tells a node
   a skill or an event opened. The node's
-  goal is never sent (it is in its file). `refs`: the node
+  description is never sent (it is in its file). `refs`: the node
   each `[[name]]` of its text opens, by the name as written (`id`, `title`, none when it may be
   someone else's words, `external`, `archived`); a name no node has is not there.
 - `GET /api/nodes/{id}/trace`: the trace's entries, oldest first (`at`, `author`: brain, user,
@@ -4211,42 +4226,45 @@ only), which relays it here with its own secret and the task's id:
 
 - **Its own node only.** The node must be the task's (`task_nodes`): another, or a task with no
   node, gets 403; an unknown or finished task 404.
-- **What is kept.** A PNG or a JPEG, sniffed from its bytes (anything else 415), 5 MiB at most
-  (413), 20 files a node at most: in `files/<id>/med_<32 hex>.<ext>` of the graph's repository, one
-  commit by the task's author (`nodestore.PutFile`). It is not a version of the node; it stays
-  with it when it is archived. The answer is `{"src": "media:<name>", "type", "size"}`, which the
-  task names as a property of its node. A Markdown page draws no image yet (`![words](media:…)`
-  shows its words), so tasks are not told to capture (#786); a format-2 `Image` of a capture was
-  converted to such a line, its file kept. The bytes never go through a model.
-- **Shown.** `nodeFileSrc` signs `media:<node>/<name>` for the node that names it (external or
-  not: the file is the node's own and the address carries nothing out), and `GET /espace/media`
-  reads it from that node's files only, with the session: an address eriphe-core did not sign gets
-  403, a file that is no more 404. Nothing is ever fetched from outside.
+- **What is kept.** A PNG or a JPEG, sniffed from its bytes (anything else 415), 20 MiB at most
+  (413): a file node under the task's node (`nodestore.CreateFile`, by the task's author), titled
+  « Capture · *node title* » (« 2 », « 3 » when taken), external (a web page's image) with a title
+  trusted (code's). The answer is `{"node", "title", "type", "size"}`: the task shows it in its page
+  with `![[title]]`. The bytes never go through a model.
+- **Shown.** `nodeFileSrc` signs `file:<node>/<sha256>.<ext>` for the node that carries it, and
+  `GET /espace/media` streams it from the nodes' files while the node still carries that file
+  (`http.ServeContent`: a range is served, a video seeks), with the session: an address eriphe-core
+  did not sign gets 403, a file the node no longer carries 404. An image is served inline, any other
+  file as `Content-Disposition: attachment` in a sandbox. Nothing is ever fetched from outside. A
+  page's `refs` give each linked node's file (`pageRef.file`): `![[Title]]` draws an image in the
+  page, any other file as a link to its node; a node's page gives its own (`file`), shown above it.
 
 ### A file the user sent, kept with a node (`node_attach.go`)
 
 The photo of a shirt sent with « ajoute cette chemise à ma garde-robe », a recipe's PDF: the brain
 keeps the file with the node of what it shows (#748) by giving `node_set` a property whose value is
-the attachment's id (`props: {"photo": "att_…"}`, a list of them too). Code copies the file into the
-node's media, as a task's image (`nodestore.PutFile`, by `brain`), and writes the property as
-`media:<name>`; the answer gives it (`media`). No card, as any `node_set`.
+the attachment's id (`props: {"photo": "att_…"}`, a list of them too). Code makes a file node that
+carries it (`nodestore.CreateFile`, by `brain`): its title the attachment's name without its
+extension (« 2 » when taken), a provisional description (« photo de *titre* »), the node as its
+origin; the property links it, `[[title]]`; the answer gives the links (`files`). No card, as any
+`node_set`.
 
 - **What is kept.** Only an attachment of one of the user's messages, found by its id (never a path
-  the brain names); an image (PNG, JPEG, GIF, WebP) or a PDF, sniffed from its bytes, 5 MiB at most,
-  20 files a node; a text is written in the node's body instead. Each refusal says why, for the
-  brain to tell the user; everything is checked first (the attachments, the node's files, the
-  properties' names), so a refused write keeps nothing.
+  the brain names); an image (PNG, JPEG, GIF, WebP) or a PDF, sniffed from its bytes; a text is
+  written in the node's body instead (every type comes with the attachments as file nodes, #830).
+  Each refusal says why, for the brain to tell the user; everything is checked first (the
+  attachments, the properties' names), so a refused write keeps nothing.
 - **Trust.** The user's own file does not taint the turn, as `read_attachment`; one from a channel
-  the user did not trust taints it, and the node is marked external.
-- **Shown.** The node's page gives each property that names one of its files with its signed address
-  (`pageProp.media`): an image shows as the node's picture; a PDF is drawn whole, its pages one
-  under the other the width of the page, under a link that downloads it (`PdfView.tsx`). The page
-  fetches the bytes and draws them itself with a bundled pdf.js (`doc/pdf.ts`: a chunk loaded with
-  the first PDF, its worker beside it, `worker-src 'self'`), to canvases only: no text, annotation
-  or form layer, no WebAssembly, and never the PDF's own JavaScript. `GET /espace/media` still serves
-  a node's non-image file as `Content-Disposition: attachment` in a sandbox, so nothing of a PDF
-  runs in the workspace's origin. A file that does not draw leaves the link alone. The brain's
-  `node_find` gives `media:<name>` as written.
+  the user did not trust taints it, the node is marked external, and the file node is external with
+  its title not trusted.
+- **Shown.** The node's page gives each property that links a node carrying an image or a PDF with
+  its signed address (`pageProp.media`): an image shows as the node's picture; a PDF is drawn whole,
+  its pages one under the other the width of the page, under a link that downloads it
+  (`PdfView.tsx`). The page fetches the bytes and draws them itself with a bundled pdf.js
+  (`doc/pdf.ts`: a chunk loaded with the first PDF, its worker beside it, `worker-src 'self'`), to
+  canvases only: no text, annotation or form layer, no WebAssembly, and never the PDF's own
+  JavaScript. A file that does not draw leaves the link alone. The brain's `node_find` gives the
+  property as written, `[[title]]`.
 
 ### Proposals in the pages they concern (`card_moves.go`)
 

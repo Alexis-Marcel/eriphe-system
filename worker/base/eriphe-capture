@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // eriphe-capture: takes a picture of a web page for the task's own node,
-// and gives it to eriphe-core, which keeps it in the node's files
+// and gives it to eriphe-core, which keeps it as a file node under it
 // (core/web_media.go).
 //
 //   eriphe-capture <url> <node-id> [out.png]   capture the page, then give it
 //   eriphe-capture --file <image> <node-id>    give a PNG or a JPEG already made
 //
 // The node's id is the task's own (node_read gives it). It prints
-// {"src": "media:med_….png", …}: the file is the node's, kept with it, and
-// the task names it as a property of its node. The page is opened in a headless Chromium (Debian's
+// {"node": "<id>", "title": "Capture · …", …}: a node of its own under the
+// task's, which the task shows in its page with ![[title]]. The page is opened in a headless Chromium (Debian's
 // chromium-headless-shell, installed on first use through apt and the
 // machine's cache), with a fixed window (1280×800), a time limit, a profile
 // of its own thrown away after (no cookie, no sign-in), downloads refused,

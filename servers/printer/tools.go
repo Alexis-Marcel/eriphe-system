@@ -50,7 +50,7 @@ type statusIn struct {
 
 type printIn struct {
 	Account  string `json:"account,omitempty" jsonschema:"the printer, by its name; may be left out with one printer"`
-	Document string `json:"document" jsonschema:"the file to print: one of a node's files, media:<node id>/<name> (a PDF, a JPEG or a PNG)"`
+	Document string `json:"document" jsonschema:"the file to print: the id of the node that carries it (a PDF, a JPEG or a PNG)"`
 	Title    string `json:"title,omitempty" jsonschema:"what the job is called on the printer and on the card: the document's title"`
 	Copies   int    `json:"copies,omitempty" jsonschema:"how many copies, 1 to 50; default 1"`
 	Sides    string `json:"sides,omitempty" jsonschema:"one-sided (default), two-sided-long-edge (a book) or two-sided-short-edge (a calendar)"`

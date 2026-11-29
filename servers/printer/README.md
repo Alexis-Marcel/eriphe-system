@@ -40,9 +40,9 @@ it draws the pages.
 | `printer_status` | `account` (may be left out with one printer) | `{printer, model, state, reasons, message, color, two_sided, paper, markers: [{name, level}]}`: `state` is `idle`, `printing` or `stopped`; `reasons` are the printer's (`media-empty`, `toner-low`…), none when all is well; `level` is a percentage, -1 when unknown | read-only |
 | `print` | `account`, `document`, `title`, `copies` (1 to 50), `sides` (`one-sided`, `two-sided-long-edge`, `two-sided-short-edge`), `color` (`false`: black and white on a color printer) | `{printer, job_id, state, pages, format}`: the job the printer took, what was sent, and the pages drawn when it was a raster | open world, not destructive: Send in the access grid |
 
-`document` is one of a node's files. `_meta: {"eriphe/files": ["document"]}` declares it: the brain
-names the file (`media:<node id>/<name>`), and eriphe-core sends its bytes as a `data:` URI. The
-server takes a PDF, a JPEG or a PNG, recognised by its bytes, 8 MiB at most (a node's file is 5 MiB at most); over HTTP a call's body may weigh 12 MiB. It refuses anything
+`document` is a file of the graph. `_meta: {"eriphe/files": ["document"]}` declares it: the brain
+names the node that carries it (its id), and eriphe-core sends its bytes as a `data:` URI. The
+server takes a PDF, a JPEG or a PNG, recognised by its bytes, 8 MiB at most (eriphe-core sends 25 MiB at most); over HTTP a call's body may weigh 12 MiB. It refuses anything
 else, or a `document` that is not a `data:` URI.
 
 A printer asleep is woken by the request itself: its network stays awake. A printer that is off
