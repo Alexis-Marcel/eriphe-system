@@ -181,7 +181,7 @@ func TestMonitorNew(t *testing.T) {
 }
 
 // A monitor reads a resource as it calls a tool (the mail server's
-// mail://received): offered with the tools, tried, its new items told; a
+// mail://events): offered with the tools, tried, its new items told; a
 // resource the server does not list, or arguments, are refused.
 func TestMonitorReadsResource(t *testing.T) {
 	c, mon, now := pollCore(t)
@@ -435,7 +435,7 @@ func TestMonitorTexts(t *testing.T) {
 		{Way: wayPoll, Server: "s", Tool: "t", Every: 60, Cond: condCross, Below: &limit},
 		{Way: wayListen},
 		{Way: wayListen, Signed: true, SigHeader: "X-Eriphe-Signature"},
-		{Way: wayPoll, Server: "mail", Resource: "mail://received", Every: 5, Cond: condNew, Path: "messages", ID: "id"},
+		{Way: wayPoll, Server: "mail", Resource: "mail://events", Every: 5, Cond: condNew, Path: "events", ID: "id"},
 	} {
 		for _, lang := range []string{"fr", "en"} {
 			if got := s.Text(lang); strings.Contains(got, "monitor.") || strings.Contains(got, "%!") {

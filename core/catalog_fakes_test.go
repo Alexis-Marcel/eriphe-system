@@ -18,7 +18,7 @@ import (
 
 // fakeMonitor is a catalog server whose state the test sets: status (a
 // read-only tool), rollback (a tool that acts), and a resource,
-// monitor://received (the mail server's mail://received).
+// monitor://received (like the mail server's mail://events).
 type fakeMonitor struct {
 	mu        sync.Mutex
 	state     string

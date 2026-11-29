@@ -86,14 +86,19 @@ func cacheOptionsFromEnv() (o CacheOptions, ok bool, err error) {
 }
 
 // MailboxChange is what a sync found changed in a cached folder: the event a
-// change notification would carry. Gone counts expunged and moved messages,
-// and those that left the window.
+// change notification would carry. Gone counts the messages the cache
+// dropped: expunged and moved ones, and those that left the window or the
+// cap.
 type MailboxChange struct {
 	Account, Folder  string
 	New, Gone, Flags int
 	// Added are the new messages, when the folder was already known: none
 	// at its first sync, nor when its UIDVALIDITY changed.
 	Added []Added
+	// Removed are the messages that left the folder (expunged, or moved
+	// out), as the cache held them: not those still in the folder that
+	// only fell out of the window or the cap.
+	Removed []Summary
 }
 
 // Added is a new message of a folder: its summary, and when the server
@@ -440,6 +445,22 @@ func (mc *mailCache) syncFolder(c *imapclient.Client, name string, condstore boo
 			gone = append(gone, u)
 		}
 	}
+	slices.Sort(gone)
+	// Of those, the ones still in the folder only left the window or the
+	// cap: the others were expunged or moved out.
+	left := map[imap.UID]bool{}
+	if len(gone) > 0 {
+		res, err := c.UIDSearch(&imap.SearchCriteria{UID: []imap.UIDSet{imap.UIDSetNum(gone...)}}, nil).Wait()
+		if err != nil {
+			return ch, fmt.Errorf("search %q: %w", name, err)
+		}
+		for _, u := range gone {
+			left[u] = true
+		}
+		for _, u := range res.AllUIDs() {
+			delete(left, u)
+		}
+	}
 
 	flags := map[imap.UID][]imap.Flag{}
 	if len(kept) > 0 {
@@ -480,6 +501,9 @@ func (mc *mailCache) syncFolder(c *imapclient.Client, name string, condstore boo
 	}
 	for _, u := range gone {
 		if h := f.msgs[u]; h != nil {
+			if left[u] {
+				ch.Removed = append(ch.Removed, h.Summary)
+			}
 			mc.bodies.drop(h.ID)
 			delete(f.msgs, u)
 		}
@@ -730,23 +754,28 @@ func (mc *mailCache) setFlags(k folderKey, uids []imap.UID, read, flagged *bool)
 	}
 }
 
-// forget drops messages this server just moved away.
+// forget drops messages this server just moved away, and reports them as
+// a change of their folder: the next sync no longer sees them leave, so
+// each departure is told once, by whichever comes first.
 func (mc *mailCache) forget(k folderKey, uids []imap.UID) {
 	if mc == nil {
 		return
 	}
+	ch := MailboxChange{Account: mc.a.Name, Folder: k.Folder}
 	mc.mu.Lock()
-	defer mc.mu.Unlock()
-	f := mc.folders[k.Folder]
-	if f == nil || f.uidValidity != k.UIDValidity {
-		return
-	}
-	for _, u := range uids {
-		if h := f.msgs[u]; h != nil {
-			mc.bodies.drop(h.ID)
-			delete(f.msgs, u)
-			f.numMessages--
+	if f := mc.folders[k.Folder]; f != nil && f.uidValidity == k.UIDValidity {
+		for _, u := range uids {
+			if h := f.msgs[u]; h != nil {
+				ch.Removed = append(ch.Removed, h.Summary)
+				mc.bodies.drop(h.ID)
+				delete(f.msgs, u)
+				f.numMessages--
+			}
 		}
+	}
+	mc.mu.Unlock()
+	if ch.Gone = len(ch.Removed); ch.Gone > 0 && mc.onChange != nil {
+		mc.onChange(ch)
 	}
 }
 
