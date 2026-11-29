@@ -63,7 +63,7 @@ func TestAttachmentToFileNode(t *testing.T) {
 			shown = &p.Props[i]
 		}
 	}
-	if shown == nil || len(shown.Media) != 1 || !shown.Media[0].Image || !strings.HasPrefix(shown.Media[0].Src, mediaPath+"?") {
+	if shown == nil || len(shown.Media) != 1 || !shown.Media[0].Image || !strings.HasPrefix(shown.Media[0].Src, filesPath+fid+"?") {
 		t.Fatalf("page props: %s", fmtJSON(p.Props))
 	}
 	code, body, h := tw.do("GET", shown.Media[0].Src, nil, nil)
@@ -76,7 +76,7 @@ func TestAttachmentToFileNode(t *testing.T) {
 	}
 
 	// An address eriphe-core did not sign is refused.
-	if code, _, _ := tw.do("GET", mediaPath+"?u=file%3A"+fid+"%2F"+m.File+"&s=forged", nil, nil); code != http.StatusForbidden {
+	if code, _, _ := tw.do("GET", filesPath+fid+"?s=forged", nil, nil); code != http.StatusForbidden {
 		t.Fatalf("a forged address served: %d", code)
 	}
 

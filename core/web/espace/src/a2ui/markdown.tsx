@@ -1,3 +1,4 @@
+import type { PageMedia } from "../data/api";
 import type { ReactNode } from "react";
 
 // A small Markdown reader for the catalog's Markdown component and the
@@ -49,10 +50,10 @@ type Inline =
 // A target's title is shown as it is; external: it may be someone else's
 // words, marked so (⚠, and Wiki.external in its tooltip and name).
 // file: the file it carries, which an embed (![[Title]]) shows.
-export type WikiTarget = { id: string; title: string; named: boolean; external?: boolean; archived?: boolean; file?: { src: string; image: boolean } };
+export type WikiTarget = { id: string; title: string; named: boolean; external?: boolean; archived?: boolean; file?: PageMedia };
 export type Wiki = {
   find: (name: string) => WikiTarget | undefined;
-  open: (id: string) => void;
+  open: (id: string, at?: string) => void; // at: the anchor after its # ([[Title#page=7]])
   none: string; // the tooltip of a name no node has
   archived: (title: string) => string; // the tooltip of an archived one
   external?: string; // what the mark of a title someone else's words may have written says
@@ -168,6 +169,14 @@ function scan(s: string): Inline[] {
         push({ t: "code", s: codeText(s.slice(i + n, e - n)) });
         i = e;
       }
+    } else if (c === "!" && s[i + 1] === "[" && s[i + 2] === "[" && (w = wikiEnd(s, i + 1)) > 0) {
+      // An embed inside a line (![[Title]] among words) is drawn as its
+      // link: its ! is no word. One on a line of its own is the page's
+      // (page/Body.tsx).
+      const raw = s.slice(i + 1, w);
+      const p = wikiParse(raw.slice(2, -2))!;
+      push({ t: "wiki", name: p.name, shown: p.shown ?? "", raw: s.slice(i, w) });
+      i = w;
     } else if (c === "!" && s[i + 1] === "[" && (l = linkAt(s, i + 1))) {
       text += l.text;
       i = l.end;
@@ -270,7 +279,7 @@ function wikiPiece(p: Extract<Inline, { t: "wiki" }>, ctx: Ctx, k: string): Reac
       </span>
     );
   return (
-    <button key={k} type="button" className={`a2-wiki${cls}`} data-node={to.id} title={target} aria-label={label} onClick={() => wiki.open(to.id)}>
+    <button key={k} type="button" className={`a2-wiki${cls}`} data-node={to.id} title={target} aria-label={label} onClick={() => wiki.open(to.id, part || undefined)}>
       {words}
       {to.external && <span aria-hidden="true"> ⚠</span>}
     </button>

@@ -6,6 +6,7 @@ import { inline, safeHref, type Wiki } from "../a2ui/markdown";
 import { QuoteView } from "../a2ui/views";
 import { useWords } from "../i18n";
 import { Callout } from "./callouts";
+import { FileEmbed } from "./embed";
 import { amount, dayOf, frNumber, pieces, split, type Piece } from "./line";
 import { readPage, type MdBlock, type MdItem, type MdPage, type PageLink, type RefDef, type Task } from "./read";
 
@@ -140,15 +141,15 @@ function Block({ b, after }: { b: MdBlock; after?: MdBlock[] }) {
       return <QuoteView text={<Lines text={b.text ?? ""} ln={b.line} />} from={b.from} date={date} written={date ? undefined : b.when} />;
     }
     case "embed": {
-      // A node that carries an image shows it; any other embed (a node, a
-      // PDF, a recording) is a link to it until its file page.
+      // A node that carries a file shows it, compact (embed.tsx), and opens
+      // its page; a text, any other node, is a link to it.
       const to = b.name ? ctx.wiki?.find(b.name) : undefined;
-      if (to?.file?.image && !to.archived)
-        return (
-          <p className="md-embed md-embed-image">
-            <img src={to.file.src} alt={to.title} loading="lazy" />
-          </p>
-        );
+      const file = to?.file;
+      if (to && file && (file.kind ?? (file.image ? "image" : "text")) !== "text" && !to.archived) {
+        const hash = b.name!.indexOf("#");
+        const at = hash >= 0 && to.title.trim().toLowerCase() !== b.name!.trim().toLowerCase() ? b.name!.slice(hash + 1).trim() : undefined;
+        return <FileEmbed to={{ ...to, file }} at={at} open={ctx.wiki!.open} />;
+      }
       return (
         <p className="md-embed">
           <Icon name={to?.file ? "document" : "note"} />

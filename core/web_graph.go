@@ -37,12 +37,13 @@ import (
 // A title that may be someone else's words (written on an external node,
 // not trusted) is sent as it is with title_external, and the page marks it
 // so: it never looks like a trusted one, and nothing acts on it. A node's
-// description is the brain's, never shown.
+// description is shown on the page of a node that carries a file only,
+// under the file it describes; any other page shows what it says itself.
 
 func (w *web) graphRoutes(mux *webMux) {
 	mux.Handle("GET /espace", w.auth(w.handleHome)) // web_pages.go: after the wizard
 	mux.Handle("GET /espace/boot", w.auth(w.handleEspaceBoot))
-	mux.Handle("GET /espace/media", w.auth(w.handleMedia)) // web_media.go
+	w.nodeFileRoutes(mux) // web_node_files.go: the file a node carries
 	mux.Handle("GET /api/nodes/{id}", w.auth(w.handleNodePage))
 	mux.Handle("GET /api/nodes/{id}/trace", w.auth(w.handleNodeTrace))
 	mux.Handle("GET /api/nodes/{id}/md", w.auth(w.handleNodeMD))
@@ -213,8 +214,24 @@ type nodePage struct {
 	Tags  []string   `json:"tags,omitempty"`
 	Props []pageProp `json:"props,omitempty"`
 	// File: the file the node carries at the version shown, as the page
-	// loads it (web_media.go); none for a node that carries none.
-	File *pageMedia `json:"file,omitempty"`
+	// loads it (web_node_files.go); none for a node that carries none. A
+	// page with a file shows it first, then its Description (what the
+	// file is, one line) and the nodes it is cited in (Cited: those that
+	// link it, the oldest first, citedMax at most).
+	File        *pageMedia `json:"file,omitempty"`
+	Description string     `json:"description,omitempty"`
+	Cited       []pageCite `json:"cited,omitempty"`
+}
+
+// citedMax is the most nodes a file's page says it is cited in.
+const citedMax = 50
+
+// pageCite is a node that links the one shown: its id and its title, as
+// the graph gives it.
+type pageCite struct {
+	ID            string `json:"id"`
+	Title         string `json:"title,omitempty"`
+	TitleExternal bool   `json:"titleExternal,omitempty"`
 }
 
 // pageProp is a property of a node: its name, its value or list of them,
@@ -226,15 +243,6 @@ type pageProp struct {
 	Value any         `json:"value"`
 	Kind  string      `json:"kind"`
 	Media []pageMedia `json:"media,omitempty"`
-}
-
-// pageMedia is a file a node carries: its address on eriphe-core
-// (web_media.go), whether it is an image (else a file the page draws or
-// downloads: a PDF), and its media type.
-type pageMedia struct {
-	Src   string `json:"src"`
-	Image bool   `json:"image"`
-	Type  string `json:"type,omitempty"`
 }
 
 // pageProps are node id's tags and its other properties.
@@ -284,7 +292,9 @@ type pageRef struct {
 	File *pageMedia `json:"file,omitempty"`
 }
 
-// pageVersion is a version of a node: its number, who made it, when.
+// pageVersion is a version of a node: its number, who made it, when;
+// File, on a node that carries a file, that this version brought the
+// file it carries (the first, or another).
 // Code's own versions (a source's new values) are not listed, but the
 // last one; nor a creation with nothing in it (a step opened for its task
 // to write): the user numbers the versions from the first with something
@@ -293,6 +303,7 @@ type pageVersion struct {
 	N      int       `json:"n"`
 	Author string    `json:"author"`
 	At     time.Time `json:"at"`
+	File   bool      `json:"file,omitempty"`
 }
 
 var errNoNode = errors.New("no such node")
@@ -319,10 +330,14 @@ func (w *web) nodePageOf(id string, version int, lang string) (nodePage, error) 
 	p.Alive = c.nodeAlive(sum, lang)
 	p.Origin = c.nodeOriginLine(d.Node.Meta.OpenedBy, lang)
 	p.Tags, p.Props = c.pageProps(id, d.Node.Meta)
-	p.File = c.pageMediaOf(id, d.Node.Meta)
+	p.File = c.docMedia(id, d)
+	if p.File != nil {
+		p.Description = d.Node.Meta.Description
+		p.Cited = c.pageCited(id)
+	}
 	if vs, err := c.nodes.Versions(id); err == nil {
 		if len(vs) > 1 && vs[0].N == 1 && d.Version.N != 1 {
-			if first, err := c.nodes.Read(id, 1); err == nil && strings.TrimSpace(nodeBody(first.Raw)) == "" {
+			if first, err := c.nodes.Read(id, 1); err == nil && strings.TrimSpace(nodeBody(first.Raw)) == "" && first.Node.Meta.File == "" {
 				p.Shift = 1
 			}
 		}
@@ -334,6 +349,9 @@ func (w *web) nodePageOf(id string, version int, lang string) (nodePage, error) 
 				continue
 			}
 			p.Versions = append(p.Versions, pageVersion{N: v.N, Author: v.Author, At: v.At})
+		}
+		if p.File != nil {
+			c.fileVersions(id, p.Versions)
 		}
 	}
 	// Every way the text writes a name is a key of its own, an embed's
@@ -371,6 +389,47 @@ func (w *web) nodePageOf(id string, version int, lang string) (nodePage, error) 
 		}
 	}
 	return p, nil
+}
+
+// fileVersionsMost is the most versions of a node whose file a page
+// reads: a node with more says which brought a file among its last ones.
+const fileVersionsMost = 100
+
+// fileVersions marks the versions of node id that brought the file it
+// carries: the first to name it, or another than the version before.
+func (c *core) fileVersions(id string, vs []pageVersion) {
+	from := max(0, len(vs)-fileVersionsMost)
+	prev := ""
+	if from > 0 {
+		if d, err := c.nodes.Read(id, vs[from-1].N); err == nil {
+			prev = d.Node.Meta.File
+		}
+	}
+	for i := from; i < len(vs); i++ {
+		d, err := c.nodes.Read(id, vs[i].N)
+		if err != nil {
+			continue
+		}
+		f := d.Node.Meta.File
+		vs[i].File = f != "" && f != prev
+		prev = f
+	}
+}
+
+// pageCited are the nodes that link node id, the oldest first.
+func (c *core) pageCited(id string) []pageCite {
+	xs, err := c.nodes.Backlinks(id)
+	if err != nil {
+		return nil
+	}
+	var out []pageCite
+	for _, x := range xs {
+		if len(out) == citedMax {
+			break
+		}
+		out = append(out, pageCite{ID: x.ID, Title: x.Title, TitleExternal: x.TitleExternal()})
+	}
+	return out
 }
 
 // embedNames are the names a page's embeds (![[Name]]) write, in its

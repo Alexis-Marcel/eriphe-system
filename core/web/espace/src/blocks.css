@@ -135,6 +135,18 @@
 .md-embed { margin: 0; display: flex; align-items: center; gap: 6px; }
 .md-embed svg { width: 14px; height: 14px; color: var(--fg3); }
 .md-embed-image img { max-width: 100%; max-height: 480px; border-radius: 8px; }
+.md-embed-open { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; }
+/* A file embedded compact (page/embed.tsx): a card, its PDF's first page
+   or its player, its name and what it is under it. */
+.md-embed-file { margin: 0; display: flex; flex-direction: column; gap: 6px; max-width: 420px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--fill); }
+.md-embed-file figcaption { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.md-embed-file small { color: var(--fg3); font-size: 12px; }
+.md-embed-pdf { flex-direction: row; align-items: center; gap: 10px; }
+.md-embed-thumb { flex: none; width: 72px; padding: 0; border: 0; background: none; cursor: pointer; }
+.md-embed-thumb-page { min-height: 90px; border-radius: 4px; background: #fff; border: 1px solid var(--line); overflow: hidden; }
+.md-embed-thumb-page .pg-pdf-page { display: block; width: 100%; height: auto; }
+.md-embed-video-el { display: block; width: 100%; max-height: 240px; border-radius: 6px; background: #000; }
+.md-embed-audio-el { display: block; width: 100%; }
 .md-leftover { margin-top: calc(-1 * var(--sp-2)); padding-left: 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .md-table th, .md-table td { white-space: normal; }
 .a2-ev-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted var(--fg3); text-underline-offset: 3px; }
