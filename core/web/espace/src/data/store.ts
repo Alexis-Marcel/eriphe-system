@@ -38,6 +38,7 @@ export type State = {
   closed: OrbClosed; // what the user closed of the orb's
   forces: Forces; // the graph's forces (graph/layout.ts): the defaults and what the user changed
   centring: boolean; // the open node becomes the graph's centre
+  files: boolean; // the graph shows the nodes that carry a file (graph/files.ts)
 };
 
 export const empty = (): State => ({
@@ -58,13 +59,14 @@ export const empty = (): State => ({
   closed: { answer: 0, seen: 0, failed: 0 },
   forces: { ...DEFAULT_FORCES },
   centring: true,
+  files: false,
 });
 
 // restore is the workspace as the user left it: its pages open (kept when
 // their nodes come), the one the bar talked to, the last show taken
 // (one the user saw is not shown again), the theme, what the user closed
 // of the orb's (not shown again either), the graph's forces (each within
-// its range, forcesFrom) and its centring.
+// its range, forcesFrom), its centring and whether it shows the files.
 export function restore(s: State, v: View | undefined): State {
   const open = Array.isArray(v?.open) ? v.open.filter((id) => typeof id === "string") : [];
   const talk = v?.talk && open.includes(v.talk) ? v.talk : null;
@@ -72,11 +74,12 @@ export function restore(s: State, v: View | undefined): State {
   const shown = typeof v?.shown === "number" && v.shown > 0 ? v.shown : s.shown;
   const n = (k: keyof OrbClosed) => (typeof v?.orb?.[k] === "number" && v.orb[k] > 0 ? v.orb[k] : 0);
   const closed = { answer: n("answer"), seen: n("seen"), failed: n("failed") };
-  return { ...s, open, talk, theme, shown, closed, forces: forcesFrom(v?.forces), centring: v?.centring !== false };
+  return { ...s, open, talk, theme, shown, closed, forces: forcesFrom(v?.forces), centring: v?.centring !== false, files: v?.files === true };
 }
 
 // viewOf is what eriphe-core keeps of what is open, and of the settings:
-// only the forces the user changed, the centring only when it is off.
+// only the forces the user changed, the centring only when it is off, the
+// files only when shown.
 export const viewOf = (s: State): View => ({
   open: s.open,
   talk: s.talk ?? undefined,
@@ -85,6 +88,7 @@ export const viewOf = (s: State): View => ({
   orb: s.closed,
   forces: changedForces(s.forces),
   centring: s.centring ? undefined : false,
+  files: s.files || undefined,
 });
 
 const FORCE_NAMES = Object.keys(DEFAULT_FORCES) as (keyof Forces)[];
@@ -105,6 +109,11 @@ export function setGraphForces(s: State, f: Partial<Forces>): State {
 // setGraphCentring says whether the open node becomes the graph's centre.
 export function setGraphCentring(s: State, on: boolean): State {
   return on === s.centring ? s : { ...s, centring: on };
+}
+
+// setGraphFiles says whether the graph shows the nodes that carry a file.
+export function setGraphFiles(s: State, on: boolean): State {
+  return on === s.files ? s : { ...s, files: on };
 }
 
 export function setTheme(s: State, theme: Theme): State {

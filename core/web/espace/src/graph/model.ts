@@ -1,14 +1,24 @@
 import type { GraphNode } from "../data/api";
 import { depthOf } from "../data/store";
+import { FILE_R } from "./files";
 
 // What a node looks like on the graph comes from what it is, never chosen
 // by a model: its weight, computed once by eriphe-core from its links, its
 // status and its freshness (node_weight.go), sizes and lights its bubble;
 // a subject is bigger than its bubbles.
 
+// A node that carries a file is always small (files.ts).
 export function radiusOf(x: GraphNode, nodes: Record<string, GraphNode>): number {
+  if (x.file) return FILE_R;
   return depthOf(nodes, x.id) === 0 ? 20 + 18 * x.weight : 9 + 13 * x.weight;
 }
+
+// depthShown is a node's depth as the graph draws it: a file node is never
+// a subject, even with no parent.
+export const depthShown = (nodes: Record<string, GraphNode>, x: GraphNode) => {
+  const d = depthOf(nodes, x.id);
+  return x.file ? Math.max(1, d) : d;
+};
 
 // waits tells whether a node waits for the user (its status, eriphe-core's).
 export const waits = (x: GraphNode) => x.status === "waits";

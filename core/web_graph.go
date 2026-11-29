@@ -127,6 +127,10 @@ type graphNode struct {
 	Unasked       bool         `json:"unasked,omitempty"` // a skill or an event opened it, not the user (node_origin.go)
 	Glance        *graphGlance `json:"glance,omitempty"`  // a figure of one of its sources, shown at a glance when it moved (node_glance.go)
 	Weight        float64      `json:"weight"`            // how much it weighs, computed once: the graph draws by it (node_weight.go)
+	// File: what the file it carries is (nodefile.FileKind: pdf, image,
+	// video, audio or text); none for a note. The graph draws it small and
+	// pale, hidden unless the user shows the files (espaceView.Files).
+	File string `json:"file,omitempty"`
 }
 
 // graphRow is a node's row.
@@ -138,6 +142,9 @@ func (c *core) graphRow(sum nodestore.Summary) graphNode {
 func (c *core) graphRowWith(sum nodestore.Summary, f statusFacts) graphNode {
 	g := graphNode{ID: sum.ID, Title: sum.Title, TitleExternal: sum.TitleExternal(), Parent: sum.Parent, Links: sum.Links, Maintained: f.homes[sum.ID], Status: f.of(sum),
 		Created: sum.Created, Updated: sum.Updated, External: sum.External, Version: sum.Version, Unasked: sum.Unasked()}
+	if sum.FileType != "" {
+		g.File = nodefile.FileKind(sum.FileType)
+	}
 	if !sum.Done.IsZero() {
 		d := sum.Done
 		g.Done = &d

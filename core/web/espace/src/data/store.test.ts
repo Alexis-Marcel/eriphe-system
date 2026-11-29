@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GraphNode, OrbWords } from "./api";
 import {
   applyDoc, applyMoved, applyNodes, applyNotes, applyOrb, applyProgress, applyShow, closePage, empty, NOTES_KEPT,
-  landed, openPage, pathOf, restore, setClosed, setGraphCentring, setGraphForces, setSent, setTheme, SHOW_FRESH, subtree, talkTo, viewOf, type State,
+  landed, openPage, pathOf, restore, setClosed, setGraphCentring, setGraphFiles, setGraphForces, setSent, setTheme, SHOW_FRESH, subtree, talkTo, viewOf, type State,
 } from "./store";
 import { DEFAULT_FORCES, FORCE_RANGES } from "../graph/layout";
 
@@ -195,5 +195,16 @@ describe("the store", () => {
     expect(back.centring).toBe(false);
     // The defaults again: nothing kept.
     expect(viewOf(setGraphCentring(setGraphForces(back, DEFAULT_FORCES), true))).toMatchObject({ forces: undefined, centring: undefined });
+  });
+
+  it("hides the files by default, and keeps them shown when the user shows them", () => {
+    let s = restore(empty(), { open: [] });
+    expect(s.files).toBe(false);
+    expect(viewOf(s).files).toBeUndefined();
+    expect(setGraphFiles(s, false)).toBe(s);
+    s = setGraphFiles(s, true);
+    expect(viewOf(s).files).toBe(true);
+    expect(restore(empty(), viewOf(s)).files).toBe(true);
+    expect(restore(empty(), { open: [], files: "yes" as never }).files).toBe(false);
   });
 });

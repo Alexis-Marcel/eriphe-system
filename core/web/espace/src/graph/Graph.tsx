@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as PtrEvent, type ReactNode } from "react";
 import { AnimatePresence, frame, motion, useMotionValueEvent, useSpring, type MotionValue } from "motion/react";
 import type { GraphNode } from "../data/api";
-import { closePage, depthOf, openPage, step, store, subtree, talkTo, useGraph } from "../data/store";
+import { closePage, openPage, step, store, subtree, talkTo, useGraph } from "../data/store";
 import { useWords, type Lang } from "../i18n";
 import { Orb } from "../orb/Orb";
 import { Page } from "../page/Page";
@@ -12,7 +12,9 @@ import { degrees, lifeRadius, linkLife, SLEEP_BUBBLE, type End } from "./life";
 import { FAMILIES, Painter, scene, type Scene } from "./paint";
 import { CENTRING, edgePush, edgeStep, extent, FORCES, onForces, pairs, setFamily, Sim, SLICE, type LNode, type Pos, type Pt } from "./layout";
 import { coreShape, pickTiles, TILE, variation } from "./glance";
-import { codeOf, labelBox, plainTitle, radiusOf, titleOf, waits } from "./model";
+import { codeOf, depthShown, labelBox, plainTitle, radiusOf, titleOf, waits } from "./model";
+import { FILE_R, shownNodes } from "./files";
+import { FileGlyph } from "./FileGlyph";
 import { TileFace } from "./Tile";
 import { UnaskedMark } from "./Title";
 
@@ -115,9 +117,13 @@ function shownStore(): Shown {
 
 export function Graph({ live }: { live: boolean }) {
   const { t, lang } = useWords();
-  const nodes = useGraph((s) => s.nodes);
+  const all = useGraph((s) => s.nodes);
   const open = useGraph((s) => s.open);
   const talk = useGraph((s) => s.talk);
+  // The nodes that carry a file only when the user shows them, or opened
+  // one (files.ts).
+  const files = useGraph((s) => s.files);
+  const nodes = useMemo(() => shownNodes(all, files, open), [all, files, open]);
   const external = t("espace.external");
 
   const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
@@ -160,12 +166,18 @@ export function Graph({ live }: { live: boolean }) {
     return () => clearInterval(id);
   }, []);
   const lifeKey = `${LOD.life}:${LOD.lifeStrength}:${LOD.sleep}:${LOD.sleepDays}`;
-  const degree = useMemo(() => degrees(list.map((x) => ({ id: x.id, parent: x.parent, links: x.links }))), [list]);
+  // A file node shown changes nothing of the notes: it counts in none's
+  // links nor makes a root; it is always small and asleep (files.ts).
+  const degree = useMemo(() => degrees(list.filter((x) => !x.file).map((x) => ({ id: x.id, parent: x.parent, links: x.links }))), [list]);
   const life = useMemo(() => {
     const out = new Map<string, { r: number; sleeps: boolean; root: boolean }>();
     const above = new Set<string>();
-    for (const x of list) if (x.parent && ids.has(x.parent)) above.add(x.parent);
+    for (const x of list) if (!x.file && x.parent && ids.has(x.parent)) above.add(x.parent);
     for (const x of list) {
+      if (x.file) {
+        out.set(x.id, { r: FILE_R, sleeps: true, root: false });
+        continue;
+      }
       const tile = !!(x.glance?.shown && !x.glance.seen);
       const root = above.has(x.id) && !(x.parent && ids.has(x.parent));
       out.set(x.id, { ...lifeRadius(radiusOf(x, nodes), { status: x.status, updated: x.updated, maintained: x.maintained, tile }, degree.get(x.id) ?? 0, now, LOD, root), root });
@@ -181,7 +193,7 @@ export function Graph({ live }: { live: boolean }) {
   const endOf = (id: string): End => (life.get(id)?.root ? null : !!life.get(id)?.sleeps && !openIds.includes(id));
   const tileOf = (x: GraphNode) => (tiles.includes(x.id) ? TILE : undefined);
   const bodyOf = (x: GraphNode) => {
-    const b = labelBox(x, titleOf(x, external), depthOf(nodes, x.id), rOf(x));
+    const b = labelBox(x, titleOf(x, external), depthShown(nodes, x), rOf(x));
     const tile = tileOf(x);
     return tile ? { ...b, r: tile[0] / 2, tile } : b;
   };
@@ -264,6 +276,8 @@ export function Graph({ live }: { live: boolean }) {
   );
   const links: Link[] = useMemo(() => pairs(bodies).map(([a, b]) => ({ key: `${a}-${b}`, a, b })), [bodies]);
   const linkBy = useMemo(() => new Map(links.map((l) => [l.key, l])), [links]);
+  // A link to a file node is dashed (and faint: its end is asleep).
+  const fileLink = (l: Link) => !!(nodes[l.a]?.file || nodes[l.b]?.file);
   // The links of a node open or held are lit, whatever their ends' life.
   const litBy = (l: Link) => openIds.includes(l.a) || openIds.includes(l.b) || held === l.a || held === l.b;
   // A big graph's canvas: its scene (paint.ts), each node's family's
@@ -275,7 +289,7 @@ export function Graph({ live }: { live: boolean }) {
     if (!lod) return null;
     return scene(
       list.map((x, i) => {
-        const title = plainTitle(x, external), d = depthOf(nodes, x.id);
+        const title = plainTitle(x, external), d = depthShown(nodes, x);
         born.add(x.id);
         return { id: x.id, r: bodies[i]?.id === x.id ? bodies[i].r : rOf(x), depth: d, light: lightOf(x), status: x.status, fam: famOf.get(x.id) ?? -1, title, code: d === 0 ? codeOf(title) : "", root: rootOf?.get(x.id), sleeps: sleeps(x), end: endOf(x.id) };
       }),
@@ -954,7 +968,7 @@ export function Graph({ live }: { live: boolean }) {
         {!lod && (
           <svg className="gr-links" aria-hidden="true">
             {links.map((l) => (
-              <line key={l.key} ref={reg("links", l.key)} className="gr-link" data-life={linkLife(endOf(l.a), endOf(l.b)) || undefined} data-lit={litBy(l) || undefined} />
+              <line key={l.key} ref={reg("links", l.key)} className="gr-link" data-life={linkLife(endOf(l.a), endOf(l.b)) || undefined} data-lit={litBy(l) || undefined} data-file={fileLink(l) || undefined} />
             ))}
           </svg>
         )}
@@ -975,11 +989,12 @@ export function Graph({ live }: { live: boolean }) {
               x={x}
               title={plainTitle(x, external)}
               said={titleOf(x, external)}
-              d={depthOf(nodes, x.id)}
+              d={depthShown(nodes, x)}
               r={rOf(x)}
               tile={tileOf(x)}
               lang={lang}
               glanceWord={x.glance ? glanceSaid(x.glance, lang, t) : ""}
+              fileWord={x.file ? t(`espace.filekind.${x.file}`) : ""}
               open={openIds.includes(x.id)}
               held={held === x.id}
               light={lightOf(x)}
@@ -1130,7 +1145,7 @@ function Edges({ cam, size, marks, onOpen }: { cam: [MotionValue<number>, Motion
 const born = new Set<string>();
 const Bubble = memo(function Bubble(p: {
   place: (el: HTMLElement | null) => void;
-  x: GraphNode; title: string; said: string; d: number; r: number; tile?: [number, number]; lang: Lang; glanceWord: string;
+  x: GraphNode; title: string; said: string; d: number; r: number; tile?: [number, number]; lang: Lang; glanceWord: string; fileWord: string;
   open: boolean; held: boolean; light: number; fam?: string; sleeps?: boolean; waitsWord: string; maintainedWord: string;
   onGrab: (id: string, e: PtrEvent) => void; onOpen: (id: string, beside: boolean) => void; onHover: (id: string | null) => void;
 }) {
@@ -1144,13 +1159,13 @@ const Bubble = memo(function Bubble(p: {
   // the same with pages open or not: only a hover fades (Graph, hoverOn)
   const light = tile ? 1 : x.status === "done" ? Math.max(0.35, p.light * 0.8) : Math.max(0.5, p.light);
   const ring = R + (d === 0 ? 9 : 7);
-  const cls = ["gr-node", `d${Math.min(d, 2)}`, x.status, yours && "yours", p.held && "held", p.open && "open", p.maintainedWord && "maintained", x.external && "external", x.unasked && "unasked", tile && "tiled", p.fam && "fam", p.sleeps && "sleeps"]
+  const cls = ["gr-node", `d${Math.min(d, 2)}`, x.status, yours && "yours", p.held && "held", p.open && "open", p.maintainedWord && "maintained", x.external && "external", x.unasked && "unasked", tile && "tiled", p.fam && "fam", p.sleeps && "sleeps", x.file && "file"]
     .filter(Boolean)
     .join(" ");
   const hide = tile ? " off" : "";
-  const face: FaceOf = tile && x.glance ? { k: "tile", c: <TileFace g={x.glance} lang={p.lang} /> } : d === 0 ? { k: "code", cls: "gr-code", c: codeOf(p.title) } : x.status === "done" ? { k: "code", cls: "gr-glyph", c: "✓" } : { k: "code" };
+  const face: FaceOf = tile && x.glance ? { k: "tile", c: <TileFace g={x.glance} lang={p.lang} /> } : x.file ? { k: "code", cls: "gr-file", c: <FileGlyph kind={x.file} /> } : d === 0 ? { k: "code", cls: "gr-code", c: codeOf(p.title) } : x.status === "done" ? { k: "code", cls: "gr-glyph", c: "✓" } : { k: "code" };
   return (
-    <div ref={p.place} className={cls} style={{ pointerEvents: p.open ? "none" : undefined, zIndex: p.held ? 6 : undefined, ...(p.fam ? { "--f": p.fam } : null) }} data-node={x.id} aria-hidden={p.open || undefined}>
+    <div ref={p.place} className={cls} style={{ pointerEvents: p.open ? "none" : undefined, zIndex: p.held ? 6 : undefined, ...(p.fam ? { "--f": p.fam } : null) }} data-node={x.id} data-file={x.file} aria-hidden={p.open || undefined}>
       <div className={`gr-bub${fresh ? " fresh" : ""}`}>
         {yours && <span className="gr-halo" style={{ width: r * 5, height: r * 5 }} />}
         {/* A node a skill maintains: a small satellite orbits it, slowly (still
@@ -1177,7 +1192,7 @@ const Bubble = memo(function Bubble(p: {
           onPointerLeave={() => p.onHover(null)}
           onClick={(e) => p.onOpen(x.id, e.metaKey || e.ctrlKey || e.shiftKey)}
           title={p.maintainedWord || undefined}
-          aria-label={[x.line && run ? `${p.said} : ${x.line}` : p.said, tile && p.glanceWord, yours && p.waitsWord].filter(Boolean).join(", ")}
+          aria-label={[x.line && run ? `${p.said} : ${x.line}` : p.said, p.fileWord, tile && p.glanceWord, yours && p.waitsWord].filter(Boolean).join(", ")}
         >
           <Face {...face} />
         </button>

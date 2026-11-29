@@ -120,7 +120,7 @@ func nodeHappenings(c *core, from time.Time, limit int) ([]happening, error) {
 	if c.nodes == nil {
 		return nil, nil
 	}
-	xs, err := c.nodes.Recent(true, limit)
+	xs, err := c.nodes.Recent(true, true, limit)
 	if err != nil {
 		return nil, err
 	}

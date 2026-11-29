@@ -197,7 +197,8 @@ func (c *core) withStatus(xs []nodestore.Summary) []statusNode {
 }
 
 // activeNodes are the nodes at work or waiting for the user, archived
-// ones left out, the heaviest first (node_weight.go).
+// ones and those that carry a file left out (they may be many, and are
+// found by node_find), the heaviest first (node_weight.go).
 func (c *core) activeNodes(limit int) []statusNode {
 	if c.nodes == nil {
 		return nil
@@ -209,7 +210,7 @@ func (c *core) activeNodes(limit int) []statusNode {
 	}
 	var out []statusNode
 	for _, x := range c.withStatus(xs) {
-		if x.Status == nodeRunning || x.Status == nodeWaits {
+		if x.FileType == "" && (x.Status == nodeRunning || x.Status == nodeWaits) {
 			out = append(out, x)
 		}
 	}

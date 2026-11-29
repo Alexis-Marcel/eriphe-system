@@ -288,7 +288,7 @@ func (c *core) transcribe(ctx context.Context, audio []byte, mime, prompt string
 func (c *core) voicePrompt() string {
 	words := []string{assistantName()}
 	if c.nodes != nil {
-		if recent, err := c.nodes.Recent(false, 40); err == nil {
+		if recent, err := c.nodes.Recent(false, false, 40); err == nil {
 			for _, n := range recent {
 				if t := strings.TrimSpace(n.Title); t != "" {
 					words = append(words, t)
