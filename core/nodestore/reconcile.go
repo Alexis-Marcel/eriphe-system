@@ -221,7 +221,7 @@ func (s *Store) reconcile(fresh bool) (Report, error) {
 			// Its media become file nodes, made before it is converted.
 			raw4, err := nodefile.Upgrade(raw, s.opts.atStart[:nodefile.FileFormat-2])
 			if err == nil {
-				err = s.mediaNodes(raw4, exists, now, media, &rep)
+				err = s.mediaNodes(n.Meta, raw4, exists, now, media, &rep)
 			}
 			if err != nil {
 				rep.Broken = append(rep.Broken, fmt.Sprintf("%s: format %d, not converted: %v", name, sc.format, err))

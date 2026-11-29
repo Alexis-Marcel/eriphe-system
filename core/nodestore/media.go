@@ -61,15 +61,10 @@ func (s *Store) fileDescription(kind, owner string) string {
 }
 
 // mediaNodes makes the file nodes of a node converted from format 4,
-// whose bytes in that format are raw4, into step: each media of its
+// whose bytes in that format are raw4 (om its front matter, converted), into step: each media of its
 // folder copied, a file node made for each one exists does not hold. All
 // or nothing: a copy refused makes none, and the node is not converted.
-func (s *Store) mediaNodes(raw4 []byte, exists func(id string) bool, now time.Time, step *mediaStep, rep *Report) error {
-	owner, err := nodefile.Parse(raw4)
-	if err != nil {
-		return err
-	}
-	om := owner.Meta
+func (s *Store) mediaNodes(om nodefile.Meta, raw4 []byte, exists func(id string) bool, now time.Time, step *mediaStep, rep *Report) error {
 	entries, err := os.ReadDir(filepath.Join(s.dir, filepath.FromSlash(oldMediaDir(om.ID))))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

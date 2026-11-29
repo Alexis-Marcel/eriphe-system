@@ -35,7 +35,7 @@ func oldGraph(t *testing.T, s *Store, dir string) map[string][]byte {
 		"chemise-c1.md": []byte("---\nformat: 4\nid: c1\ntitle: Chemise bleue\ngoal: La chemise, pour la retrouver.\ncreated: 2026-11-01T09:00:00Z\n" +
 			"opened_by:\n  by: user\n  msg: 4\nphoto: media:" + oldPhoto + "\nscans: [\"media:" + oldTicket + "\"]\n---\n" +
 			"La chemise.\n\n![La chemise de face](media:" + oldPhoto + ")\n\nLe [ticket](media:" + oldTicket + ").\n"),
-		"vieux-c2.md":           []byte("---\nformat: 4\nid: c2\ntitle: Vieux\ncreated: 2026-11-01T09:00:00Z\narchived: 2026-11-10T09:00:00Z\nexternal: true\ncover: media:" + oldPhoto + "\n---\nVieux.\n"),
+		"vieux-c2.md":           []byte("---\nformat: 4\nid: c2\ntitle: Vieux\ncreated: 2026-11-01T09:00:00Z\narchived: 2026-11-10T09:00:00Z\nexternal: true\nfile: mon fichier\ncover: media:" + oldPhoto + "\n---\nVieux.\n"),
 		"casse-c3.md":           []byte("---\nformat: 4\nid: c3\ntitle: Cassé\ngoal: Un but.\ncreated: 2026-11-01T09:00:00Z\nphoto: media:" + oldBad + "\n---\nCassé.\n"),
 		"files/c1/" + oldPhoto:  oldPNG,
 		"files/c1/" + oldTicket: oldPDF,
@@ -138,6 +138,9 @@ func TestMediaBecomeFileNodes(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(e.dir+"-files", sha(oldJPG, "jpg")[:2], sha(oldJPG, "jpg"))); err != nil {
 		t.Errorf("the orphan media is not copied: %v", err)
+	}
+	if d := mustRead(t, s, "c2"); !strings.Contains(string(d.Raw), "file_old: mon fichier") || d.Node.Meta.File != "" {
+		t.Errorf("c2's property file is not kept aside:\n%s", d.Raw)
 	}
 	if _, err := s.Get(nodefile.MediaNodeID("c3", oldBad)); err == nil {
 		t.Error("a file node made for a refused media")
