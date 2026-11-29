@@ -90,6 +90,13 @@ func main() {
 		log.Printf("nodes: %v", err)
 	} else {
 		c.useNodes(nodes)
+		// The files of messages kept apart before #830, copied once into
+		// file nodes; their folder is left as it is (attachments_convert.go).
+		if n, err := c.convertAttachments(); err != nil {
+			log.Printf("attachments: %v", err)
+		} else if n > 0 {
+			log.Printf("attachments: %d copied into file nodes; %s is kept, no longer read", n, c.oldAttachmentDir())
+		}
 	}
 	if err := c.reconcileServices(); err != nil {
 		log.Fatalf("services: %v", err)

@@ -443,7 +443,13 @@ yes), and right before it goes upstream, core swaps it for the file's bytes as a
 its name. A value that is not a node's id, a node that carries no file (or whose bytes are missing),
 and a `data:` value of the caller's own, are refused before anything goes upstream; an argument the
 tool did not declare is never read. A file past 25 MiB (`toolFileMax`) is refused: such a call is
-~34 MB of JSON. Whether an external node's file may go to a tool is #830's.
+~34 MB of JSON.
+
+An external node's file (someone else's: a file from a source the user did not vouch for) goes as
+reading that node would let it (#830): the call is decided on an unclean turn (`decideBrainCall`,
+`decideTask`), so a Free write that passes one needs the user's yes on its card, or a grant; and
+passing it taints the brain's turn, or the task, with `node:<id>`, as `node_read` does, before the
+call goes upstream (a free read too).
 
 **Tickets.** A call goes upstream only if its permission request was allowed (by the policy or the
 user) for that task, that tool and that exact input, within 30 minutes, once. An agent
@@ -480,9 +486,10 @@ when it needs an authorization. Descriptions come from the servers: they are mar
 a task are tainted once they read what comes neither from the user nor from Eriphe:
 
 - What the user brings through a channel that guarantees it is them is theirs: their messages and
-  their attachments (`read_attachment` does not taint; an attachment of a message from a channel
-  the user did not trust taints as that message does). So are what they lent of their own: their
-  folders, their repository, the skills they approved.
+  the files they send with them (each a file node on arrival, not external: `node_read` of it does
+  not taint; a file from a source the user did not vouch for makes an external node, which taints
+  as any external node). So are what they lent of their own: their folders, their repository, the
+  skills they approved.
 - **A catalog tool taints unless it is marked trusted**, by the user, visibly: Settings → Tools,
   the tool's page (`/settings/tools/{name}/access`, "Ce qu'il rapporte", a switch for the whole
   server, the configuration file's tools too) and a "de confiance" tag on its row; `list_tools`
@@ -759,9 +766,9 @@ whatever address it dials) and one client certificate per device.
 | `page_format` | how a node's page is written, in French: the Markdown page and its conventions ([The page format tool](#the-page-format-tool-page_formatgo)) |
 | `node_open` | open a work node, for a new subject the brain's first call, before any read (a short title, a one-line « En cours : … » body, filled as the work goes): `title`, `parent` (a child of that node), `description` (required: one line, what it is for, which guides what is written in it; `node_find` and the brain's node list give it), `body` (a Markdown page), `steps` and `budget_minutes` ([Work in steps](#work-in-steps-node_stepsgo)), `aside` (opened in the background: not shown, the bar stays); its `title` a short name of what it is about, never the user's sentence; written in a tainted turn, the node is external and its title marked; asked for a page, the brain opens it here, no card, and launches the task that composes it (a skill may then maintain it: [Live pages](#live-pages-node_homego)); its text held to 800 runes in a brain turn ([The brain's budget](#the-brains-budget-brain_budgetgo)); the same `openNode` as a task's `node_open`; by default it opens in front of the user (from the home, the bar moves into it) ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
 | `node_find` | find nodes by words of their title, description, tags or content (any word of three letters or more is enough, the nodes that hold the most first), each with its `status`, found by words its `rank` (higher is better) and its best `passages` (3 at most, so that one node does not flood the list: `anchor`, `label`, `snippet`, the words found in `**`; [passages](../docs/node-format.md#passages)), a node whose content may be someone else's words (external, or a callout an event wrote in) giving its passages `withheld` (no excerpt, no heading; a page's or lines' anchor kept) unless `include_external`, `description` (one line; an external node's only with `include_external`, as its columns) and `maintained` (the skills that maintain it); and/or by their `tags` (each, or one below it) and properties (`where`: `{key, op, value}`, `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing`; a number compares as a number, a date as a date, a text without case; `=` on a list holds when one value is equal), sorted (`sort` a property, `title`, `created` or `changed`; `desc`), the properties asked (`columns`) written beside each node's fields, `limit` (30, 200 at most); with neither words nor filters, those running or waiting, the heaviest first ([weight](#the-graph-workspace-the-home-page-)), then the last changed; `archived` the archived ones too; a title that may be someone else's words (an external node's, not `title_trusted`) says `title_external`, and is quoted only with `include_external`, which taints the turn (as `node_read` of such a node does); an external node's columns are `withheld` the same way. A task calls the same on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)), which taints the task instead. |
-| `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), description, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end; an external node taints the turn |
+| `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), description, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end, `file` (`type`, `kind`, `size`) for a node that carries one; for the brain, an image file is given as an image after the JSON, a scanned PDF whole when its agent reads PDFs ([A message's files](#a-messages-files-are-file-nodes-message_filesgo)); an external node taints the turn |
 | `node_write`, `node_edit` | replace a node's body on the version read (`expect`); or, with no version, replace a line or a piece of text found once (`old`, `new`) or move an item with its detail (`move`, `after`), refused once the line is gone ([the page](../docs/node-format.md#the-page)); each write answers what is wrong in the page (`problems`, nodefile's check: references, callouts, dates, `do:` links); `node_open`, `node_write` and `node_edit` list the `[[links]]` of the text that name no node yet (`links_waiting`): a stale write is refused, so is one on an archived node and one that changes code's fields (`external`: [node-format](../docs/node-format.md#codes-fields)); a `[its words](card:<ref>)` line places one of the node's cards ([the brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
-| `node_set` | change a node's `title` or `description`, its properties and tags (`props`: `{"tags": ["cuisine/recette"], "temps": 15, "source": null}`, `null` removes one; set in a tainted turn, they mark the node external: [node-format](../docs/node-format.md#front-matter); an attachment's id as a value keeps that file in the node: [A file the user sent](#a-file-the-user-sent-kept-with-a-node-node_attachgo)), move it under another node (`parent`, `""` for the top; never under itself or a node below it, never a step: `nodestore.SetParent`), or set it `done` (a decision memory `source_ref` `node:<id>`, once; the event `node.done`) or not; a node a skill maintains is not set done |
+| `node_set` | change a node's `title` or `description`, its properties and tags (`props`: `{"tags": ["cuisine/recette"], "temps": 15, "source": null}`, `null` removes one; set in a tainted turn, they mark the node external: [node-format](../docs/node-format.md#front-matter); a file node's `[[title]]` as a value shows its image or PDF in the page: [A message's files](#a-messages-files-are-file-nodes-message_filesgo)), move it under another node (`parent`, `""` for the top; never under itself or a node below it, never a step: `nodestore.SetParent`), or set it `done` (a decision memory `source_ref` `node:<id>`, once; the event `node.done`) or not; a node a skill maintains is not set done |
 | `node_show` | open a node's page on the user's screen (kv `node_show`, read by the page): asked at the home, the turn and the bar move into it (`moveHomeTurn`), from a node it opens beside; writes nothing |
 | `turn_home` | the user's message, said in a node's bar, is not about that node: the turn is about no node from then on, as at the home (`turnHome`, node_turn.go). What it raises waits above the bar (a card it raised already is unlinked from that node), and nothing of it is filed there; its lines stay in that node's bar, where the user reads them. At the home, or on events only, it does nothing |
 
@@ -4064,7 +4071,7 @@ blinks). The bar shows the newest three, each in grey with a small clock and the
 to when not the one it talks to, then « +N en attente ». The stream rebuilds the event when what
 waits changes (`waitingKey`, each round: a
 delivery or a withdrawal adds no message). The ✕ on one is `DELETE /messages/{seq}` (CSRF token):
-the message and its attachments are deleted at once, so the brain never reads it and the
+the message and its files' rows are deleted at once (its file nodes archived, never deleted), so the brain never reads it and the
 conversation keeps no trace of it (the log keeps a line); `204`, `409` once Eriphe has it (or once
 its plain yes or no decided a card, `resolveByText`, `messages.card_answer`), `404` when there is no such message of the
 user's. The withdrawal and the delivery hold the same lock (`core.delivering`), the delivery from
@@ -4238,32 +4245,44 @@ only), which relays it here with its own secret and the task's id:
   page's `refs` give each linked node's file (`pageRef.file`): `![[Title]]` draws an image in the
   page, any other file as a link to its node; a node's page gives its own (`file`), shown above it.
 
-### A file the user sent, kept with a node (`node_attach.go`)
+### A message's files are file nodes (`message_files.go`)
 
-The photo of a shirt sent with « ajoute cette chemise à ma garde-robe », a recipe's PDF: the brain
-keeps the file with the node of what it shows (#748) by giving `node_set` a property whose value is
-the attachment's id (`props: {"photo": "att_…"}`, a list of them too). Code makes a file node that
-carries it (`nodestore.CreateFile`, by `brain`): its title the attachment's name without its
-extension (« 2 » when taken), a provisional description (« photo de *titre* »), the node as its
-origin; the property links it, `[[title]]`; the answer gives the links (`files`). No card, as any
-`node_set`.
+What the user adds to a message in the workspace (a photo, a screenshot, a PDF, a text, a
+recording, a video) becomes a file node on arrival (#830), as any file of the graph: its bytes in
+the nodes' files (`nodestore.CreateFile`, by `user`), outside git and in the backup. There is no
+other store for them.
 
-- **What is kept.** Only an attachment of one of the user's messages, found by its id (never a path
-  the brain names); an image (PNG, JPEG, GIF, WebP) or a PDF, sniffed from its bytes; a text is
-  written in the node's body instead (every type comes with the attachments as file nodes, #830).
-  Each refusal says why, for the brain to tell the user; everything is checked first (the
-  attachments, the properties' names), so a refused write keeps nothing.
-- **Trust.** The user's own file does not taint the turn, as `read_attachment`; one from a channel
-  the user did not trust taints it, the node is marked external, and the file node is external with
-  its title not trusted.
-- **Shown.** The node's page gives each property that links a node carrying an image or a PDF with
-  its signed address (`pageProp.media`): an image shows as the node's picture; a PDF is drawn whole,
-  its pages one under the other the width of the page, under a link that downloads it
-  (`PdfView.tsx`). The page fetches the bytes and draws them itself with a bundled pdf.js
-  (`doc/pdf.ts`: a chunk loaded with the first PDF, its worker beside it, `worker-src 'self'`), to
-  canvases only: no text, annotation or form layer, no WebAssembly, and never the PDF's own
-  JavaScript. A file that does not draw leaves the link alone. The brain's `node_find` gives the
-  property as written, `[[title]]`.
+- **What is taken.** Five files at most, 20 MB each; a file is taken for what its bytes are
+  (`nodestore.FileExt`): PNG, JPEG, GIF, WebP, PDF, MP3, M4A, WAV, OGG, MP4, WebM, MOV; a text
+  (UTF-8 throughout) only under a text's name (`.txt`, `.md`, `.markdown`, `.csv`, kept as `txt`
+  or `md`). An SVG, an HTML page, a program are refused. Every file is checked before the first is
+  kept: one refused, none is, and the message is not sent (`sendError`, in the user's words).
+- **Where it goes.** Said in a node, the file node is a part of it (its parent), its origin the
+  user in that node; said at the home, it stands alone until the brain opens the subject and moves
+  it there (`node_set` `parent`). Its title is the file's name without its extension (« 2 » when
+  taken), its description « fichier envoyé par *Sam* ». The message keeps its file nodes
+  (`message_files`): the brain's turn names each, `[fichier joint : nœud <id> "name", type, size —
+  node_read le lit]`, and the waiting bar shows their names. A message withdrawn before Eriphe read
+  it archives its file nodes, the user's gesture; nothing is deleted.
+- **Read.** `node_read` gives a file node's `file` (type, kind, size); its passages are read as any
+  node's (a PDF by its pages, a text by its blocks, `at`). For the brain, an image (5 MB at most) is
+  given as an image after the JSON, and a PDF without text (a scan, 10 MB at most) whole when its
+  agent reads PDFs (`node_file_read.go`). A recording or a video is named only.
+- **Trust.** The user's own file is not external, its title trusted. A file from a source the user
+  did not vouch for makes an external node, its title not trusted: reading it taints, passing it to
+  a tool too (`tool_files.go`), and the turn's line does not quote its name.
+- **Shown.** A property that links the file node (`photo: "[[chemise]]"`) shows it in the node's
+  page (`pageProp.media`): an image as the node's picture; a PDF drawn whole, its pages one under
+  the other the width of the page, under a link that downloads it (`PdfView.tsx`). The page fetches
+  the bytes and draws them itself with a bundled pdf.js (`doc/pdf.ts`: a chunk loaded with the
+  first PDF, its worker beside it, `worker-src 'self'`), to canvases only: no text, annotation or
+  form layer, no WebAssembly, and never the PDF's own JavaScript. A file that does not draw leaves
+  the link alone.
+- **Before #830.** The files were kept in `<data>/attachments/` and core.db's `attachments` table.
+  At start, each is copied once into a file node, as above, its message given it
+  (`attachments_convert.go`, the last one done in kv `attachments.converted`); the folder and the
+  table are left as they are, read no more, and a file the nodes' files refuse stays there, the log
+  saying so.
 
 ### Proposals in the pages they concern (`card_moves.go`)
 

@@ -457,3 +457,32 @@ func TestTools(t *testing.T) {
 		t.Errorf("test_account %s", raw)
 	}
 }
+
+// The brain or a task gives print a file node's id; eriphe-core sends the
+// node's file in its place, a data: URI (core/tool_files.go, tested
+// there from the id to these bytes). The tool prints what it is given, as
+// it comes over MCP.
+func TestPrintToolPrintsANodeFile(t *testing.T) {
+	f := newFakePrinter(t,
+		attr{tagEnum, "printer-state", []any{3}},
+		attr{tagMimeType, "document-format-supported", []any{"application/pdf"}},
+	)
+	server := newServer(printers(t, nil, f), "test")
+	ct, st := mcp.NewInMemoryTransports()
+	ctx := context.Background()
+	go server.Run(ctx, st)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "print", Arguments: map[string]any{
+		"document": dataURI("application/pdf", pdfDoc), "title": "Recette"}})
+	if err != nil || res.IsError {
+		t.Fatalf("print: %+v %v", res, err)
+	}
+	j := f.job(0)
+	if !bytes.Equal(j.doc, pdfDoc) || j.attrs.string("job-name") != "Recette" || j.attrs.string("document-format") != "application/pdf" {
+		t.Fatalf("job: %q %v", j.doc, j.attrs)
+	}
+}

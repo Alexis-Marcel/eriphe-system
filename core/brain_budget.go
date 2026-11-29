@@ -74,7 +74,7 @@ var brainToolClass = map[string]string{
 	// Reads.
 	"list_agents": budgetRead, "list_devices": budgetRead, "list_tools": budgetRead, "list_folders": budgetRead,
 	"list_repos": budgetRead, "task_status": budgetRead, "list_tasks": budgetRead,
-	"intentions": budgetRead, "read_attachment": budgetRead, "list_skills": budgetRead,
+	"intentions": budgetRead, "list_skills": budgetRead,
 	"read_skill": budgetRead, "skill_runs": budgetRead, "monitors": budgetRead, "node_find": budgetRead,
 	"node_read": budgetRead, "page_format": budgetRead, "notifications": budgetRead,
 	"where_now": budgetRead, "since": budgetRead,

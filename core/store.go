@@ -563,8 +563,8 @@ type Message struct {
 	// the user, the last message that turn read; 0 for an event's turn
 	// (web_orb.go's markAnswer).
 	AnswerTo int `json:"-"`
-	// Attachments are the files of my message (attachments.go).
-	Attachments []Attachment `json:"attachments,omitempty"`
+	// Files are the files of my message, each a file node (message_files.go).
+	Files []MessageFile `json:"files,omitempty"`
 }
 
 // messageCols are a message's columns, as queryMessages reads them.
@@ -653,8 +653,8 @@ func (s *Store) queryMessages(q string, args ...any) ([]Message, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows.Close() // one connection: the attachments' query needs it
-	return out, s.withAttachments(out)
+	rows.Close() // one connection: the files' query needs it
+	return out, s.withFiles(out)
 }
 
 func (s *Store) get(key string) string {

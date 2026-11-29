@@ -283,7 +283,7 @@ func (c *core) deliverConversation(ctx context.Context, a Assistant, t *TaskRow)
 			who = "événement"
 		}
 		ref := c.messageRef(m)
-		line := fmt.Sprintf("[%s %s %s] %s", who, m.Time.Local().Format("15:04"), ref, m.Text) + attachmentLines(m.Attachments)
+		line := fmt.Sprintf("[%s %s %s] %s", who, m.Time.Local().Format("15:04"), ref, m.Text) + c.fileLines(m.Files)
 		if m.Role == roleUser {
 			line += c.cardAnswerLine(m.Seq) // a plain yes or no that decided a card (convo_cards.go)
 		}
