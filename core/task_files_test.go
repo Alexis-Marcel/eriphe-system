@@ -251,6 +251,16 @@ func TestTaskFileExternal(t *testing.T) {
 	if !sum.External || sum.TitleExternal() || sum.Parent != f.node {
 		t.Fatalf("capture node %+v", sum)
 	}
+	// Embedded by its title, as the answer says, the page shows it.
+	shot := out["title"].(string)
+	d, _ := c.nodes.Read(f.node, 0)
+	if _, err := c.nodes.Change(f.node, d.Version.Hash, "task:t-file", func(n *nodefile.Node) error { return n.AuthorBody("![[" + shot + "]]\n") }); err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.tw.w.nodePageOf(f.node, 0, "fr")
+	if ref := p.Refs[shot]; err != nil || ref.ID != out["node"] || ref.File == nil || !ref.File.Image {
+		t.Fatalf("capture embedded: refs %+v %v", p.Refs, err)
+	}
 	// An address that is not plain: named by its node, as before.
 	if _, out := f.put(t, "t-file", "device-secret", fileQuery("ext", "png", "capture", "https://example.org/search?q=x"), bytes.NewReader(capturedPNG)); out["title"] != "Capture · Prod" {
 		t.Errorf("capture of a query: %v", out)
