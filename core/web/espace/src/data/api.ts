@@ -208,9 +208,15 @@ export type NodePage = {
   // tags and props: its tags and its other properties, as its version says them
   tags?: string[];
   props?: PageProp[];
-  // file: the file the node carries at the version shown (format 5).
+  // file: the file the node carries at the version shown (format 5),
+  // shown first; then description (what the file is) and cited (the
+  // nodes that link it).
   file?: PageMedia;
+  description?: string;
+  cited?: PageCite[];
 };
+// A node that links the one shown (pageCite, web_graph.go).
+export type PageCite = { id: string; title?: string; titleExternal?: boolean };
 // A reference of a page to a catalog server's item ([text][m1], with
 // [m1]: mail:<id>), on its line (pageItem, page_items.go): the item's row
 // that carries its card and opens it (0: none, its card at the page's
@@ -236,8 +242,10 @@ export type PageItem = {
 // list of them, and its kind (text, number, date); media: the files of the
 // nodes it links (a photo kept with it), as eriphe-core serves them.
 export type PageProp = { key: string; value: unknown; kind: "text" | "number" | "date"; media?: PageMedia[] };
-// A file a node carries: its address on eriphe-core, an image or a file to download (a PDF), its media type.
-export type PageMedia = { src: string; image: boolean; type?: string };
+// A file a node carries (pageMedia, web_node_files.go): its address on
+// eriphe-core, whether it is an image, what it is (image, pdf, audio,
+// video, text), its media type, its extension and its size in bytes.
+export type PageMedia = { src: string; image: boolean; kind?: "image" | "pdf" | "audio" | "video" | "text"; type?: string; ext?: string; size?: number };
 // What keeps a node a skill maintains alive (pageAlive, node_alive.go): its
 // monitors and skills, each named, what it does in code's words.
 export type AliveLine = { name: string; what: string };
@@ -249,7 +257,8 @@ export type PageAlive = { monitors?: AliveLine[]; skills?: AliveLine[]; updated:
 // has is not there.
 // file: the file the node carries (format 5), which ![[name]] shows.
 export type PageRef = { id: string; title?: string; titleExternal?: boolean; external?: boolean; archived?: boolean; file?: PageMedia };
-export type PageVersion = { n: number; author: string; at: string };
+// file: on a node that carries a file, this version brought it.
+export type PageVersion = { n: number; author: string; at: string; file?: boolean };
 // What opening an item read (item_open.go): its common fields and the
 // whole as JSON, external when its server is not trusted; or why not (error: a read that asks a yes is not opened).
 export type Opened = {

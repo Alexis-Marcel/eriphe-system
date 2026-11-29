@@ -66,6 +66,7 @@ func TestEspaceScenario(t *testing.T) {
 	mux.HandleFunc("POST /e2e/view", sc.handleView)
 	mux.HandleFunc("POST /e2e/page", sc.handlePage)
 	mux.HandleFunc("POST /e2e/do", sc.handleDo)
+	mux.HandleFunc("POST /e2e/files", sc.handleFiles)
 	mux.HandleFunc("POST /e2e/voice", sc.handleVoice)
 	mux.HandleFunc("GET /e2e/voice", sc.handleVoiceHeard)
 	mux.Handle("/", sc.web.w.routes())
@@ -1429,6 +1430,44 @@ func (sc *scenario) handlePage(rw http.ResponseWriter, r *http.Request) {
 	c.showNode(id, byBrain, false)
 	c.bump()
 	writeJSON(rw, http.StatusOK, map[string]string{"id": id})
+}
+
+// handleFiles is POST /e2e/files: file nodes and a note that cites them
+// (file-page.spec.ts): a video, embedded in the note; a contract of 8
+// pages, replaced once (a draft of one page first), that the note links at
+// its seventh page.
+func (sc *scenario) handleFiles(rw http.ResponseWriter, r *http.Request) {
+	c := sc.c
+	fail := func(err error) { http.Error(rw, err.Error(), http.StatusInternalServerError) }
+	video, err := c.nodes.CreateFile(nodestore.New{Title: "Reel du lundi", Description: "Un Reel sur le budget, 42 s.", Author: byBrain}, bytes.NewReader(mp4Bytes(64<<10)), "mp4")
+	if err != nil {
+		fail(err)
+		return
+	}
+	draft, err := c.nodes.CreateFile(nodestore.New{Title: "Contrat de location", Description: "Le bail de l'appartement.", Author: byBrain}, bytes.NewReader(tenPagePDF([]string{"Brouillon"})), "pdf")
+	if err != nil {
+		fail(err)
+		return
+	}
+	var texts []string
+	for i := 1; i <= 8; i++ {
+		texts = append(texts, fmt.Sprintf("Article %d", i))
+	}
+	signed, err := c.nodes.SetFile(draft.Node.Meta.ID, draft.Version.Hash, byBrain, bytes.NewReader(tenPagePDF(texts)), "pdf")
+	if err != nil {
+		fail(err)
+		return
+	}
+	note, err := c.nodes.Create(nodestore.New{Title: "Reels et logement", Author: byBrain,
+		Body: "## Le Reel\n\n![[Reel du lundi]]\n\n## Le bail\n\nLe préavis : [[Contrat de location#page=7]].\n"})
+	if err != nil {
+		fail(err)
+		return
+	}
+	id := note.Node.Meta.ID
+	c.showNode(id, byBrain, false)
+	c.bump()
+	writeJSON(rw, http.StatusOK, map[string]string{"note": id, "video": video.Node.Meta.ID, "pdf": signed.Node.Meta.ID})
 }
 
 // handleDo is POST /e2e/do: a Markdown page of mails sorted under

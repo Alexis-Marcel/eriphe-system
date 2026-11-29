@@ -133,8 +133,8 @@ describe("a page drawn from its Markdown", () => {
 
   it("shows a file node's image where it is embedded, another file as a link", async () => {
     const files: Record<string, { src: string; image: boolean }> = {
-      "Photo · Chemise": { src: "/espace/media?u=file%3Af1%2Fa.png&s=x", image: true },
-      Contrat: { src: "/espace/media?u=file%3Af2%2Fb.pdf&s=y", image: false },
+      "Photo · Chemise": { src: "/espace/files/f1?s=x", image: true },
+      Contrat: { src: "/espace/files/f2?s=y", image: false },
     };
     await draw({
       body: "![[Photo · Chemise]]\n\n![[Contrat]]\n",
@@ -145,6 +145,34 @@ describe("a page drawn from its Markdown", () => {
     expect(img?.getAttribute("alt")).toBe("Photo · Chemise");
     expect(el.querySelectorAll(".md-embed-image")).toHaveLength(1);
     expect([...el.querySelectorAll(".md-embed .a2-wiki")].map((x) => x.textContent)).toEqual(["Contrat"]);
+  });
+
+  it("shows an embedded video, recording or PDF compact, its name opening its page there", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 404 })));
+    const files: Record<string, { id: string; title: string; file: { src: string; image: boolean; kind: "video" | "audio" | "pdf"; ext: string; size: number } }> = {
+      Reel: { id: "v1", title: "Reel", file: { src: "/espace/files/v1?s=a", image: false, kind: "video", ext: "mp4", size: 38 << 20 } },
+      Mémo: { id: "a1", title: "Mémo", file: { src: "/espace/files/a1?s=b", image: false, kind: "audio", ext: "m4a", size: 2048 } },
+      "Contrat#page=7": { id: "c1", title: "Contrat", file: { src: "/espace/files/c1?s=c", image: false, kind: "pdf", ext: "pdf", size: 900 } },
+    };
+    const open = vi.fn();
+    await draw({
+      body: "![[Reel]]\n\n![[Mémo]]\n\n![[Contrat#page=7]]\n\nVoir ![[Reel]] ici.\n",
+      wiki: { find: (name) => files[name] && { ...files[name], named: true }, open, none: "", archived: (x) => x },
+    });
+    const video = el.querySelector<HTMLVideoElement>(".md-embed-video video");
+    expect(video?.getAttribute("src")).toBe("/espace/files/v1?s=a");
+    expect(video?.hasAttribute("controls")).toBe(true);
+    expect(el.querySelector(".md-embed-video small")?.textContent).toBe("MP4 · 38,0 Mo");
+    expect(el.querySelector(".md-embed-audio audio")?.getAttribute("src")).toBe("/espace/files/a1?s=b");
+    expect(el.querySelector(".md-embed-pdf .md-embed-thumb-page")).not.toBeNull();
+    await act(async () => el.querySelector<HTMLButtonElement>(".md-embed-video .md-embed-name")!.click());
+    expect(open).toHaveBeenLastCalledWith("v1", undefined);
+    await act(async () => el.querySelector<HTMLButtonElement>(".md-embed-pdf .md-embed-name")!.click());
+    expect(open).toHaveBeenLastCalledWith("c1", "page=7");
+    // Inside a line, an embed is its link: no stray « ! ».
+    const line = [...el.querySelectorAll("p")].find((p) => p.textContent?.startsWith("Voir"))!;
+    expect(line.textContent).toBe("Voir Reel ici.");
+    vi.unstubAllGlobals();
   });
 
   it("links only to the web: a reference, a link, a quote's or a person's other targets stay words", async () => {
