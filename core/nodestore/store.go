@@ -657,7 +657,7 @@ func (s *Store) indexVersions(now time.Time, xs []indexed) error {
 	near := map[string]bool{} // the nodes each one linked or sat under, before and after
 	for _, x := range xs {
 		neighbours(tx, x.node.Meta.ID, near)
-		if err := indexNode(tx, x.node, x.file, x.raw, x.v.N, now); err != nil {
+		if err := s.indexNode(tx, x.node, x.file, x.raw, x.v.N, now); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO node_versions (id, n, hash, author, at) VALUES (?, ?, ?, ?, ?)`,

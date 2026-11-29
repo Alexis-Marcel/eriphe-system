@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -227,7 +228,7 @@ func (t *cachedTx) QueryRow(query string, args ...any) *sql.Row {
 // sources and words. The version is kept when the row is
 // there; version is the n of its last version. Its text's [[links]] keep
 // the nodes they were resolved to; a new one waits for resolveRefs.
-func indexNode(tx querier, n *nodefile.Node, file string, raw []byte, version int, updated time.Time) error {
+func (s *Store) indexNode(tx querier, n *nodefile.Node, file string, raw []byte, version int, updated time.Time) error {
 	m := n.Meta
 	by := ""
 	if m.OpenedBy != nil {
@@ -263,7 +264,7 @@ func indexNode(tx querier, n *nodefile.Node, file string, raw []byte, version in
 	if err != nil {
 		return err
 	}
-	if err := indexPassages(tx, m.ID, passagesOf(n)); err != nil {
+	if err := indexPassages(tx, m.ID, s.passagesOf(n)); err != nil {
 		return err
 	}
 	if err := indexRefs(tx, n); err != nil {
@@ -335,9 +336,39 @@ func nodeWords(m nodefile.Meta) string {
 }
 
 // passagesOf are the passages of a node's content, which search finds:
-// its page's sections. The file a node may carry (#826) adds its own
-// after them (passage.ForFile).
-func passagesOf(n *nodefile.Node) []passage.Passage { return passage.Markdown(n.Text()) }
+// its page's sections, then those of the file it carries (FilePassages).
+func (s *Store) passagesOf(n *nodefile.Node) []passage.Passage {
+	return append(passage.Markdown(n.Text()), s.FilePassages(n.Meta)...)
+}
+
+// FilePassages are the passages of the file a node carries, its front
+// matter m naming it (a PDF's pages, a text's blocks: passage.ForFile);
+// none for a node that carries none, a file whose content is not read (an
+// image, a video), or one that cannot be read (its bytes missing, a PDF
+// broken: the node still reads and is found by its page).
+func (s *Store) FilePassages(m nodefile.Meta) []passage.Passage {
+	if m.File == "" {
+		return nil
+	}
+	x := passage.ForFile(nodefile.FileType(m.File), m.File)
+	if x == nil {
+		return nil
+	}
+	f, size, err := s.OpenBytes(m.File)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	r, ok := f.(io.ReaderAt)
+	if !ok {
+		return nil
+	}
+	ps, err := x.Passages(r, size)
+	if err != nil {
+		return nil
+	}
+	return ps
+}
 
 // indexPassages writes a node's passages again: each a row of
 // node_passages (where it is) and its words in passage_fts, replaced by

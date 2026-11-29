@@ -88,7 +88,7 @@ func TestFindAFilesPage(t *testing.T) {
 		}
 		pages = append(pages, passage.Passage{Anchor: passage.PageAnchor(i), Label: fmt.Sprintf("page %d", i), Text: text})
 	}
-	all := append(passagesOf(a.Node), pages...)
+	all := append(s.passagesOf(a.Node), pages...)
 	tx, err := begin(s.db)
 	if err != nil {
 		t.Fatal(err)

@@ -29,33 +29,42 @@ const (
 	nodeRefsMost = 50
 )
 
-// nodePassages are a node's passages: its page's sections. The file a
-// node may carry (#826) adds its own after them: passage.ForFile reads
-// its bytes, as the index does (nodestore's passagesOf).
-func nodePassages(body string) []passage.Passage { return passage.Markdown(body) }
+// nodePassages are a node's passages: its page's sections, then those of
+// the file it carries (a PDF's pages: nodestore's FilePassages), as the
+// index has them.
+func (c *core) nodePassages(d *nodestore.Doc, body string) []passage.Passage {
+	return append(passage.Markdown(body), c.nodes.FilePassages(d.Node.Meta)...)
+}
 
 // readContent writes in out what node_read gives of a node's content at
 // at: the whole page (body) when it is short or at is "all"; its outline
 // when it is long and at is ""; else the passage at that anchor
-// (passage), which is a part of the page, never a body to write back.
+// (passage), which is a part of the page, never a body to write back. A
+// node that carries a file with passages (a PDF) gives its outline with
+// its short page: the file is read where it matters.
 // The [[links]] of the text given are resolved (refs).
 func (c *core) readContent(out map[string]any, d *nodestore.Doc, at string) error {
 	id := d.Node.Meta.ID
 	body := nodeBody(d.Raw)
 	at = strings.TrimSpace(at)
 	text := body
+	filePassages := len(c.nodes.FilePassages(d.Node.Meta)) > 0
 	switch {
+	case at == "" && filePassages && runeLen(body) <= nodeWholeMax:
+		out["body"] = body
+		out["outline"] = passage.Outline(c.nodePassages(d, body))
+		out["note"] = "The node carries a file: its outline, each part at its anchor (#page=7). Read a part with at."
 	case strings.EqualFold(at, readAll), at == "" && runeLen(body) <= nodeWholeMax:
 		out["body"] = body
 	case at == "":
-		out["outline"] = passage.Outline(nodePassages(body))
+		out["outline"] = passage.Outline(c.nodePassages(d, body))
 		out["chars"] = runeLen(body)
 		out["note"] = fmt.Sprintf("A long page (%d characters): its outline, each part at its anchor. Read a part with at (an anchor), or the whole page with at %q before a node_write.", runeLen(body), readAll)
 		return nil
 	default:
 		var anchor, label string
 		var ok bool
-		text, anchor, label, ok = passage.At(nodePassages(body), at)
+		text, anchor, label, ok = passage.At(c.nodePassages(d, body), at)
 		if !ok {
 			return fmt.Errorf("node %s has no part at %s: node_read without at gives its outline", id, passage.Normalize(at))
 		}

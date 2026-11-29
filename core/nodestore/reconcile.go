@@ -313,7 +313,7 @@ func (s *Store) reconcile(fresh bool) (Report, error) {
 		}
 		defer tx.Rollback()
 		for _, x := range known {
-			if err := indexNode(tx, x.node, x.file, x.raw, x.v.N, x.v.At); err != nil {
+			if err := s.indexNode(tx, x.node, x.file, x.raw, x.v.N, x.v.At); err != nil {
 				return rep, err
 			}
 		}
