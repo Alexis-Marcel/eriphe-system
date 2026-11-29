@@ -16,7 +16,7 @@ import (
 // rewrites the page.
 func TestReworkAPageEndToEnd(t *testing.T) {
 	c := launchCore(t)
-	page := mustNode(t, c, nodestore.New{Title: "Mes mails", Goal: "Les mails à traiter.", Body: "Les mails qui comptent.\n\n- Mails\n", External: true, Author: byBrain})
+	page := mustNode(t, c, nodestore.New{Title: "Mes mails", Description: "Les mails à traiter.", Body: "Les mails qui comptent.\n\n- Mails\n", External: true, Author: byBrain})
 	ask := "Refais cette page : regroupe les mails par expéditeur."
 	lend := []any{map[string]any{"kind": "tool", "ref": "github.get_issue"}}
 

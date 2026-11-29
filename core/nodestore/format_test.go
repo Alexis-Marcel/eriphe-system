@@ -71,10 +71,10 @@ func TestFormatConversionKeepsEveryNode(t *testing.T) {
 	for _, id := range ids {
 		d := mustRead(t, s2, id)
 		was := before[id]
-		if d.Version.N != len(was)+1 || d.Version.Author != Convert || d.Node.Meta.Format != 5 {
+		if d.Version.N != len(was)+1 || d.Version.Author != Convert || d.Node.Meta.Format != 6 {
 			t.Fatalf("%s: v%d by %s, format %d", id, d.Version.N, d.Version.Author, d.Node.Meta.Format)
 		}
-		if !strings.HasPrefix(string(d.Raw), "---\nformat: 5\n") || strings.Contains(string(d.Raw), "grey") {
+		if !strings.HasPrefix(string(d.Raw), "---\nformat: 6\n") || strings.Contains(string(d.Raw), "grey") {
 			t.Fatalf("%s converted:\n%s", id, d.Raw)
 		}
 		if hash == "" {
@@ -93,11 +93,11 @@ func TestFormatConversionKeepsEveryNode(t *testing.T) {
 				t.Fatalf("%s: version %d was %+v, is %+v", id, v.N, v, vs[i])
 			}
 			old, err := s2.fileAt(v.Hash, d.File)
-			if err != nil || bytes.Contains(old, []byte("format: 5")) {
+			if err != nil || bytes.Contains(old, []byte("format: 6")) {
 				t.Fatalf("%s v%d in git: %v\n%s", id, v.N, err, old)
 			}
 			r, err := s2.Read(id, v.N)
-			if err != nil || r.Node.Meta.Format != 5 || strings.Contains(r.Node.Text(), "grey") {
+			if err != nil || r.Node.Meta.Format != 6 || strings.Contains(r.Node.Text(), "grey") {
 				t.Fatalf("%s v%d read: %v %+v", id, v.N, err, r)
 			}
 		}
@@ -108,11 +108,11 @@ func TestFormatConversionKeepsEveryNode(t *testing.T) {
 	// Written again, on the version read before the conversion (only
 	// code wrote since), and made after: in the new format.
 	pre := before[ids[0]][len(before[ids[0]])-1].Hash
-	if w, err := write(s2, ids[0], "The wall is gray.", pre, "brain"); err != nil || w.Node.Meta.Format != 5 {
+	if w, err := write(s2, ids[0], "The wall is gray.", pre, "brain"); err != nil || w.Node.Meta.Format != 6 {
 		t.Fatalf("a write on the version before the conversion: %v", err)
 	}
 	n := mustCreate(t, s2, New{Title: "New", Body: "x"})
-	if !strings.HasPrefix(string(n.Raw), "---\nformat: 5\n") {
+	if !strings.HasPrefix(string(n.Raw), "---\nformat: 6\n") {
 		t.Fatalf("a new node:\n%s", n.Raw)
 	}
 	s2.Close()
@@ -131,7 +131,7 @@ func TestFormatConversionKeepsEveryNode(t *testing.T) {
 		t.Fatalf("rebuilt: %+v", rep)
 	}
 	for _, id := range append(ids, n.Node.Meta.ID) {
-		if d := mustRead(t, s3, id); d.Node.Meta.Format != 5 {
+		if d := mustRead(t, s3, id); d.Node.Meta.Format != 6 {
 			t.Fatalf("%s: format %d", id, d.Node.Meta.Format)
 		}
 	}
@@ -147,7 +147,7 @@ func TestNewerFormatRefused(t *testing.T) {
 	d := mustCreate(t, s, New{Title: "Future", Body: "x"})
 	s.Close()
 	path := filepath.Join(e.dir, d.File)
-	future := []byte(strings.Replace(string(d.Raw), "format: 4\n", "format: 9\n", 1))
+	future := []byte(strings.Replace(string(d.Raw), "format: 5\n", "format: 9\n", 1))
 	if err := os.WriteFile(path, future, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -228,10 +228,10 @@ func TestFormat1LifetimeDropped(t *testing.T) {
 	for _, rebuilt := range []bool{false, true} {
 		e := newEnv(t)
 		s, _ := e.open(t)
-		d := mustCreate(t, s, New{Title: "Mails", Goal: "Les mails à traiter.", Body: "Rien de neuf."})
+		d := mustCreate(t, s, New{Title: "Mails", Description: "Les mails à traiter.", Body: "Rien de neuf."})
 		s.Close()
-		old := strings.Replace(string(d.Raw), "format: 4\n", "", 1)
-		old = strings.Replace(old, "goal:", "lifetime: standing\ngoal:", 1)
+		old := strings.Replace(string(d.Raw), "format: 5\n", "", 1)
+		old = strings.Replace(old, "description:", "lifetime: standing\ngoal:", 1) // format 1 says goal
 		path := filepath.Join(e.dir, d.File)
 		if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 			t.Fatal(err)
@@ -246,7 +246,7 @@ func TestFormat1LifetimeDropped(t *testing.T) {
 		if !slices.Equal(rep.Converted, []string{id}) || len(rep.Broken) != 0 || rep.Rebuilt != rebuilt {
 			t.Fatalf("rebuilt %v: report: %+v", rebuilt, rep)
 		}
-		if got := mustRead(t, s2, id); !bytes.Equal(got.Raw, d.Raw) || got.Node.Meta.Format != 4 {
+		if got := mustRead(t, s2, id); !bytes.Equal(got.Raw, d.Raw) || got.Node.Meta.Format != 5 {
 			t.Fatalf("rebuilt %v: converted:\n%s\nwant:\n%s", rebuilt, got.Raw, d.Raw)
 		}
 		if got, _ := os.ReadFile(path); !bytes.Equal(got, d.Raw) {
@@ -264,7 +264,7 @@ func TestFormat3FrontBlockFoldedAtStart(t *testing.T) {
 	s, _ := e.open(t)
 	d := mustCreate(t, s, New{Title: "Tarte", Body: "Une tarte.\n"})
 	s.Close()
-	old := strings.Replace(string(d.Raw), "format: 4\n", "format: 3\n", 1)
+	old := strings.Replace(string(d.Raw), "format: 5\n", "format: 3\n", 1)
 	old = strings.Replace(old, "Une tarte.", "---\ntags: [cuisine/recette]\nnote: 9\n---\n\nUne tarte.", 1)
 	if err := os.WriteFile(filepath.Join(e.dir, d.File), []byte(old), 0o600); err != nil {
 		t.Fatal(err)
@@ -276,7 +276,7 @@ func TestFormat3FrontBlockFoldedAtStart(t *testing.T) {
 		t.Fatalf("report: %+v", rep)
 	}
 	got := mustRead(t, s2, id)
-	if got.Version.Author != Convert || got.Node.Meta.Format != 4 || got.Node.Text() != "Une tarte.\n" || bytes.Count(got.Raw, []byte("---\n")) != 2 {
+	if got.Version.Author != Convert || got.Node.Meta.Format != 5 || got.Node.Text() != "Une tarte.\n" || bytes.Count(got.Raw, []byte("---\n")) != 2 {
 		t.Fatalf("converted v%d by %s:\n%s", got.Version.N, got.Version.Author, got.Raw)
 	}
 	props, err := s2.Props([]string{id}, []string{"tags", "note"})
@@ -304,7 +304,7 @@ func TestFormat2BlockSnapshotAtStart(t *testing.T) {
 	block := "```eriphe:block mails\n{\"components\": [{\"id\":\"root\",\"component\":\"List\",\"children\":{\"componentId\":\"r\",\"path\":\"/m/messages\"}},\n" +
 		"{\"id\":\"r\",\"component\":\"Item\",\"title\":{\"@path\":\"subject\"}}],\n" +
 		" \"sources\": {\"m\": {\"tool\":\"mail/search_messages\",\"items\":{\"path\":\"messages\",\"id\":\"id\"}}}}\n```\n"
-	old := strings.Replace(string(d.Raw), "format: 4\n", "format: 2\n", 1) + "\n" + block
+	old := strings.Replace(string(d.Raw), "format: 5\n", "format: 2\n", 1) + "\n" + block
 	path := filepath.Join(e.dir, d.File)
 	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
@@ -326,7 +326,7 @@ func TestFormat2BlockSnapshotAtStart(t *testing.T) {
 	}
 	got := mustRead(t, s2, id)
 	text := got.Node.Text()
-	if got.Node.Meta.Format != 4 || strings.Contains(string(got.Raw), "eriphe:block") || got.Version.Author != Convert ||
+	if got.Node.Meta.Format != 5 || strings.Contains(string(got.Raw), "eriphe:block") || got.Version.Author != Convert ||
 		!strings.Contains(text, "- [ ] [Devis][m1] : à lire") || !strings.Contains(text, "[m1]: mail:aWQtMQ") || !strings.Contains(text, "Écrit le 26/11/2026 à 8 h 00.") {
 		t.Fatalf("converted v%d by %s:\n%s", got.Version.N, got.Version.Author, got.Raw)
 	}

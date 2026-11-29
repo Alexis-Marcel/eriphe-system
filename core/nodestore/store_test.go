@@ -79,7 +79,7 @@ const statusBlock = "\n> [!info]\n> Waiting for Sam.\n"
 func TestCreateWriteAndVersions(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.open(t)
-	d := mustCreate(t, s, New{Title: "Écrire à Sam : le plan", Goal: "Answer Sam.", Body: "First draft." + statusBlock})
+	d := mustCreate(t, s, New{Title: "Écrire à Sam : le plan", Description: "Answer Sam.", Body: "First draft." + statusBlock})
 	if d.File != "ecrire-a-sam-le-plan-n1.md" || d.Version.N != 1 || d.Version.Author != "brain" {
 		t.Fatalf("created %s v%d by %s", d.File, d.Version.N, d.Version.Author)
 	}
@@ -117,14 +117,14 @@ func TestCreateWriteAndVersions(t *testing.T) {
 		t.Fatalf("versions: %+v", vs)
 	}
 	// Its goal is in the index, changed with it.
-	if sum, _ := s.Get("n1"); sum.Goal != "Answer Sam." {
-		t.Fatalf("goal %q", sum.Goal)
+	if sum, _ := s.Get("n1"); sum.Description != "Answer Sam." {
+		t.Fatalf("goal %q", sum.Description)
 	}
-	if _, err := s.Change("n1", d2.Version.Hash, "brain", func(n *nodefile.Node) error { n.Meta.Goal = "Answer Sam today."; return nil }); err != nil {
+	if _, err := s.Change("n1", d2.Version.Hash, "brain", func(n *nodefile.Node) error { n.Meta.Description = "Answer Sam today."; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if sum, _ := s.Get("n1"); sum.Goal != "Answer Sam today." {
-		t.Fatalf("goal changed: %q", sum.Goal)
+	if sum, _ := s.Get("n1"); sum.Description != "Answer Sam today." {
+		t.Fatalf("goal changed: %q", sum.Description)
 	}
 }
 
@@ -238,7 +238,7 @@ func TestFind(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.open(t)
 	mustCreate(t, s, New{Title: "Substack", Body: "The newsletter and its first article."})
-	mustCreate(t, s, New{Title: "Style", Parent: "n1", Goal: "Analyse the articles that work.", Body: "Short paragraphs."})
+	mustCreate(t, s, New{Title: "Style", Parent: "n1", Description: "Analyse the articles that work.", Body: "Short paragraphs."})
 	mustCreate(t, s, New{Title: "Prod errors", Body: "> [!warning]\n> Spike of timeouts at night\n"})
 	cases := map[string][]string{
 		"newsletter":        {"n1"},

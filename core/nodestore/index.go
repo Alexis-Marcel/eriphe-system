@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -24,7 +25,7 @@ import (
 // schemaVersion is the schema nodes.db is at; meta.schema_version says
 // it. A file at an older version is made again from the files and the
 // log (openIndex); one at a newer version is refused, never changed.
-const schemaVersion = 10
+const schemaVersion = 11
 
 // refsSchema holds the [[links]] of the nodes' text: each name a node's
 // text links (its LinkKey) and the node it was resolved to, ” while no
@@ -42,7 +43,7 @@ const schema = `CREATE TABLE nodes (
 	  id TEXT PRIMARY KEY,
 	  file TEXT NOT NULL UNIQUE,         -- <slug>-<id>.md, frozen at creation
 	  title TEXT NOT NULL,
-	  goal TEXT NOT NULL DEFAULT '',       -- what it is for, one line (its front matter's goal)
+	  description TEXT NOT NULL DEFAULT '', -- what it is about, one line (its front matter's description)
 	  parent TEXT NOT NULL DEFAULT '',
 	  created INTEGER NOT NULL,
 	  updated INTEGER NOT NULL,
@@ -227,7 +228,7 @@ func (t *cachedTx) QueryRow(query string, args ...any) *sql.Row {
 // sources and words. The version is kept when the row is
 // there; version is the n of its last version. Its text's [[links]] keep
 // the nodes they were resolved to; a new one waits for resolveRefs.
-func indexNode(tx querier, n *nodefile.Node, file string, raw []byte, version int, updated time.Time) error {
+func (s *Store) indexNode(tx querier, n *nodefile.Node, file string, raw []byte, version int, updated time.Time) error {
 	m := n.Meta
 	by := ""
 	if m.OpenedBy != nil {
@@ -251,19 +252,19 @@ func indexNode(tx querier, n *nodefile.Node, file string, raw []byte, version in
 	if fts, err = res.LastInsertId(); err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO nodes (id, file, title, goal, parent, created, updated, done, archived, external, title_trusted, opened_by, version, blob, title_key, fts, content_external)
+	_, err = tx.Exec(`INSERT INTO nodes (id, file, title, description, parent, created, updated, done, archived, external, title_trusted, opened_by, version, blob, title_key, fts, content_external)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET file = excluded.file, title = excluded.title, goal = excluded.goal, parent = excluded.parent,
+		ON CONFLICT (id) DO UPDATE SET file = excluded.file, title = excluded.title, description = excluded.description, parent = excluded.parent,
 		  updated = excluded.updated, done = excluded.done, archived = excluded.archived,
 		  external = excluded.external, title_trusted = excluded.title_trusted, opened_by = excluded.opened_by, version = excluded.version, blob = excluded.blob,
 		  title_key = excluded.title_key, fts = excluded.fts, content_external = excluded.content_external`,
-		m.ID, file, m.Title, m.Goal, m.Parent, m.Created.Unix(), updated.Unix(),
+		m.ID, file, m.Title, m.Description, m.Parent, m.Created.Unix(), updated.Unix(),
 		unixOr0(m.Done), unixOr0(m.Archived), m.External, m.External && m.TitleTrusted, by, version, blobHash(raw), nodefile.LinkKey(m.Title), fts,
 		m.External || n.CalloutExternal())
 	if err != nil {
 		return err
 	}
-	if err := indexPassages(tx, m.ID, passagesOf(n)); err != nil {
+	if err := indexPassages(tx, m.ID, s.passagesOf(n)); err != nil {
 		return err
 	}
 	if err := indexRefs(tx, n); err != nil {
@@ -321,9 +322,9 @@ func timeOr0(sec int64) time.Time {
 }
 
 // nodeWords are what a node is found by beside its title and its
-// passages: its goal (its description) and its tags.
+// passages: its description and its tags.
 func nodeWords(m nodefile.Meta) string {
-	words := []string{m.Goal}
+	words := []string{m.Description}
 	for _, p := range m.Props() {
 		if strings.EqualFold(p.Key, nodefile.TagsKey) {
 			for _, v := range p.Values {
@@ -335,9 +336,39 @@ func nodeWords(m nodefile.Meta) string {
 }
 
 // passagesOf are the passages of a node's content, which search finds:
-// its page's sections. The file a node may carry (#826) adds its own
-// after them (passage.ForFile).
-func passagesOf(n *nodefile.Node) []passage.Passage { return passage.Markdown(n.Text()) }
+// its page's sections, then those of the file it carries (FilePassages).
+func (s *Store) passagesOf(n *nodefile.Node) []passage.Passage {
+	return append(passage.Markdown(n.Text()), s.FilePassages(n.Meta)...)
+}
+
+// FilePassages are the passages of the file a node carries, its front
+// matter m naming it (a PDF's pages, a text's blocks: passage.ForFile);
+// none for a node that carries none, a file whose content is not read (an
+// image, a video), or one that cannot be read (its bytes missing, a PDF
+// broken: the node still reads and is found by its page).
+func (s *Store) FilePassages(m nodefile.Meta) []passage.Passage {
+	if m.File == "" {
+		return nil
+	}
+	x := passage.ForFile(nodefile.FileType(m.File), m.File)
+	if x == nil {
+		return nil
+	}
+	f, size, err := s.OpenBytes(m.File)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	r, ok := f.(io.ReaderAt)
+	if !ok {
+		return nil
+	}
+	ps, err := x.Passages(r, size)
+	if err != nil {
+		return nil
+	}
+	return ps
+}
 
 // indexPassages writes a node's passages again: each a row of
 // node_passages (where it is) and its words in passage_fts, replaced by

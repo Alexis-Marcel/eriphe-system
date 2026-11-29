@@ -4,30 +4,36 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 
-	"github.com/Alexis-Marcel/eriphe-system/core/nodestore"
+	"github.com/Alexis-Marcel/eriphe-system/core/nodefile"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// A tool that takes one of a node's files (#820): to print a node's PDF,
-// to put its photo somewhere. The tool declares which of its arguments
-// take a file, in its _meta (or its preset in its place, presets_meta.go):
+// A tool that takes one of the graph's files (#820): to print a node's
+// PDF, to put its photo somewhere. The tool declares which of its
+// arguments take a file, in its _meta (or its preset in its place,
+// presets_meta.go):
 //
 //	"eriphe/files": ["document"]
 //
-// The caller (the brain, a task) gives such an argument as a node's file,
-// media:<node id>/<name>, as the node shows it (media:<name>) with the
-// node's id before the name. The permission card, the ticket and the
-// decision log keep that short reference: proxyCall swaps it for the
-// file's bytes only once the call is allowed, right before it goes
-// upstream, as a data URI (data:application/pdf;base64,…). Nothing here
-// knows a tool: it reads what the tool declares.
+// The caller (the brain, a task) gives such an argument as the id of the
+// node that carries the file (nodefile's file.go). The permission card,
+// the ticket and the decision log keep that short reference: proxyCall
+// swaps it for the file's bytes only once the call is allowed, right
+// before it goes upstream, as a data URI (data:application/pdf;base64,…),
+// toolFileMax at most. Nothing here knows a tool: it reads what the tool
+// declares.
 //
-// What goes is a node's file only, read with the media's own rules
-// (nodeMedia): an image or a PDF, sniffed from its bytes. A caller cannot
-// hand bytes of its own (a data: value is refused), nor a path; an
-// argument the tool did not declare is never read.
+// What goes is a file a node carries only, as the nodes' files hold it. A
+// caller cannot hand bytes of its own (a data: value is refused), nor a
+// path; an argument the tool did not declare is never read. Whether an
+// external node's file may go is #830's.
+
+// toolFileMax is the most bytes of a file sent to a tool, whole in one
+// call.
+const toolFileMax = 25 << 20
 
 // filesMetaKey is the _meta key under which a tool names the arguments
 // that take a node's file.
@@ -65,7 +71,7 @@ func (c *core) withNodeFiles(names []string, args json.RawMessage) (json.RawMess
 		}
 		ref, ok := v.(string)
 		if !ok {
-			return nil, fmt.Errorf("%s takes one of a node's files: media:<node id>/<name>", name)
+			return nil, fmt.Errorf("%s takes the id of a node that carries a file", name)
 		}
 		uri, err := c.nodeFileURI(ref)
 		if err != nil {
@@ -80,20 +86,31 @@ func (c *core) withNodeFiles(names []string, args json.RawMessage) (json.RawMess
 	return json.Marshal(in)
 }
 
-// nodeFileURI is the data URI of the node's file a reference names,
-// media:<node id>/<name>.
+// nodeFileURI is the data URI of the file the node ref names carries.
 func (c *core) nodeFileURI(ref string) (string, error) {
-	ref = strings.TrimSpace(ref)
-	at, ok := strings.CutPrefix(ref, mediaScheme)
-	id, name, slash := strings.Cut(at, "/")
-	if !ok || !slash || id == "" || strings.Contains(name, "/") || !nodestore.ValidFileName(name) {
-		return "", fmt.Errorf("give one of a node's files as media:<node id>/<name> (the node's media:<name> with its id), not %q", shortRef(ref))
+	id := strings.TrimSpace(ref)
+	if !nodefile.IDOK(id) {
+		return "", fmt.Errorf("give the id of a node that carries a file, not %q", shortRef(ref))
 	}
-	body, kind, err := c.nodeMedia(at)
+	if c.nodes == nil {
+		return "", fmt.Errorf("node %s carries no file", id)
+	}
+	f, m, err := c.nodes.NodeFile(id)
 	if err != nil {
-		return "", fmt.Errorf("node %s has no file %s", id, name)
+		return "", fmt.Errorf("node %s carries no file to send: %v", id, err)
 	}
-	return "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(body), nil
+	defer f.Close()
+	if m.FileSize > toolFileMax {
+		return "", fmt.Errorf("node %s's file is %s, past the %s a tool takes", id, humanSize(m.FileSize), humanSize(toolFileMax))
+	}
+	body, err := io.ReadAll(io.LimitReader(f, toolFileMax+1))
+	if err != nil {
+		return "", err
+	}
+	if len(body) > toolFileMax {
+		return "", fmt.Errorf("node %s's file is past the %s a tool takes", id, humanSize(toolFileMax))
+	}
+	return "data:" + nodefile.FileType(m.File) + ";base64," + base64.StdEncoding.EncodeToString(body), nil
 }
 
 // shortRef is a value cut for an error's words: a caller's long data: value
@@ -107,7 +124,7 @@ func shortRef(s string) string {
 
 // fileArgsNote is what a declared argument's description says to the
 // caller, in the tool's own schema.
-const fileArgsNote = "One of a node's files: media:<node id>/<name> (the node's media:<name> with its id); Eriphe sends the file itself."
+const fileArgsNote = "A file of the graph: the id of the node that carries it; Eriphe sends the file itself."
 
 // withFileArgsNote is a tool's input schema with each declared file
 // argument's description saying how to give a node's file; schema as it is

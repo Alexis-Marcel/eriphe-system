@@ -690,7 +690,7 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 				after = append(after, a) // a step node of the work
 			}
 		}
-		nw := nodestore.New{ID: ids[sp.Key], Title: sp.Title, Parent: parent, Goal: workGoal(sp.Contract, sp.Prompt),
+		nw := nodestore.New{ID: ids[sp.Key], Title: sp.Title, Parent: parent, Description: workDescription(sp.Contract, sp.Prompt),
 			External: len(by.tainted) > 0, OpenedBy: c.workOrigin(parent, by.task), Author: by.author}
 		if err := c.nodes.Check(nw); err != nil {
 			return nil, fmt.Errorf("step %s: %w", sp.Key, err)
@@ -835,7 +835,7 @@ func (c *core) advanceLocked(ctx context.Context, parent string) {
 func (c *core) startStep(st Step, steps []Step, again string) error {
 	goal := ""
 	if d, err := c.nodes.Read(st.Parent, 0); err == nil {
-		goal = d.Node.Meta.Goal
+		goal = d.Node.Meta.Description
 	}
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(st.Spec.Prompt))
@@ -1060,7 +1060,7 @@ func budgetMore(w work) int { return max(30, w.Budget/2) }
 func (c *core) finishWork(ctx context.Context, w work, steps []Step) {
 	goal := ""
 	if d, err := c.nodes.Read(w.Parent, 0); err == nil {
-		goal = strings.TrimSpace(d.Node.Meta.Goal)
+		goal = strings.TrimSpace(d.Node.Meta.Description)
 	}
 	if goal == "" {
 		c.setWork(w.Parent, map[string]any{"state": workDone, "spent": int64(w.elapsed(time.Now()) / time.Second), "since": 0})

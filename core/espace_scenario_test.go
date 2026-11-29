@@ -235,7 +235,7 @@ func (sc *scenario) seed() {
 		time.Sleep(time.Second)
 	}
 	mk("day", nodestore.New{Title: "Ma journée", Body: "Ce qui se passe aujourd'hui.\n"})
-	mk("substack", nodestore.New{Title: "Substack", Goal: "Lancer la newsletter", Body: "La newsletter : des articles sur le métier de développeur, un par semaine.\n\n" +
+	mk("substack", nodestore.New{Title: "Substack", Description: "Lancer la newsletter", Body: "La newsletter : des articles sur le métier de développeur, un par semaine.\n\n" +
 		"Les articles qui marchent le mieux : « Dix ans de code », « Ce que m'a appris ma première panne », « Le métier change ».\n"})
 	mk("mails", nodestore.New{Title: "Mails", Body: "Les mails qui comptent.\n"})
 	// The day and the mails are kept up by a skill each, approved before:
@@ -771,7 +771,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		return "C'est allumé."
 	case strings.Contains(said, "style des articles"):
 		out := b.self("node_open", map[string]any{"title": "Premier article", "parent": n("substack"),
-			"goal": "Un plan du premier article, dans le style de ceux qui marchent",
+			"description": "Un plan du premier article, dans le style de ceux qui marchent",
 			"steps": []any{
 				map[string]any{"key": "style", "title": "Style des articles", "prompt": "Analyse le style des articles qui marchent."},
 				map[string]any{"key": "plan", "title": "Plan du premier article", "after": []any{"style"}, "prompt": "Propose un plan du premier article, dans ce style."},
@@ -794,7 +794,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		mail := node
 		// A tall page: a long document with a table, as a real one is.
 		b.catalog("prod", "erreurs", map[string]any{}, true)
-		out := b.self("node_open", map[string]any{"goal": "Un but.", "title": "Production", "parent": mail, "body": "Les erreurs de l'app.\n\n" + prodNotes +
+		out := b.self("node_open", map[string]any{"description": "Un but.", "title": "Production", "parent": mail, "body": "Les erreurs de l'app.\n\n" + prodNotes +
 			"> [!figures]\n> - Erreurs 5xx par minute : 42\n"})
 		if id, _ := out["id"].(string); id != "" {
 			keep("prod", id)
@@ -819,7 +819,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		// is settled first: the questions that change it, each with its
 		// default, in the subject's document, and the buttons that answer
 		// them; the answer is one line.
-		out := b.self("node_open", map[string]any{"title": "Garder un œil sur mes mails", "goal": "Une vue des mails qui comptent",
+		out := b.self("node_open", map[string]any{"title": "Garder un œil sur mes mails", "description": "Une vue des mails qui comptent",
 			"body": "## Ce qu'on suit\n\nLes mails qui demandent quelque chose, triés pour toi.\n\n## À décider\n\n" +
 				"1. Quelles boîtes ? Par défaut, toutes.\n2. Qui ou quoi compte surtout ? Par défaut, ce qui demande une réponse.\n" +
 				"3. Je te préviens quand ? Par défaut au brief, jamais la nuit.\n4. Je prépare un brouillon pour ton oui, et je note le reste.\n\n" +
@@ -842,7 +842,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		b.self("node_write", map[string]any{"id": node, "expect": hash, "body": "## Ce qu'on suit\n\nLes mails qui demandent quelque chose, triés pour toi.\n\n" +
 			"## Ce qu'on a décidé\n\n- Toutes les boîtes ; ce qui demande une réponse.\n- Prévenu au brief, jamais la nuit.\n\n" +
 			"## Ensuite\n\nTon oui sur la carte de [[Mes mails]] la tient à jour.\n"})
-		out := b.self("node_open", map[string]any{"title": "Mes mails", "goal": "Toutes les boîtes ; ce qui demande une réponse ; prévenu au brief, jamais la nuit",
+		out := b.self("node_open", map[string]any{"title": "Mes mails", "description": "Toutes les boîtes ; ce qui demande une réponse ; prévenu au brief, jamais la nuit",
 			"body": "Les mails qui demandent une réponse.\n"})
 		page, _ := out["id"].(string)
 		b.self("write_skill", map[string]any{"name": "mails-trier", "description": "Trie chaque mail reçu et prépare une réponse à ceux qui en demandent une.",
@@ -853,11 +853,11 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 	case strings.Contains(said, "page de l'agenda"):
 		// Asked at the home for a page: written at once, opened with the bar
 		// in it; nothing to approve, no card.
-		b.self("node_open", map[string]any{"title": "Mon agenda", "goal": "Les rendez-vous du jour", "body": "Les rendez-vous du jour.\n"})
+		b.self("node_open", map[string]any{"title": "Mon agenda", "description": "Les rendez-vous du jour", "body": "Les rendez-vous du jour.\n"})
 		return "Voici ton agenda."
 	case strings.Contains(said, "à part"):
 		// On the side: opened in the background, the bar stays.
-		b.self("node_open", map[string]any{"title": "Recherche sur les newsletters", "aside": true, "goal": "Les newsletters à garder"})
+		b.self("node_open", map[string]any{"title": "Recherche sur les newsletters", "aside": true, "description": "Les newsletters à garder"})
 		return "Je lance la recherche à part."
 	case strings.Contains(said, "en retard"):
 		// Said in a subject's bar, about something else: the turn answers as
@@ -881,7 +881,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		// A glance on the figure the user asked to watch, on a node of its
 		// own, on the side: a line that follows the monitor conso
 		// (view-glance.spec.ts).
-		out := b.self("node_open", map[string]any{"goal": "Un but.", "title": "Énergie maison", "aside": true,
+		out := b.self("node_open", map[string]any{"description": "Un but.", "title": "Énergie maison", "aside": true,
 			"body": "La consommation de la maison.\n\n> [!figures|glance 10%]\n> - Conso : [2,0 kW](on:monitor.changed/conso)\n"})
 		if id, _ := out["id"].(string); id != "" {
 			keep("conso", id)
@@ -893,7 +893,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		sc.mu.Lock()
 		att := attachmentRe.FindString(sc.given[len(sc.given)-1])
 		sc.mu.Unlock()
-		out := b.self("node_open", map[string]any{"goal": "Un but.", "title": "Chemise bleue", "body": "Une chemise en lin."})
+		out := b.self("node_open", map[string]any{"description": "Un but.", "title": "Chemise bleue", "body": "Une chemise en lin."})
 		if id, _ := out["id"].(string); id != "" && att != "" {
 			b.self("node_set", map[string]any{"id": id, "props": map[string]any{"tags": []any{"vêtement"}, "couleur": "bleu", "photo": att}})
 		}
@@ -904,7 +904,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		sc.mu.Lock()
 		att := attachmentRe.FindString(sc.given[len(sc.given)-1])
 		sc.mu.Unlock()
-		out := b.self("node_open", map[string]any{"goal": "Un but.", "title": "Pain de campagne", "body": "La recette du pain."})
+		out := b.self("node_open", map[string]any{"description": "Un but.", "title": "Pain de campagne", "body": "La recette du pain."})
 		if id, _ := out["id"].(string); id != "" && att != "" {
 			b.self("node_set", map[string]any{"id": id, "props": map[string]any{"recette": att}})
 		}
@@ -912,7 +912,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 	case strings.Contains(said, "Écris-moi un article"):
 		// Asked at the home: the main subject opens with its plan and its
 		// questions, their buttons below.
-		out := b.self("node_open", map[string]any{"title": "Écrire l'article", "goal": "Un article sur le télétravail, publié",
+		out := b.self("node_open", map[string]any{"title": "Écrire l'article", "description": "Un article sur le télétravail, publié",
 			"body": articleDoc("## À décider\n\n1. Pour qui ? Par défaut, des salariés.\n2. Quelle longueur ? Par défaut, 1 000 mots.\n\n"+
 				askLine("Fais comme tu proposes", "Écris-le pour des managers"), "", "Tes réponses, puis une recherche.")})
 		if id, _ := out["id"].(string); id != "" {
@@ -922,7 +922,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 	case strings.Contains(said, "recherche sur le côté"):
 		// On the side: a child of the subject, in the background, with the
 		// task that does the research.
-		out := b.self("node_open", map[string]any{"title": "Recherche sur le télétravail", "parent": node, "aside": true, "goal": "Ce que disent les études"})
+		out := b.self("node_open", map[string]any{"title": "Recherche sur le télétravail", "parent": node, "aside": true, "description": "Ce que disent les études"})
 		if id, _ := out["id"].(string); id != "" {
 			keep("wresearch", id)
 			b.self("run_task", map[string]any{"title": "Documentation sur le télétravail", "ask": "Lis les études récentes sur le télétravail et résume-les.", "node": id})
@@ -934,7 +934,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		// where things stand.
 		_, hash := b.read(node)
 		b.self("node_write", map[string]any{"id": node, "expect": hash, "body": "## Ce qu'on a décidé\n\nL'angle des managers : ce qui change pour eux.\n"})
-		out := b.self("node_open", map[string]any{"goal": "Un but.", "title": "L'article", "parent": n("write"), "aside": true,
+		out := b.self("node_open", map[string]any{"description": "Un but.", "title": "L'article", "parent": n("write"), "aside": true,
 			"body": "# Télétravail : ce qui change pour les managers\n\nTrois études le disent : on travaille autant, autrement.\n"})
 		if id, _ := out["id"].(string); id != "" {
 			keep("deliverable", id)
@@ -976,7 +976,7 @@ func (sc *scenario) event(b *brainPlay, turn string) string {
 	b.self("node_write", map[string]any{"id": research, "expect": hash, "body": "## Ce qu'on a trouvé\n\n" + articleSummary + "\n"})
 	_, hash = b.read(write)
 	b.self("node_write", map[string]any{"id": write, "expect": hash, "body": articleDoc(articleDecided, articleResearch, "[[Choisir l'angle]].", articleLinked[:2]...)})
-	out := b.self("node_open", map[string]any{"goal": "Un but.", "title": "Choisir l'angle", "parent": write, "aside": true,
+	out := b.self("node_open", map[string]any{"description": "Un but.", "title": "Choisir l'angle", "parent": write, "aside": true,
 		"body": "Deux angles tiennent, d'après la recherche.\n\n- Les managers : ce qui change pour eux.\n- Les salariés : comment s'organiser.\n\n" +
 			askLine("L'angle des managers", "L'angle des salariés")})
 	if id, _ := out["id"].(string); id != "" {

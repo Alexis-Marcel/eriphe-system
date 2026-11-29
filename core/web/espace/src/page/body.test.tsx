@@ -131,6 +131,22 @@ describe("a page drawn from its Markdown", () => {
     expect(el.querySelector(".a2-person-facts a")?.getAttribute("href")).toBe("https://example.org/sam");
   });
 
+  it("shows a file node's image where it is embedded, another file as a link", async () => {
+    const files: Record<string, { src: string; image: boolean }> = {
+      "Photo · Chemise": { src: "/espace/media?u=file%3Af1%2Fa.png&s=x", image: true },
+      Contrat: { src: "/espace/media?u=file%3Af2%2Fb.pdf&s=y", image: false },
+    };
+    await draw({
+      body: "![[Photo · Chemise]]\n\n![[Contrat]]\n",
+      wiki: { find: (name) => ({ id: name === "Contrat" ? "f2" : "f1", title: name, named: true, file: files[name] }), open: () => {}, none: "", archived: (x) => x },
+    });
+    const img = el.querySelector(".md-embed-image img");
+    expect(img?.getAttribute("src")).toBe(files["Photo · Chemise"].src);
+    expect(img?.getAttribute("alt")).toBe("Photo · Chemise");
+    expect(el.querySelectorAll(".md-embed-image")).toHaveLength(1);
+    expect([...el.querySelectorAll(".md-embed .a2-wiki")].map((x) => x.textContent)).toEqual(["Contrat"]);
+  });
+
   it("links only to the web: a reference, a link, a quote's or a person's other targets stay words", async () => {
     await draw({
       body:

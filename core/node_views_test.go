@@ -66,8 +66,8 @@ func mailSkill(instructions string) map[string]any {
 func mailPage(t *testing.T, c *core, instructions string) (string, proposal) {
 	t.Helper()
 	out, isErr := callBrainTool(t, c, "node_open", map[string]any{"title": "Mes mails",
-		"goal": "Mes mails : tableau de bord des mails à traiter, tenu par le skill tri-mails ; on n'y écrit pas de réponses.",
-		"body": mailsBody(2)})
+		"description": "Mes mails : tableau de bord des mails à traiter, tenu par le skill tri-mails ; on n'y écrit pas de réponses.",
+		"body":        mailsBody(2)})
 	if isErr {
 		t.Fatalf("node_open: %v", out)
 	}
@@ -196,7 +196,7 @@ func TestSkillCardWaitsWhereProposed(t *testing.T) {
 	}
 	ref := proposalRef(cardSkill, first.ID)
 	out, isErr := callBrainTool(t, c, "node_open", map[string]any{"title": "Améliorer Mes mails",
-		"goal": "Décider avec l'utilisateur comment trier mieux ses mails."})
+		"description": "Décider avec l'utilisateur comment trier mieux ses mails."})
 	if isErr {
 		t.Fatalf("node_open: %v", out)
 	}
@@ -240,7 +240,7 @@ func TestCardWaitsWhereItsAuthorWritesIt(t *testing.T) {
 	}
 	ref := proposalRef(cardSkill, first.ID)
 	out, isErr := callBrainTool(t, c, "node_open", map[string]any{"title": "Améliorer Mes mails",
-		"goal": "Décider avec l'utilisateur comment trier mieux ses mails.", "body": "Ce qu'on change dans le tri.\n"})
+		"description": "Décider avec l'utilisateur comment trier mieux ses mails.", "body": "Ce qu'on change dans le tri.\n"})
 	if isErr {
 		t.Fatalf("node_open: %v", out)
 	}
@@ -335,7 +335,7 @@ func TestRunInExternalNodeIsExternal(t *testing.T) {
 	if len(c.taskTaint(in[0].Task)) == 0 {
 		t.Fatal("reading an external node did not taint the run")
 	}
-	kid := mustNodes(t, c, in[0].Task, "node_open", map[string]any{"goal": "Un but.", "title": "Suite", "body": "Après lecture."})
+	kid := mustNodes(t, c, in[0].Task, "node_open", map[string]any{"description": "Un but.", "title": "Suite", "body": "Après lecture."})
 	if sum, _ := c.nodes.Get(kid["id"].(string)); !sum.External {
 		t.Fatal("a tainted run's child is not external")
 	}
@@ -346,7 +346,7 @@ func TestRunInExternalNodeIsExternal(t *testing.T) {
 // takes the monitor back, and the card still waits; no makes neither.
 func TestSkillMonitorAllOrNothing(t *testing.T) {
 	c, _, _ := viewCore(t)
-	page, isErr := callBrainTool(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "La prod",
+	page, isErr := callBrainTool(t, c, "node_open", map[string]any{"description": "Un but.", "title": "La prod",
 		"body": "> [!figures]\n> - CPU : [0 %](on:monitor.crossed/cpu)\n"})
 	if isErr {
 		t.Fatal(page)

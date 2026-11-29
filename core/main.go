@@ -86,7 +86,7 @@ func main() {
 	c.token = token
 	c.startMachineTLS() // machine_tls.go
 	// The graph's nodes, in their own repository (nodes.go).
-	if nodes, err := openNodes(cfg, store.db); err != nil {
+	if nodes, err := openNodes(cfg, store.db, c.userLang()); err != nil {
 		log.Printf("nodes: %v", err)
 	} else {
 		c.useNodes(nodes)

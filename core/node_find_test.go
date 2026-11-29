@@ -11,7 +11,7 @@ import (
 // openStudy opens a node as the brain and sets its properties.
 func openStudy(t *testing.T, c *core, title string, props map[string]any) string {
 	t.Helper()
-	id := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": title, "aside": true})["id"].(string)
+	id := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": title, "aside": true})["id"].(string)
 	mustBrainNodes(t, c, "node_set", map[string]any{"id": id, "props": props})
 	return id
 }

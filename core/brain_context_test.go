@@ -142,7 +142,7 @@ func TestContextPackStateBudget(t *testing.T) {
 	c, _ := testIntentsCore(t)
 	openGraph(t, c)
 	for i := range 40 {
-		d, err := c.nodes.Create(nodestore.New{Title: fmt.Sprintf("Nœud %02d", i), Goal: strings.Repeat("un long but ", 40),
+		d, err := c.nodes.Create(nodestore.New{Title: fmt.Sprintf("Nœud %02d", i), Description: strings.Repeat("un long but ", 40),
 			Body: strings.Repeat("un état ", 30), Author: byBrain})
 		if err != nil {
 			t.Fatal(err)

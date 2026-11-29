@@ -222,7 +222,7 @@ func TestToolChangesListed(t *testing.T) {
 	// The node: its goal and title code's, external (the servers' words),
 	// made once; its page a heading for the server, a line per change.
 	sum, err := c.nodes.Get(id)
-	if d, _ := c.nodes.Read(id, 0); err != nil || d.Node.Meta.Goal != reviewGoal || sum.Title != "Outils à revoir" || sum.TitleExternal() {
+	if d, _ := c.nodes.Read(id, 0); err != nil || d.Node.Meta.Description != reviewDescription || sum.Title != "Outils à revoir" || sum.TitleExternal() {
 		t.Fatalf("node: %+v %v", sum, err)
 	}
 	d, _ := c.nodes.Read(id, 0)
@@ -280,7 +280,7 @@ func TestToolChangesListed(t *testing.T) {
 func TestToolReviewWrittenAgain(t *testing.T) {
 	c, _, _ := viewCore(t)
 	waitStatus(t, c.pool.get(reviewServer), statusReady)
-	d, err := c.nodes.Create(nodestore.New{Title: "Outils à revoir", Goal: reviewGoal, Body: "Avant.\n", TitleTrusted: true,
+	d, err := c.nodes.Create(nodestore.New{Title: "Outils à revoir", Description: reviewDescription, Body: "Avant.\n", TitleTrusted: true,
 		OpenedBy: &nodefile.Origin{By: nodefile.OpenedEriphe}, Author: nodeByCode})
 	if err != nil {
 		t.Fatal(err)

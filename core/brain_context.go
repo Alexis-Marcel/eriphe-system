@@ -268,7 +268,7 @@ func (c *core) packNodes(budget int) (open []packNode) {
 }
 
 // nodeLine is a node in a line: its id, status, the skills that maintain
-// it, its title, its goal and the first line of its doc. One whose words
+// it, its title, its description and the first line of its doc. One whose words
 // may carry what someone else wrote is named, not quoted.
 func (c *core) nodeLine(x statusNode) string {
 	if x.External {
@@ -283,8 +283,8 @@ func (c *core) nodeLine(x statusNode) string {
 		b.WriteString(", enfant de " + x.Parent)
 	}
 	fmt.Fprintf(&b, ", depuis le %s] « %s »", x.Created.Local().Format("01-02"), packQuote(x.Title))
-	if goal := truncate(oneLine(x.Goal), nodeGoalMax); goal != "" {
-		b.WriteString(" (but : « " + packQuote(goal) + " »)")
+	if desc := truncate(oneLine(x.Description), nodeDescriptionMax); desc != "" {
+		b.WriteString(" (description : « " + packQuote(desc) + " »)")
 	}
 	if first := c.nodeFirstLine(x.ID); first != "" {
 		b.WriteString(" : " + packQuote(first))

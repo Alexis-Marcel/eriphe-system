@@ -49,7 +49,7 @@ func TestChange(t *testing.T) {
 			t.Errorf("%s changed", name)
 		}
 	}
-	if _, err := s.Change("n1", d2.Version.Hash, "brain", func(n *nodefile.Node) error { n.Meta.Goal = "ghp_x"; return nil }); err == nil {
+	if _, err := s.Change("n1", d2.Version.Hash, "brain", func(n *nodefile.Node) error { n.Meta.Description = "ghp_x"; return nil }); err == nil {
 		t.Fatal("a secret written by a change")
 	}
 }

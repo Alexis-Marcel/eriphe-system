@@ -216,7 +216,7 @@ const (
 func documentOf(uri string) ([]byte, string, error) {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(uri), "data:")
 	if !ok {
-		return nil, "", errors.New("document: one of a node's files (media:<node>/<name>), which Eriphe sends as a data: URI")
+		return nil, "", errors.New("document: the id of a node that carries a file, which Eriphe sends as a data: URI")
 	}
 	meta, payload, ok := strings.Cut(rest, ",")
 	if !ok || !strings.HasSuffix(meta, ";base64") {

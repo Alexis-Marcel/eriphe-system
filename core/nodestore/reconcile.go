@@ -143,6 +143,17 @@ func (s *Store) reconcile(fresh bool) (Report, error) {
 		sc.node, sc.parseErr = nodefile.Parse(sc.conv)
 	})
 	now := s.opts.Now()
+	// The ids of the files on disk, by their names: a format-4 media's
+	// file node there already is not made again (media.go).
+	onDiskIDs := map[string]bool{}
+	for _, name := range names {
+		if i := strings.LastIndexByte(name, '-'); i >= 0 {
+			onDiskIDs[strings.TrimSuffix(name[i+1:], ".md")] = true
+		}
+	}
+	exists := func(id string) bool { _, ok := inIndex[id]; return ok || onDiskIDs[id] }
+	media := &mediaStep{made: map[string]bool{}}
+	mediaRan := false
 	var changes, convChanges []change
 	var stamps, convStamps []stamp
 	var outside, converted, known []indexed
@@ -206,6 +217,21 @@ func (s *Store) reconcile(fresh bool) (Report, error) {
 			}
 			last++ // its old bytes are a version, before the conversion's
 		}
+		if converting && s.format() >= nodefile.FileFormat && sc.format < nodefile.FileFormat {
+			// Its media become file nodes, made before it is converted.
+			raw4, err := nodefile.Upgrade(raw, s.opts.atStart[:nodefile.FileFormat-2])
+			if err == nil {
+				err = s.mediaNodes(n.Meta, raw4, exists, now, media, &rep)
+			}
+			if err != nil {
+				rep.Broken = append(rep.Broken, fmt.Sprintf("%s: format %d, not converted: %v", name, sc.format, err))
+				if r, ok := inIndex[id]; !ok || r.file != name || r.blob != sc.blob || r.version != last {
+					known = append(known, indexed{n, name, raw, Version{N: last, At: lastAt}})
+				}
+				continue
+			}
+			mediaRan = true
+		}
 		if converting {
 			convChanges = append(convChanges, change{path: name, data: conv})
 			convStamps = append(convStamps, stamp{id, last + 1})
@@ -248,6 +274,23 @@ func (s *Store) reconcile(fresh bool) (Report, error) {
 			return rep, err
 		}
 	}
+	// The file nodes the media became, in a commit of their own before
+	// the nodes that link them are converted (media.go).
+	if len(media.changes) > 0 {
+		hash, err := s.commit(fmt.Sprintf("convert: media of format 4 become %d file nodes", len(media.changes)), Convert, now, media.changes, media.stamps)
+		if err != nil {
+			return rep, fmt.Errorf("commit: %w", err)
+		}
+		for i := range media.nodes {
+			media.nodes[i].v.Hash = hash
+		}
+		if err := s.indexVersions(now, media.nodes); err != nil {
+			return rep, err
+		}
+	}
+	if mediaRan {
+		s.copyOrphanMedia(seen, &rep)
+	}
 	// The conversions in one commit of their own, after the old bytes
 	// were committed: the old format stays in the history.
 	if len(convChanges) > 0 {
@@ -270,7 +313,7 @@ func (s *Store) reconcile(fresh bool) (Report, error) {
 		}
 		defer tx.Rollback()
 		for _, x := range known {
-			if err := indexNode(tx, x.node, x.file, x.raw, x.v.N, x.v.At); err != nil {
+			if err := s.indexNode(tx, x.node, x.file, x.raw, x.v.N, x.v.At); err != nil {
 				return rep, err
 			}
 		}

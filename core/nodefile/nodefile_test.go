@@ -97,8 +97,8 @@ func TestFrontMatterFields(t *testing.T) {
 		t.Errorf("parent %q", m.Parent)
 	case !slices.Equal(m.Links, []string{"p8d2x4c1", "a1b2c3d4"}):
 		t.Errorf("links %v", m.Links)
-	case m.Goal != "Answer Sam within the hour.\nFind why the app fails.":
-		t.Errorf("goal %q", m.Goal)
+	case m.Description != "Answer Sam within the hour.\nFind why the app fails.":
+		t.Errorf("goal %q", m.Description)
 	case !m.Created.Equal(at("2026-11-17T10:02:00+01:00")):
 		t.Errorf("created %v", m.Created)
 	case !m.Done.Equal(at("2026-11-17T11:30:00+01:00")):
@@ -128,12 +128,12 @@ func TestUnknownFieldsKeptOnChange(t *testing.T) {
 	n.Meta.Title = "Sam: done"
 	out := string(mustBytes(t, n))
 	front, _, _ := strings.Cut(strings.TrimPrefix(out, "---\n"), "\n---\n")
-	want := `format: 4
+	want := `format: 5
 id: m4ilx7q2
 title: 'Sam: done'
 parent: k3v9q2m7
 links: [p8d2x4c1, a1b2c3d4]
-goal: |-
+description: |-
   Answer Sam within the hour.
   Find why the app fails.
 created: 2026-11-17T10:02:00+01:00
@@ -158,7 +158,7 @@ tags:
 
 func TestAwkwardScalars(t *testing.T) {
 	for _, title := range []string{"a: b", "# not a comment", `"quoted"`, "yes", "123", "- dash", "it's", "« Ma journée »"} {
-		m := Meta{ID: "abc", Title: title, Created: time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC), Goal: "line one\nline: two"}
+		m := Meta{ID: "abc", Title: title, Created: time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC), Description: "line one\nline: two"}
 		n, err := New(m, "Text.\n")
 		if err != nil {
 			t.Fatal(err)
@@ -168,8 +168,8 @@ func TestAwkwardScalars(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v\n%s", title, err, out)
 		}
-		if again.Meta.Title != title || again.Meta.Goal != m.Goal {
-			t.Errorf("%q came back as %q / %q", title, again.Meta.Title, again.Meta.Goal)
+		if again.Meta.Title != title || again.Meta.Description != m.Description {
+			t.Errorf("%q came back as %q / %q", title, again.Meta.Title, again.Meta.Description)
 		}
 		if out2 := mustBytes(t, again); !bytes.Equal(out, out2) {
 			t.Errorf("%q: not stable:\n%s\n%s", title, out, out2)
@@ -178,7 +178,7 @@ func TestAwkwardScalars(t *testing.T) {
 }
 
 func TestWriterOutputParsesToSameBytes(t *testing.T) {
-	m := Meta{ID: "abc", Title: "Plan", Parent: "k3v9q2m7", Links: []string{"p8d2x4c1"}, Goal: "A plan.",
+	m := Meta{ID: "abc", Title: "Plan", Parent: "k3v9q2m7", Links: []string{"p8d2x4c1"}, Description: "A plan.",
 		Created: time.Date(2026, 11, 17, 9, 0, 0, 0, time.FixedZone("", 3600))}
 	n, err := New(m, "# Plan\n")
 	if err != nil {
@@ -186,7 +186,7 @@ func TestWriterOutputParsesToSameBytes(t *testing.T) {
 	}
 	n.Meta.External = true
 	out := mustBytes(t, n)
-	want := "---\nid: abc\ntitle: Plan\nparent: k3v9q2m7\nlinks: [p8d2x4c1]\ngoal: A plan.\ncreated: 2026-11-17T09:00:00+01:00\nexternal: true\n---\n# Plan\n"
+	want := "---\nid: abc\ntitle: Plan\nparent: k3v9q2m7\nlinks: [p8d2x4c1]\ndescription: A plan.\ncreated: 2026-11-17T09:00:00+01:00\nexternal: true\n---\n# Plan\n"
 	if string(out) != want {
 		t.Fatalf("written:\n%s\nwant:\n%s", out, want)
 	}

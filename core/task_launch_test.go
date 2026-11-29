@@ -47,7 +47,7 @@ func launched(t *testing.T, c *core, args map[string]any) (*TaskRow, deviceTaskS
 // its model is the agent.
 func TestLaunchWithSkill(t *testing.T) {
 	c := launchCore(t)
-	node := mustNode(t, c, nodestore.New{Title: "Notes", Goal: "Mes notes rangées."})
+	node := mustNode(t, c, nodestore.New{Title: "Notes", Description: "Mes notes rangées."})
 	task, spec := launched(t, c, map[string]any{"title": "Ranger", "ask": "Range mes notes.", "skill": "tri", "node": node})
 	if task.Prompt != "Range mes notes." {
 		t.Errorf("kept prompt %q: the ask only", task.Prompt)
@@ -65,11 +65,11 @@ func TestLaunchWithSkill(t *testing.T) {
 	if ask != 0 || method < ask || body < method || around < body {
 		t.Fatalf("its prompt: ask %d, method %d, body %d, surroundings %d:\n%s", ask, method, body, around, spec.Prompt)
 	}
-	if !strings.Contains(spec.Prompt, "« Notes » — goal: Mes notes rangées.") {
+	if !strings.Contains(spec.Prompt, "« Notes » — description: Mes notes rangées.") {
 		t.Errorf("the node it works for is not in its surroundings:\n%s", spec.Prompt)
 	}
-	if sum, _ := c.nodes.Get(c.taskNode(task.ID)); sum.Goal != "Range mes notes." {
-		t.Errorf("its node's goal %q", sum.Goal)
+	if sum, _ := c.nodes.Get(c.taskNode(task.ID)); sum.Description != "Range mes notes." {
+		t.Errorf("its node's goal %q", sum.Description)
 	}
 	t.Logf("a launch with a skill, %d runes:\n%s", runeLen(spec.Prompt), spec.Prompt)
 
@@ -84,9 +84,9 @@ func TestLaunchWithSkill(t *testing.T) {
 // the same cap, and their « more » line names the hub.
 func TestLaunchBesideCapped(t *testing.T) {
 	c := launchCore(t)
-	hub := mustNode(t, c, nodestore.New{Title: "Recettes", Goal: "Les recettes de Sam."})
+	hub := mustNode(t, c, nodestore.New{Title: "Recettes", Description: "Les recettes de Sam."})
 	for i := range 300 {
-		mustNode(t, c, nodestore.New{Title: fmt.Sprintf("Recette %d", i), Goal: strings.Repeat("Une recette longue à décrire. ", 10), Parent: hub})
+		mustNode(t, c, nodestore.New{Title: fmt.Sprintf("Recette %d", i), Description: strings.Repeat("Une recette longue à décrire. ", 10), Parent: hub})
 	}
 	task, _ := launched(t, c, map[string]any{"ask": "Fais le menu.", "node": hub})
 	b := c.surroundings(c.taskNode(task.ID), true)
@@ -184,13 +184,13 @@ func TestLaunchTaintedStart(t *testing.T) {
 // and its start card does not repeat that node's line.
 func TestLaunchSurroundingsBeside(t *testing.T) {
 	c := launchCore(t)
-	guide := mustNode(t, c, nodestore.New{Title: "Guide de style", Goal: "Le ton des lettres."})
-	sub := mustNode(t, c, nodestore.New{Title: "Substack", Goal: "Une lettre par semaine.", Links: []string{guide}})
-	sibling := mustNode(t, c, nodestore.New{Title: "Lettre 12", Goal: "La douzième.", Parent: sub})
+	guide := mustNode(t, c, nodestore.New{Title: "Guide de style", Description: "Le ton des lettres."})
+	sub := mustNode(t, c, nodestore.New{Title: "Substack", Description: "Une lettre par semaine.", Links: []string{guide}})
+	sibling := mustNode(t, c, nodestore.New{Title: "Lettre 12", Description: "La douzième.", Parent: sub})
 	task, spec := launched(t, c, map[string]any{"ask": "Écris la lettre 13.", "node": sub})
 	for _, want := range []string{
 		"Beside it, under " + sub + ", the node it works for (1):\n- " + sibling,
-		sub + " links to (1):\n- " + guide, "« Guide de style » — goal: Le ton des lettres.",
+		sub + " links to (1):\n- " + guide, "« Guide de style » — description: Le ton des lettres.",
 	} {
 		if !strings.Contains(spec.Prompt, want) {
 			t.Errorf("its surroundings lack %q:\n%s", want, spec.Prompt)
@@ -230,7 +230,7 @@ func TestStartCardWithoutAroundLine(t *testing.T) {
 // in the exchange (node_net.go). A refused launch gives it none.
 func TestLaunchPlacesTheAnswer(t *testing.T) {
 	c := launchCore(t)
-	page := mustNode(t, c, nodestore.New{Title: "Mes mails", Goal: "Les mails à traiter."})
+	page := mustNode(t, c, nodestore.New{Title: "Mes mails", Description: "Les mails à traiter."})
 	c.turn.start(1, 1, 0)
 	if _, msg := brainNodes(t, c, "run_task", map[string]any{"ask": "x", "skill": "inconnu", "node": page}); msg == "" || c.turn.wroteNode() {
 		t.Fatalf("a refused launch: %q, placed %v", msg, c.turn.wroteNode())

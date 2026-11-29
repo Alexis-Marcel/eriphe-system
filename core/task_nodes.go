@@ -113,11 +113,11 @@ type taskNodeOpenIn struct {
 // nodeOpenFields are what node_open makes, for the brain (brainNodeOpenIn)
 // and a task (its node_open) alike: openNode.
 type nodeOpenFields struct {
-	Title  string     `json:"title" jsonschema:"a short name of what it is about, in the user's language (Mes mails), never their sentence, no ids"`
-	Goal   string     `json:"goal" jsonschema:"what it is for, in one line: what is written in it follows it; with steps, what a fresh agent checks once every step is accepted"`
-	Body   string     `json:"body,omitempty" jsonschema:"its first body: a Markdown page (page_format)"`
-	Steps  []stepSpec `json:"steps,omitempty" jsonschema:"its work in steps, each a child an agent runs: a step starts once those it comes after are accepted (in parallel when it can), and is accepted when its receipt says done and its contract's checks pass"`
-	Budget int        `json:"budget_minutes,omitempty" jsonschema:"with steps: the running minutes the work may take, 60 by default"`
+	Title       string     `json:"title" jsonschema:"a short name of what it is about, in the user's language (Mes mails), never their sentence, no ids"`
+	Description string     `json:"description" jsonschema:"what it is for, in one line: what is written in it follows it; with steps, what a fresh agent checks once every step is accepted"`
+	Body        string     `json:"body,omitempty" jsonschema:"its first body: a Markdown page (page_format)"`
+	Steps       []stepSpec `json:"steps,omitempty" jsonschema:"its work in steps, each a child an agent runs: a step starts once those it comes after are accepted (in parallel when it can), and is accepted when its receipt says done and its contract's checks pass"`
+	Budget      int        `json:"budget_minutes,omitempty" jsonschema:"with steps: the running minutes the work may take, 60 by default"`
 }
 
 type progressIn struct {
@@ -178,7 +178,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 		func(ctx context.Context, in nodeReadIn) (map[string]any, error) {
 			return c.taskNodeRead(w, in, taint)
 		})
-	tool(s, "node_find", "Find nodes of the graph by words of their title, goal, tags or content, and/or by tags and properties (where), sorted, with the properties asked as columns; with neither words nor filters, those running or waiting, then the last changed; with archived, the archived ones too. Each gives its id, status (running, waits, done, idle), parent and when it changed: node_read reads it; found by words, its rank and its best passages (3 at most), each with its anchor (node_read reads there with at) and an excerpt, the words found in **. A title written after an external read, an external node's properties and its passages' words (withheld) are quoted only with include_external, which marks your work external.",
+	tool(s, "node_find", "Find nodes of the graph by words of their title, description, tags or content, and/or by tags and properties (where), sorted, with the properties asked as columns; with neither words nor filters, those running or waiting, then the last changed; with archived, the archived ones too. Each gives its id, status (running, waits, done, idle), parent and when it changed: node_read reads it; found by words, its rank and its best passages (3 at most), each with its anchor (node_read reads there with at) and an excerpt, the words found in **. A title written after an external read, an external node's properties and its passages' words (withheld) are quoted only with include_external, which marks your work external.",
 		func(ctx context.Context, in nodeFindIn) (map[string]any, error) {
 			return c.nodeFindFor(in, taint, "A title written after reading external content (title_external), and an external node's properties (withheld), are quoted only with include_external, which marks your work external; node_read reads them too.")
 		})
@@ -217,7 +217,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 			d, err := c.writeTaskNode(w.task, id, onLast, nodeAppend(text))
 			return written(d, c.lentTool(w.grant)), err
 		})
-	tool(s, "node_open", "Open a child of your node, or of another where you work (parent, as node_write's id), for a part of the work: its title, its goal, and its first body; with steps, its work cut in steps, each a child of it that an agent runs, accepted by Eriphe on its proof. A child of your node is under it: you write it too; the steps are the user's and Eriphe's to follow, and you never start a task yourself.",
+	tool(s, "node_open", "Open a child of your node, or of another where you work (parent, as node_write's id), for a part of the work: its title, its description, and its first body; with steps, its work cut in steps, each a child of it that an agent runs, accepted by Eriphe on its proof. A child of your node is under it: you write it too; the steps are the user's and Eriphe's to follow, and you never start a task yourself.",
 		func(ctx context.Context, in taskNodeOpenIn) (map[string]any, error) {
 			parent, err := c.writable(w, in.Parent)
 			if err != nil {

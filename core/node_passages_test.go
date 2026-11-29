@@ -30,7 +30,7 @@ func firstPassage(t *testing.T, out map[string]any) map[string]any {
 // with an excerpt that holds it.
 func TestNodeFindGivesPassages(t *testing.T) {
 	c := graphCore(t)
-	id := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Le récit.", "title": "Voyage", "body": voyage, "aside": true})["id"].(string)
+	id := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Le récit.", "title": "Voyage", "body": voyage, "aside": true})["id"].(string)
 	out := mustBrainNodes(t, c, "node_find", map[string]any{"query": "girafe"})
 	if foundIDs(out) != id {
 		t.Fatalf("found %s", foundIDs(out))
@@ -57,7 +57,7 @@ func TestNodeFindGivesPassages(t *testing.T) {
 // does not have is refused.
 func TestNodeReadOutline(t *testing.T) {
 	c := graphCore(t)
-	short := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Le récit.", "title": "Voyage", "body": voyage, "aside": true})["id"].(string)
+	short := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Le récit.", "title": "Voyage", "body": voyage, "aside": true})["id"].(string)
 	if out := mustBrainNodes(t, c, "node_read", map[string]any{"id": short}); !strings.Contains(fmt.Sprint(out["body"]), "girafe") || out["outline"] != nil {
 		t.Fatalf("short page: %s", fmtJSON(out))
 	}
@@ -65,7 +65,7 @@ func TestNodeReadOutline(t *testing.T) {
 	for i := 1; i <= 40; i++ {
 		fmt.Fprintf(&b, "## Jour %d\n%s\n\n", i, strings.Repeat(fmt.Sprintf("Le jour %d, on marche. ", i), 20))
 	}
-	long, err := c.nodes.Create(nodestore.New{Title: "Carnet", Goal: "Le carnet.", Body: b.String(), Author: byBrain})
+	long, err := c.nodes.Create(nodestore.New{Title: "Carnet", Description: "Le carnet.", Body: b.String(), Author: byBrain})
 	if err != nil {
 		t.Fatal(err)
 	}

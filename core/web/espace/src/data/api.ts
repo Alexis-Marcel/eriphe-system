@@ -208,6 +208,8 @@ export type NodePage = {
   // tags and props: its tags and its other properties, as its version says them
   tags?: string[];
   props?: PageProp[];
+  // file: the file the node carries at the version shown (format 5).
+  file?: PageMedia;
 };
 // A reference of a page to a catalog server's item ([text][m1], with
 // [m1]: mail:<id>), on its line (pageItem, page_items.go): the item's row
@@ -231,11 +233,11 @@ export type PageItem = {
   unread?: boolean;
 };
 // A property of a node (pageProp, web_graph.go): its name, its value or
-// list of them, and its kind (text, number, date); media: the node's own
-// files it names (a photo kept with it), as eriphe-core serves them.
+// list of them, and its kind (text, number, date); media: the files of the
+// nodes it links (a photo kept with it), as eriphe-core serves them.
 export type PageProp = { key: string; value: unknown; kind: "text" | "number" | "date"; media?: PageMedia[] };
-// One of a node's files: its address on eriphe-core, an image or a file to download (a PDF).
-export type PageMedia = { src: string; image: boolean };
+// A file a node carries: its address on eriphe-core, an image or a file to download (a PDF), its media type.
+export type PageMedia = { src: string; image: boolean; type?: string };
 // What keeps a node a skill maintains alive (pageAlive, node_alive.go): its
 // monitors and skills, each named, what it does in code's words.
 export type AliveLine = { name: string; what: string };
@@ -245,7 +247,8 @@ export type PageAlive = { monitors?: AliveLine[]; skills?: AliveLine[]; updated:
 // (pageRef, web_graph.go): its title, titleExternal when it may be someone
 // else's words (shown marked); archived, it opens nothing. A name no node
 // has is not there.
-export type PageRef = { id: string; title?: string; titleExternal?: boolean; external?: boolean; archived?: boolean };
+// file: the file the node carries (format 5), which ![[name]] shows.
+export type PageRef = { id: string; title?: string; titleExternal?: boolean; external?: boolean; archived?: boolean; file?: PageMedia };
 export type PageVersion = { n: number; author: string; at: string };
 // What opening an item read (item_open.go): its common fields and the
 // whole as JSON, external when its server is not trusted; or why not (error: a read that asks a yes is not opened).

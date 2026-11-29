@@ -16,7 +16,7 @@ func aboutOfRow(c *core, table, where string, args ...any) string {
 // a notification, an intention. An about given wins.
 func TestTurnNodeIsTheAbout(t *testing.T) {
 	c := graphCore(t)
-	out, isErr := callBrainTool(t, c, "node_open", map[string]any{"title": "Marque Velora", "goal": "Sam sait si le nom est libre."})
+	out, isErr := callBrainTool(t, c, "node_open", map[string]any{"title": "Marque Velora", "description": "Sam sait si le nom est libre."})
 	if isErr {
 		t.Fatalf("open: %v", out)
 	}

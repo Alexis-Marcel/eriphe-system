@@ -15,10 +15,10 @@ pages the check below finds nothing in.
 
 ````markdown
 ---
-format: 4
+format: 5
 id: k3v9q2m7
 title: Mes mails
-goal: Tableau de bord des mails à traiter, tenu par le skill mails ; on n'y écrit pas de réponses.
+description: Tableau de bord des mails à traiter, tenu par le skill mails ; on n'y écrit pas de réponses.
 created: 2026-11-17T09:00:00+01:00
 ---
 Écrit le 26/11/2026 à 9 h.
@@ -54,8 +54,8 @@ Sam attend ta réponse avant vendredi.
   `<first 2 hex of its SHA-256>/<sha256>.<ext>` (`ext` one of `png jpg gif webp pdf txt md mp3 m4a
   wav ogg mp4 webm mov`; never SVG; 500 MiB at most by default). A file there is immutable and never
   deleted: other bytes are another file. The night's backup copies each one once into its mirror
-  (`nodes-files/` in the backup folder), never pruned. No node names one yet: the front matter's
-  field comes with the next format.
+  (`nodes-files/` in the backup folder), never pruned. A node carries one in its front matter's
+  `file` ([A node that carries a file](#a-node-that-carries-a-file)).
 - **Encoding:** UTF-8. The file starts with its front matter, between two `---` lines; the body
   follows.
 - **Round trip:** reading a file and writing it again gives the same bytes. When code changes one
@@ -71,7 +71,10 @@ Sam attend ta réponse avant vendredi.
 | `title` | text | Its title for the user: one line, 120 characters at most. Required. |
 | `parent` | id | The node it belongs to; none for a node at the top. Code writes it: at creation, and when Eriphe moves the node (`node_set parent`), never under itself or a node below it. |
 | `links` | list of ids | Written by code only: the nodes it links to; no duplicate, never itself. An author's write keeps them. An author links nodes in the text instead ([Links between nodes](#links-between-nodes)). |
-| `goal` | text | What the node is for, and what is written in it, in one line (« tableau de bord des mails à traiter, tenu par le skill mails ; on n'y écrit pas de réponses »). Every node Eriphe opens has one (`node_open` requires it); a file without one still reads. Not shown on its page; `node_find` and Eriphe's list of nodes give it. Whether a skill maintains the node is never in its file: code computes it from the skills that name it as their home. |
+| `description` | text | What the node is about and what is written in it, in one line, as a tool's description says what it does (« tableau de bord des mails à traiter, tenu par le skill mails ; on n'y écrit pas de réponses »). `goal` until format 5. Every node Eriphe opens has one (`node_open` requires it); a file without one still reads. Not shown on its page; `node_find` and Eriphe's list of nodes give it. Whether a skill maintains the node is never in its file: code computes it from the skills that name it as their home. |
+| `file` | text | Written by code only: the file the node carries, by its name in the nodes' files, `<sha256>.<ext>` ([A node that carries a file](#a-node-that-carries-a-file)). Absent on a node that carries none. A name that is not one makes the file unreadable (reported at start); a name whose bytes are not in `nodes-files/` reads, and the file is reported missing where it is asked for. |
+| `file_type` | text | Written by code only, with `file`: its media type (`image/png`, `application/pdf`, `video/mp4`…). |
+| `file_size` | whole number | Written by code only, with `file`: its size in bytes. |
 | `created` | timestamp | When it was created (RFC 3339). Required. |
 | `done` | timestamp | Written by code (Eriphe's `node_set` `done`, the user's gestures): when it was marked done; absent while not done. An author's write keeps it. |
 | `archived` | timestamp | When the user archived it; absent while not archived. |
@@ -109,13 +112,30 @@ not kept. A field given twice, or YAML that does not parse, is an error.
 The node's status (`running`, `waits`, `done`, `idle`) is in no file nor index: eriphe-core
 computes it from its cards, its tasks and steps, and this file's `done`.
 
+## A node that carries a file
+
+A node may carry **one file** (an image, a PDF, a text, a recording, a video): it stays a note,
+with its title, description, tags, properties and page, and its front matter names the file
+(`file`, `file_type`, `file_size`, written by code only). The bytes are not in the repository: they
+are in `nodes-files/`, under their content address, immutable and never deleted. Replacing the
+file writes another name in the front matter: the node's history keeps the names it carried, and
+every version of the file stays. Other notes link it as any node, `[[Title]]`, and show it with
+`![[Title]]` alone on a line: an image is drawn in the page, another file as a link to its node. A
+property that links it (`photo: "[[Photo de la chemise]]"`) shows its image above the page. A PDF's
+pages, a text's blocks are searched as the node's passages (`#page=7`).
+
+Files come from code only: an attachment the user sends, kept with a node (`node_set` with its
+`att_…` id as a property's value: a file node is made, the property links it), an image a task
+captures (a file node under the task's node), and the media of format 4, converted. A tool that
+takes a file (`eriphe/files`) is given the id of the node that carries it.
+
 ## Format version
 
 A node is the user's note: it outlives every change of Eriphe. No code wipes a node (one is only
 archived, by the user), and a change of this format converts the files instead of leaving them
 unread.
 
-- **Where:** each file says its own format, in its front matter's `format`. The format is 4 today;
+- **Where:** each file says its own format, in its front matter's `format`. The format is 5 today;
   a file that does not say it is in format 1. It is in the file rather than once for the
   repository because the file is the unit: a file
   copied in from elsewhere, and each old version in the history, says the format it was written
@@ -151,6 +171,31 @@ unread.
   the front matter has already keeps its value (`node_set` set it after the page was written). The
   front matter is then written again in its canonical form. A page without such a block, or with
   one that does not fold, keeps its bytes.
+- 4 → 5: a node may carry a file, and `goal` becomes `description`. Until format 4 a node's files
+  were its media, in the repository (`files/<id>/med_<32 hex>.<ext>`, images and PDF, 5 MiB, one
+  commit each), named by `media:<name>` in a property or in its page. The file's part of the
+  conversion: `goal:` is written `description:`; a property named `description`, `file`,
+  `file_type` or `file_size` (in any case) is kept as `<name>_old`; each `media:<name>` becomes a
+  link to its file node: `[[Title]]` in a property, `![[Title]]` where the page showed it
+  (`![words](media:…)`), `[[Title|words]]` for a link, `[[Title]]` anywhere else, never inside code.
+  The file node's id is made from the old node's id and the media's name, its title from the page's
+  words for it, else « `<property> · <node title>` », else « `image · <node title>` » (« `document`
+  » for a PDF), unique in the node with « 2 », « 3 »: the same bytes always give the same ids and
+  titles, so a version of the history read in memory links the same nodes. The store's part, at
+  the start that converts the node: each media of its folder (named or not) is **copied** into
+  `nodes-files/`, nothing removed from the repository (`files/` stays, in the history too), and
+  becomes a file node, unless one of its id is there already: a provisional description (« photo
+  de *titre du nœud* »), the old node as its origin (`opened_by`'s `node`), `external` and
+  `archived` as the old node is. The file nodes are committed first, in a commit of their own by
+  `convert`, then the old nodes converted: a stop between the two converts the old nodes alone at
+  the next start. A media the nodes' files refuse (its bytes are not the type its name says) leaves
+  its node unconverted in its file and reported at each start, readable (converted in memory);
+  its next write writes it in format 5, the media still named `media:<name>`. A property named
+  `description`, `file`, `file_type` or `file_size` kept aside is logged too. An external node's
+  file nodes have titles not trusted (its words may make them). The folder of a node that
+  is no more is copied too and reported, no file node made. Every step is written in the log
+  (`nodes: files: …`). Limit: two old nodes with the same title and media named the same way give
+  file nodes of the same title, and a link opens the oldest of them.
 - **At start**, a file of an older format is converted to today's, through each conversion in
   turn: all of them in one commit by `convert`, each node a version of its own, the old one kept in
   the history. A file changed by hand meanwhile is first committed as it is (`outside`). A file
@@ -211,12 +256,12 @@ under it too. A heading inside a callout or a fenced block starts no section. An
 also reads, in a page, the section that holds line N.
 
 The index (`nodes.db`) keeps a row per passage, made again from the files with the rest
-(`node_passages`, `passage_fts`); the node's title, goal and tags are searched at the node
+(`node_passages`, `passage_fts`); the node's title, description and tags are searched at the node
 (`node_fts`). `node_find` ranks a node by its best row of each, and gives its three best passages,
 each with its anchor and an excerpt. A page longer than 12,000 characters is not given whole by
 `node_read` without `at`: its outline is, each passage with its anchor and length; `at: "all"`
-gives it whole. The files a node carries (#826) are read by `core/passage`'s extractors (PDF, text,
-Markdown).
+gives it whole. The file a node carries is read by `core/passage`'s extractors (a PDF by its pages, a text,
+Markdown), its passages after the page's; such a node gives its outline with its short page.
 
 ## The page
 
@@ -236,7 +281,7 @@ problems as JSON). Lines are counted from 1 in the body, what follows the front 
 
 - **Headings** `#` to `######`, paragraphs, tables, `---`, fenced code (`` ```diff `` for a diff),
   `[[Title]]` links and `![[Title]]` alone on a line to embed another node (Obsidian embeds it;
-  Eriphe draws it as a link to it).
+  Eriphe draws the image a node carries, any other node as a link to it).
 - **Lists.** An item is one line; the lines indented under it (spaces or tabs, a tab counting four)
   are its **detail**, read as blocks of their own. A task is `- [ ]` (open), `- [x]` (done), `- [/]`
   (in progress) or `- [-]` (dropped). `📅 2026-11-27` in an item's line is its date.

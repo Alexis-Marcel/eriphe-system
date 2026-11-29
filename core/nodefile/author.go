@@ -40,13 +40,14 @@ var ErrCodeField = errors.New("written by code only")
 
 // AuthorBytes is the node as its authors wrote it: its front matter and
 // body in their canonical form, without code's fields (the node's
-// external, title_trusted and opened_by, done, links and format; the
+// external, title_trusted and opened_by, done, links, format and file; the
 // values and dates of the on: lines and the callouts' external marks).
 // Two versions alike there differ only by what code wrote: an author's
 // write made on one applies on the other.
 func (n *Node) AuthorBytes() ([]byte, error) {
 	m := n.Meta
 	m.Format, m.External, m.TitleTrusted, m.Done, m.Links, m.OpenedBy = 0, false, false, time.Time{}, nil, nil
+	m.File, m.FileType, m.FileSize = "", "", 0
 	front, err := encodeMeta(m)
 	if err != nil {
 		return nil, err

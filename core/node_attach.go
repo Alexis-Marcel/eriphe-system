@@ -2,9 +2,12 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"maps"
+	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -15,32 +18,36 @@ import (
 // A file the user attached to a message can be kept with a node (#748):
 // the photo of a shirt in the node of that shirt, a recipe's PDF in the
 // recipe's. The brain gives node_set a property whose value is the
-// attachment's id (photo: att_…): code copies the file into the node's
-// media (one of its files, a commit in the graph's repository, as a
-// task's image is: web_media.go) and the property says media:<name>. The
-// page shows that property as the node's picture, and a Table of a
-// node_find source shows it as a thumbnail of each node found
-// (nodeFindMedia). The bytes never go through a model.
+// attachment's id (photo: att_…): code makes a file node that carries the
+// file (nodestore.CreateFile: its bytes in the nodes' files), titled from
+// the attachment's name, and the property links it, [[title]]. The page
+// shows that property as the node's picture (pageProps). The bytes never
+// go through a model.
 //
 // What code keeps:
 //   - only an attachment of one of the user's messages, found by its id,
 //     never a path the brain names;
-//   - an image (PNG, JPEG, GIF, WebP) or a PDF, sniffed from its bytes, of
-//     nodestore.MaxFile at most, and nodestore.MaxFiles files a node; a
-//     text is written in the node's body instead;
+//   - an image (PNG, JPEG, GIF, WebP) or a PDF, sniffed from its bytes; a
+//     text is written in the node's body instead (the attachments as
+//     file nodes of every type come with #830);
 //   - all is checked before anything is kept: refused, nothing is;
 //   - an attachment from a channel the user did not trust taints the
-//     turn, as reading it does (readAttachment): the node is external.
+//     turn, as reading it does (readAttachment): the file node is
+//     external, its title (the attachment's name) not trusted.
 
-// nodeAttach keeps the attachments props name (a value att_…, or a list
-// of them) in node id's files, and gives props with media:<name> in their
-// place, and what it kept, property by property. Props without an
+// attachTypes are the types an attachment kept with a node may be, sniffed
+// from its bytes, with the extension each is stored under.
+var attachTypes = map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "application/pdf": "pdf"}
+
+// nodeAttach makes a file node for each attachment props name (a value
+// att_…, or a list of them), and gives props with a link to it, [[title]],
+// in its place, and those links, property by property. Props without an
 // attachment are given as they are.
 func (c *core) nodeAttach(id string, meta nodefile.Meta, props map[string]any) (map[string]any, map[string]any, error) {
 	type kept struct {
 		att  *Attachment
-		data []byte
 		ext  string
+		kind string
 	}
 	files := map[string]kept{}
 	var order, keys []string
@@ -60,18 +67,16 @@ func (c *core) nodeAttach(id string, meta nodefile.Meta, props map[string]any) (
 		if err != nil {
 			return fmt.Errorf("%s: no such attachment (its id is in a [pièce jointe …] line of the user's message)", s)
 		}
-		if a.Size > nodestore.MaxFile {
-			return fmt.Errorf("%s (%q, %s): a node keeps a file of %s at most; ask the user for a smaller one", s, a.Name, humanSize(a.Size), humanSize(nodestore.MaxFile))
-		}
-		data, err := os.ReadFile(c.store.attachmentPath(a.ID))
+		head, err := readHead(c.store.attachmentPath(a.ID))
 		if err != nil {
 			return fmt.Errorf("%s: the attachment's file is gone", s)
 		}
-		_, ext, ok := nodeFileType(data)
+		kind := http.DetectContentType(head)
+		ext, ok := attachTypes[kind]
 		if !ok {
 			return fmt.Errorf("%s (%q, %s): a node keeps an image or a PDF only; write a text in its body", s, a.Name, a.Type)
 		}
-		files[s] = kept{att: a, data: data, ext: ext}
+		files[s] = kept{att: a, ext: ext, kind: kind}
 		order = append(order, s)
 		return nil
 	}
@@ -89,43 +94,90 @@ func (c *core) nodeAttach(id string, meta nodefile.Meta, props map[string]any) (
 	if len(files) == 0 {
 		return props, nil, nil
 	}
-	have, err := c.nodes.Files(id)
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(have)+len(files) > nodestore.MaxFiles {
-		return nil, nil, fmt.Errorf("a node keeps %d files at most; %s has %d", nodestore.MaxFiles, id, len(have))
-	}
 	// The properties checked as they will be written, before any file is
 	// kept: a name refused keeps nothing.
 	probe := meta
 	probe.Extra = slices.Clone(meta.Extra)
 	for _, k := range slices.Sorted(maps.Keys(props)) {
-		if err := probe.SetProp(k, swapAttachments(props[k], func(string) string { return "media:med_00000000000000000000000000000000.png" })); err != nil {
+		if err := probe.SetProp(k, swapAttachments(props[k], func(string) string { return "[[file]]" })); err != nil {
 			return nil, nil, err
 		}
 	}
+	tainted := false
 	for _, s := range order {
 		if c.fromUntrusted(files[s].att.Seq) {
 			c.turn.taint(c.store.msgTaint(files[s].att.Seq)) // as reading it would
+			tainted = true
 		}
 	}
-	names := map[string]string{}
+	lang := c.userLang()
+	links := map[string]string{}
 	for _, s := range order {
 		f := files[s]
-		name, err := c.nodes.PutFile(id, byBrain, f.ext, f.data)
-		if err != nil {
-			return nil, nil, err
+		title := attachTitle(f.att.Name, meta.Title, f.ext)
+		title = c.nodes.FreeTitle(title)
+		desc := fmt.Sprintf(tr(lang, "file.description.image"), meta.Title)
+		if f.ext == "pdf" {
+			desc = fmt.Sprintf(tr(lang, "file.description.pdf"), meta.Title)
 		}
-		names[s] = mediaScheme + name
-		log.Printf("node %s: file %s (%s) from attachment %s", id, name, humanSize(int64(len(f.data))), s)
+		origin := c.turnOrigin()
+		origin.Node = id
+		r, err := os.Open(c.store.attachmentPath(f.att.ID))
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: the attachment's file is gone", s)
+		}
+		d, err := c.nodes.CreateFile(nodestore.New{Title: title, Description: desc, External: tainted || meta.External,
+			TitleTrusted: !tainted && !(meta.External && !meta.TitleTrusted), OpenedBy: origin, Author: byBrain}, r, f.ext)
+		r.Close()
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s (%q): %w", s, f.att.Name, err)
+		}
+		links[s] = "[[" + d.Node.Meta.Title + "]]"
+		log.Printf("node %s: attachment %s (%s) kept as file node %s « %s »", id, s, humanSize(d.Node.Meta.FileSize), d.Node.Meta.ID, d.Node.Meta.Title)
 	}
-	out, media := maps.Clone(props), map[string]any{}
+	out, linked := maps.Clone(props), map[string]any{}
 	for _, k := range keys {
-		out[k] = swapAttachments(props[k], func(s string) string { return names[s] })
-		media[k] = out[k]
+		out[k] = swapAttachments(props[k], func(s string) string { return links[s] })
+		linked[k] = out[k]
 	}
-	return out, media, nil
+	return out, linked, nil
+}
+
+// attachTitle is a file node's title from its attachment's name (its
+// extension left out), or what it is and its node's title: words a
+// [[link]] can name.
+func attachTitle(name, node, ext string) string {
+	base := strings.TrimSuffix(filepath.Base(strings.TrimSpace(name)), filepath.Ext(name))
+	base = strings.Map(func(r rune) rune {
+		if strings.ContainsRune("[]|#^\\\r\n\t", r) {
+			return ' '
+		}
+		return r
+	}, base)
+	base = strings.Join(strings.Fields(base), " ")
+	if base == "" || base == "." {
+		kind := "photo"
+		if ext == "pdf" {
+			kind = "document"
+		}
+		base = kind + " · " + strings.Join(strings.Fields(node), " ")
+	}
+	return truncate(base, nodefile.TitleMax-4)
+}
+
+// readHead is a file's first 512 bytes, what its type is sniffed from.
+func readHead(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	head := make([]byte, 512)
+	n, err := io.ReadFull(f, head)
+	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+		return nil, err
+	}
+	return head[:n], nil
 }
 
 // swapAttachments is a property's value with each attachment's id

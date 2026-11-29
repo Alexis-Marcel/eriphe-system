@@ -37,7 +37,7 @@ import (
 // A title that may be someone else's words (written on an external node,
 // not trusted) is sent as it is with title_external, and the page marks it
 // so: it never looks like a trusted one, and nothing acts on it. A node's
-// goal is the brain's, never shown.
+// description is the brain's, never shown.
 
 func (w *web) graphRoutes(mux *webMux) {
 	mux.Handle("GET /espace", w.auth(w.handleHome)) // web_pages.go: after the wizard
@@ -212,11 +212,15 @@ type nodePage struct {
 	// says them (nodefile/props.go), shown read-only.
 	Tags  []string   `json:"tags,omitempty"`
 	Props []pageProp `json:"props,omitempty"`
+	// File: the file the node carries at the version shown, as the page
+	// loads it (web_media.go); none for a node that carries none.
+	File *pageMedia `json:"file,omitempty"`
 }
 
 // pageProp is a property of a node: its name, its value or list of them,
 // and its kind (text, number, date; a list's first value's). Media: the
-// node's files it names (media:<name>), as the page loads them.
+// files of the nodes it links ([[title]] of a node that carries a file),
+// as the page loads them.
 type pageProp struct {
 	Key   string      `json:"key"`
 	Value any         `json:"value"`
@@ -224,12 +228,13 @@ type pageProp struct {
 	Media []pageMedia `json:"media,omitempty"`
 }
 
-// pageMedia is one of a node's files a property names: its address on
-// eriphe-core (web_media.go), and whether it is an image (else a file to
-// download, a PDF).
+// pageMedia is a file a node carries: its address on eriphe-core
+// (web_media.go), whether it is an image (else a file the page draws or
+// downloads: a PDF), and its media type.
 type pageMedia struct {
 	Src   string `json:"src"`
 	Image bool   `json:"image"`
+	Type  string `json:"type,omitempty"`
 }
 
 // pageProps are node id's tags and its other properties.
@@ -240,10 +245,22 @@ func (c *core) pageProps(id string, m nodefile.Meta) ([]string, []pageProp) {
 			continue
 		}
 		p := pageProp{Key: pr.Key, Value: pr.Any(), Kind: pr.Values[0].Kind}
+		var names []string
 		for _, v := range pr.Values {
 			if s, ok := v.Any().(string); ok {
-				if src := c.nodeFileSrc(id, s); src != "" {
-					p.Media = append(p.Media, pageMedia{Src: src, Image: mediaIsImage(s)})
+				if l := nodefile.WikiLinks(s); len(l) == 1 && strings.TrimSpace(s) == "[["+l[0].Name+"]]" {
+					names = append(names, l[0].Name)
+				}
+			}
+		}
+		if len(names) > 0 && c.nodes != nil {
+			if found, err := c.nodes.Resolve(id, names); err == nil {
+				for _, name := range names {
+					if x, ok := found[name]; ok {
+						if fm := c.nodeMedia(x.ID); fm != nil && (fm.Image || fm.Type == "application/pdf") {
+							p.Media = append(p.Media, *fm)
+						}
+					}
 				}
 			}
 		}
@@ -262,6 +279,9 @@ type pageRef struct {
 	TitleExternal bool   `json:"titleExternal,omitempty"` // its title may be someone else's words
 	External      bool   `json:"external,omitempty"`
 	Archived      bool   `json:"archived,omitempty"`
+	// File: the file it carries, which ![[name]] shows (an image inline,
+	// another file as a link to its node).
+	File *pageMedia `json:"file,omitempty"`
 }
 
 // pageVersion is a version of a node: its number, who made it, when.
@@ -299,6 +319,7 @@ func (w *web) nodePageOf(id string, version int, lang string) (nodePage, error) 
 	p.Alive = c.nodeAlive(sum, lang)
 	p.Origin = c.nodeOriginLine(d.Node.Meta.OpenedBy, lang)
 	p.Tags, p.Props = c.pageProps(id, d.Node.Meta)
+	p.File = c.pageMediaOf(id, d.Node.Meta)
 	if vs, err := c.nodes.Versions(id); err == nil {
 		if len(vs) > 1 && vs[0].N == 1 && d.Version.N != 1 {
 			if first, err := c.nodes.Read(id, 1); err == nil && strings.TrimSpace(nodeBody(first.Raw)) == "" {
@@ -331,7 +352,7 @@ func (w *web) nodePageOf(id string, version int, lang string) (nodePage, error) 
 	}
 	if found, err := c.nodes.Resolve(id, names); err == nil {
 		for name, x := range found {
-			p.Refs[name] = pageRef{ID: x.ID, Title: x.Title, TitleExternal: x.TitleExternal(), External: x.External, Archived: !x.Archived.IsZero()}
+			p.Refs[name] = pageRef{ID: x.ID, Title: x.Title, TitleExternal: x.TitleExternal(), External: x.External, Archived: !x.Archived.IsZero(), File: c.nodeMedia(x.ID)}
 		}
 	}
 	placed := map[string]bool{}

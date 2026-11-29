@@ -5,7 +5,7 @@
     "talk": "$substack",
     "tool": "node_open",
     "args": {
-      "goal": "Analyser le style des articles qui marchent le mieux de la newsletter, puis proposer à Lou un plan du premier article.",
+      "description": "Analyser le style des articles qui marchent le mieux de la newsletter, puis proposer à Lou un plan du premier article.",
       "parent": "$substack",
       "steps": [
         {
@@ -60,7 +60,7 @@
     "args": {
       "body": "Les erreurs 5xx par minute, relues en direct.\n\n> [!figures]\n> - Erreurs 5xx par minute : [0](on:monitor.changed/prod-erreurs)\n",
       "parent": "$mail",
-      "goal": "Voir les erreurs 5xx de la prod en direct.",
+      "description": "Voir les erreurs 5xx de la prod en direct.",
       "title": "La prod : erreurs 5xx"
     },
     "ok": true,
@@ -136,7 +136,7 @@
     "args": {
       "aside": true,
       "body": "Recherche en cours sur ce qui fait marcher les newsletters (format, rythme, accroches, croissance).",
-      "goal": "Comprendre ce qui fait marcher une newsletter, pour la newsletter de Lou sur le métier de développeur.",
+      "description": "Comprendre ce qui fait marcher une newsletter, pour la newsletter de Lou sur le métier de développeur.",
       "parent": "$substack",
       "title": "Recherche : les newsletters qui marchent"
     },
@@ -173,7 +173,7 @@
     "tool": "node_open",
     "args": {
       "body": "Consommation de la maison en direct. La bulle du nœud te le montre quand elle dépasse 10 kW.\n\n> [!figures|glance 10]\n> - Consommation : [0 kW](on:monitor.changed/conso)\n",
-      "goal": "Suivre la consommation de la maison et la voir quand elle dépasse 10 kW.",
+      "description": "Suivre la consommation de la maison et la voir quand elle dépasse 10 kW.",
       "title": "Consommation de la maison"
     },
     "ok": true,
@@ -214,7 +214,7 @@
     "tool": "node_open",
     "args": {
       "title": "Garder un œil sur mes mails",
-      "goal": "Suivre tous mes comptes mail : chaque mail est lu et trié, ce qui demande une réponse ou une action vient avec un brouillon ou une proposition, rien ne part sans mon oui. Me prévenir tout de suite seulement pour l'urgent, jamais la nuit ; le reste est dans la page et au brief.",
+      "description": "Suivre tous mes comptes mail : chaque mail est lu et trié, ce qui demande une réponse ou une action vient avec un brouillon ou une proposition, rien ne part sans mon oui. Me prévenir tout de suite seulement pour l'urgent, jamais la nuit ; le reste est dans la page et au brief.",
       "body": "**Bilan** : en attente du premier passage.\n\n## À traiter\n\nRien à traiter.\n\n## Pour info\n\nRien.\n"
     },
     "ok": true,
@@ -270,7 +270,7 @@
     "tool": "node_open",
     "args": {
       "title": "Suivre mes journées",
-      "goal": "Ma journée : ce qui m'attend aujourd'hui, tenu à jour.",
+      "description": "Ma journée : ce qui m'attend aujourd'hui, tenu à jour.",
       "body": "En cours : je prépare la page de ta journée.\n"
     },
     "ok": true,

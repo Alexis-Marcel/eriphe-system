@@ -48,7 +48,8 @@ type Inline =
 // nothing.
 // A target's title is shown as it is; external: it may be someone else's
 // words, marked so (⚠, and Wiki.external in its tooltip and name).
-export type WikiTarget = { id: string; title: string; named: boolean; external?: boolean; archived?: boolean };
+// file: the file it carries, which an embed (![[Title]]) shows.
+export type WikiTarget = { id: string; title: string; named: boolean; external?: boolean; archived?: boolean; file?: { src: string; image: boolean } };
 export type Wiki = {
   find: (name: string) => WikiTarget | undefined;
   open: (id: string) => void;

@@ -30,7 +30,7 @@ export function Doc({ page, latest, live, onOpen }: { page: NodePage; latest: bo
         const n = nodes[r.id];
         const title = (n ? n.title : r.title) || external;
         const marked = n ? n.titleExternal : r.titleExternal;
-        return { id: r.id, title, named: true, external: Boolean(marked), archived: r.archived };
+        return { id: r.id, title, named: true, external: Boolean(marked), archived: r.archived, file: r.file };
       },
       open: (id) => onOpen?.(id),
       none: t("espace.wiki.none"),

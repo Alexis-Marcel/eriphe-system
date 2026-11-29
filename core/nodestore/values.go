@@ -79,7 +79,7 @@ func (s *Store) WriteValues(id string, fn func(*nodefile.Node) error) (*Doc, err
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := indexNode(tx, n, cur.File, raw, cur.Last, cur.Version.At); err != nil {
+	if err := s.indexNode(tx, n, cur.File, raw, cur.Last, cur.Version.At); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`INSERT INTO node_pending (id, blob, since) VALUES (?, ?, ?)

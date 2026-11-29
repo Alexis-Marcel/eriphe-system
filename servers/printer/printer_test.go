@@ -307,7 +307,7 @@ func TestPrintRefusals(t *testing.T) {
 		{"stopped", printers(t, nil, stopped), PrintIn{Document: pdf}, "Plus de papier"},
 		{"sides", printers(t, nil, oneSided), PrintIn{Document: pdf, Sides: "two-sided-long-edge"}, "does not print two-sided-long-edge"},
 		{"formats", printers(t, nil, noRaster), PrintIn{Document: pdf}, "reads none"},
-		{"not data", printers(t, nil, ok), PrintIn{Document: "media:n_1/med_1.pdf"}, "one of a node's files"},
+		{"not data", printers(t, nil, ok), PrintIn{Document: "media:n_1/med_1.pdf"}, "a node that carries a file"},
 		{"not base64", printers(t, nil, ok), PrintIn{Document: "data:application/pdf,%25PDF"}, "base64"},
 		{"html", printers(t, nil, ok), PrintIn{Document: dataURI("application/pdf", []byte("<html><script>"))}, "not text/html"},
 		{"copies", printers(t, nil, ok), PrintIn{Document: pdf, Copies: 51}, "50 at most"},

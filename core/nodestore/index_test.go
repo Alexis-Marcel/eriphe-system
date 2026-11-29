@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Commits of node files, a node's media in its folder, one changed and
@@ -23,8 +24,9 @@ func TestCommitStagesEveryFile(t *testing.T) {
 	if _, err := write(s, a.Node.Meta.ID, "First, again.", a.Version.Hash, "brain"); err != nil {
 		t.Fatal(err)
 	}
-	media, err := s.PutFile(b.Node.Meta.ID, "brain", "png", []byte("\x89PNG\r\n\x1a\nimage"))
-	if err != nil {
+	// A format-4 media file, as the repository may still hold one.
+	media := "med_0123456789abcdef0123456789abcdef.png"
+	if _, err := s.commit("file", "brain", time.Now(), []change{{path: "files/" + b.Node.Meta.ID + "/" + media, data: []byte("\x89PNG\r\n\x1a\nimage")}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

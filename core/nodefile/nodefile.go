@@ -6,8 +6,8 @@
 // A front matter changed through this package's API is written again in
 // its canonical form; the body keeps its bytes.
 //
-// Some fields are code's only: the node's external, title_trusted and
-// opened_by, a callout's external mark. Code sets them (Meta, CodeBody);
+// Some fields are code's only: the node's external, title_trusted,
+// opened_by and file (file.go), a callout's external mark. Code sets them (Meta, CodeBody);
 // an author's write goes through AuthorBody, which keeps them and refuses
 // a write that changes them.
 package nodefile
@@ -39,12 +39,19 @@ func IDOK(s string) bool { return idRe.MatchString(s) }
 type Meta struct {
 	// Format is code's: the format the file is written in (format.go); 1
 	// when the file does not say it, and never written while it is 1.
-	Format   int
-	ID       string
-	Title    string
-	Parent   string   // the parent's id, "" for a node at the top
-	Links    []string // ids of the nodes it links to
-	Goal     string   // what the node is for, never shown to the user
+	Format      int
+	ID          string
+	Title       string
+	Parent      string   // the parent's id, "" for a node at the top
+	Links       []string // ids of the nodes it links to
+	Description string   // what the node is about, in one line
+	// File is code's: the file the node carries, by its name in the
+	// nodes' files (<sha256>.<ext>, file.go); "" for a node that carries
+	// none. FileType is its media type and FileSize its bytes, as code
+	// stored it.
+	File     string
+	FileType string
+	FileSize int64
 	Created  time.Time
 	Done     time.Time // zero while not done
 	Archived time.Time // zero while not archived
@@ -101,7 +108,7 @@ type Field struct {
 }
 
 // known are the front matter's fields, in the order they are written.
-var known = []string{"format", "id", "title", "parent", "links", "goal", "created", "done", "archived", "external", "title_trusted", "opened_by"}
+var known = []string{"format", "id", "title", "parent", "links", "description", "file", "file_type", "file_size", "created", "done", "archived", "external", "title_trusted", "opened_by"}
 
 // Node is a node's file, parsed.
 type Node struct {
@@ -178,6 +185,12 @@ func (m Meta) validate() error {
 		return errors.New("front matter: a node is not its own parent")
 	case m.Created.IsZero():
 		return errors.New("front matter: created is needed")
+	case m.File != "" && !ValidFileName(m.File):
+		return fmt.Errorf("front matter: file %q is not a file's name (<sha256>.<ext>)", m.File)
+	case m.File == "" && (m.FileType != "" || m.FileSize != 0):
+		return errors.New("front matter: file_type and file_size go with a file")
+	case m.FileSize < 0:
+		return errors.New("front matter: file_size: a number of bytes")
 	}
 	for i, l := range m.Links {
 		switch {
@@ -257,8 +270,14 @@ func decodeMeta(yml []byte) (m Meta, err error) {
 			err = v.Decode(&m.Parent)
 		case "links":
 			err = v.Decode(&m.Links)
-		case "goal":
-			err = v.Decode(&m.Goal)
+		case "description":
+			err = v.Decode(&m.Description)
+		case "file":
+			err = v.Decode(&m.File)
+		case "file_type":
+			err = v.Decode(&m.FileType)
+		case "file_size":
+			err = v.Decode(&m.FileSize)
 		case "created":
 			err = v.Decode(&m.Created)
 		case "done":
@@ -317,8 +336,18 @@ func encodeMeta(m Meta) ([]byte, error) {
 			if len(m.Links) > 0 {
 				v = m.Links
 			}
-		case "goal":
-			v = nonEmpty(m.Goal)
+		case "description":
+			v = nonEmpty(m.Description)
+		case "file":
+			v = nonEmpty(m.File)
+		case "file_type":
+			if m.File != "" {
+				v = nonEmpty(m.FileType)
+			}
+		case "file_size":
+			if m.File != "" && m.FileSize > 0 {
+				v = m.FileSize
+			}
 		case "created":
 			v = m.Created
 		case "done":

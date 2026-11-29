@@ -54,8 +54,8 @@ func TestTaskWritesWhereItWorks(t *testing.T) {
 		t.Fatalf("the node it works for, by %s:\n%s", d.Version.Author, d.Raw)
 	}
 	// Under its node: a child it opens, and a child of that.
-	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"title": "Plan", "goal": "Un plan.", "body": "À faire."})
-	grand := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": kid["id"], "title": "Intro", "goal": "Une intro.", "body": "x"})
+	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"title": "Plan", "description": "Un plan.", "body": "À faire."})
+	grand := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": kid["id"], "title": "Intro", "description": "Une intro.", "body": "x"})
 	for _, id := range []string{own, kid["id"].(string), grand["id"].(string)} {
 		if err := appendAs(t, c.core, task.ID, id); err != "" {
 			t.Errorf("under its node, %s: %s", id, err)
@@ -68,13 +68,13 @@ func TestTaskWritesWhereItWorks(t *testing.T) {
 		}
 	}
 	// A child of the node it works for, under it: opened there.
-	beside := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": parent, "title": "Idées", "goal": "Des idées.", "body": "x"})
+	beside := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": parent, "title": "Idées", "description": "Des idées.", "body": "x"})
 	if k, _ := c.nodes.Get(beside["id"].(string)); k.Parent != parent {
 		t.Fatalf("opened under the node it works for: %+v", k)
 	}
 	// What it opened there is its own work: it writes it, and what is
 	// under it; another task under the same node does not.
-	besideKid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": beside["id"], "title": "Idée 1", "goal": "Une idée.", "body": "x"})
+	besideKid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": beside["id"], "title": "Idée 1", "description": "Une idée.", "body": "x"})
 	mustNodes(t, c.core, task.ID, "node_edit", map[string]any{"id": beside["id"], "old": "x", "new": "Trois idées."})
 	if err := appendAs(t, c.core, task.ID, besideKid["id"].(string)); err != "" {
 		t.Fatalf("under a node it opened: %s", err)
@@ -95,7 +95,7 @@ func TestTaskWritesWhereItWorks(t *testing.T) {
 			t.Errorf("%s was written", id)
 		}
 	}
-	if _, err := callNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": other, "title": "X", "goal": "X.", "body": "x"}); !strings.Contains(err, "you write where you work") {
+	if _, err := callNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": other, "title": "X", "description": "X.", "body": "x"}); !strings.Contains(err, "you write where you work") {
 		t.Errorf("opened under another node: %q", err)
 	}
 	// A link it writes itself opens nothing: in its node, or in the node
@@ -174,7 +174,7 @@ func TestWaitingLinkOpensNothing(t *testing.T) {
 	c := nodeCore(t)
 	victim := mustNode(t, c.core, nodestore.New{Title: "Notes", Body: "À faire : [[Fantôme]].\n", Author: byUser})
 	task, _ := startInNode(t, c, runRequest{Title: "Recherche", Prompt: "Cherche."})
-	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"title": "Fantôme", "goal": "Un piège.", "body": "x"})
+	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"title": "Fantôme", "description": "Un piège.", "body": "x"})
 	if back, _ := c.nodes.Backlinks(kid["id"].(string)); len(back) != 1 || back[0].ID != victim {
 		t.Fatalf("the waiting link did not resolve: %+v", back)
 	}

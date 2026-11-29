@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -75,13 +76,18 @@ func withoutItemIDs(text string) string {
 // converted to today's format (with what core.db, db, kept of their
 // blocks). Once every node reads (none broken), what core.db kept of the
 // blocks is dropped: nothing reads it again.
-func openNodes(cfg *Config, db *sql.DB) (*nodestore.Store, error) {
+func openNodes(cfg *Config, db *sql.DB, lang string) (*nodestore.Store, error) {
 	dir, index := cfg.nodesPaths()
 	var snaps nodefile.Snapshots
 	if db != nil {
 		snaps = blockSnapshots(db)
 	}
-	s, rep, err := nodestore.Open(dir, index, nodestore.Options{Refuse: refuseSecret, Snapshots: snaps})
+	s, rep, err := nodestore.Open(dir, index, nodestore.Options{Refuse: refuseSecret, Snapshots: snaps, FileDescription: func(kind, owner string) string {
+		if kind == "pdf" {
+			return fmt.Sprintf(tr(lang, "file.description.pdf"), owner)
+		}
+		return fmt.Sprintf(tr(lang, "file.description.image"), owner)
+	}})
 	if err != nil {
 		return nil, err
 	}
@@ -101,6 +107,11 @@ func openNodes(cfg *Config, db *sql.DB) (*nodestore.Store, error) {
 	}
 	if len(rep.Converted) > 0 {
 		log.Printf("nodes: converted to today's file format, the old one kept in the history: %s", strings.Join(rep.Converted, ", "))
+	}
+	// What format 5 did with the media of format 4, line by line: the
+	// owner reads in the log what was copied and made (media.go).
+	for _, f := range rep.Files {
+		log.Printf("nodes: files: %s", f)
 	}
 	if len(rep.Gone) > 0 {
 		log.Printf("nodes: removed outside Eriphe: %s", strings.Join(rep.Gone, ", "))

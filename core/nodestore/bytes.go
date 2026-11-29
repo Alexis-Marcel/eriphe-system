@@ -10,9 +10,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Alexis-Marcel/eriphe-system/core/nodefile"
 )
 
 // The nodes' files: the bytes a node may carry (an image, a PDF, a text,
@@ -28,14 +29,12 @@ import (
 // Options.MaxBytes is not set: 500 MiB.
 const DefaultMaxBytes int64 = 500 << 20
 
-// BytesExts are the extensions a stored file may have.
-var BytesExts = []string{"png", "jpg", "gif", "webp", "pdf", "txt", "md", "mp3", "m4a", "wav", "ogg", "mp4", "webm", "mov"}
+// BytesExts are the extensions a stored file may have (nodefile's).
+var BytesExts = nodefile.FileExts
 
-// bytesName is a stored file's name: its SHA-256 in hex, its extension.
-var bytesName = regexp.MustCompile(`^[0-9a-f]{64}\.(png|jpg|gif|webp|pdf|txt|md|mp3|m4a|wav|ogg|mp4|webm|mov)$`)
-
-// ValidBytesName tells whether name is a stored file's name.
-func ValidBytesName(name string) bool { return bytesName.MatchString(name) }
+// ValidBytesName tells whether name is a stored file's name: its SHA-256
+// in hex, its extension (nodefile.ValidFileName).
+func ValidBytesName(name string) bool { return nodefile.ValidFileName(name) }
 
 // ErrTooLarge: the stream is past the store's limit (Options.MaxBytes).
 var ErrTooLarge = errors.New("the file is too large")

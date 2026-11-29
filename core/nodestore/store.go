@@ -114,6 +114,11 @@ type Options struct {
 	Snapshots nodefile.Snapshots
 	// MaxBytes is the largest file PutBytes takes; 0: DefaultMaxBytes.
 	MaxBytes int64
+	// FileDescription is the description of a file node a format-4
+	// node's media becomes at its conversion (media.go), in the user's
+	// language: kind is image or pdf, owner the node's title. nil: an
+	// English one.
+	FileDescription func(kind, owner string) string
 
 	// conversions are the file format's (nodefile.Conversions by
 	// default); a test gives its own.
@@ -192,6 +197,10 @@ type Report struct {
 	// Converted are the nodes whose file was of an older format,
 	// converted to today's in a version of their own (author Convert).
 	Converted []string
+	// Files say what the conversion to format 5 did with the media of
+	// format 4 (media.go), a line each: a media copied into the nodes'
+	// files, a file node made, a media left.
+	Files []string
 }
 
 // Version is one of a node's versions.
@@ -213,16 +222,16 @@ type Doc struct {
 
 // Summary is what the index holds of a node.
 type Summary struct {
-	ID       string
-	File     string
-	Title    string
-	Goal     string // what it is for, one line (nodefile's Meta.Goal)
-	Parent   string
-	Created  time.Time
-	Updated  time.Time
-	Done     time.Time
-	Archived time.Time
-	External bool
+	ID          string
+	File        string
+	Title       string
+	Description string // what it is about, one line (nodefile's Meta.Description)
+	Parent      string
+	Created     time.Time
+	Updated     time.Time
+	Done        time.Time
+	Archived    time.Time
+	External    bool
 	// TitleTrusted: external, its title is not someone else's words
 	// (nodefile's Meta.TitleTrusted).
 	TitleTrusted bool
@@ -369,13 +378,13 @@ func slug(title string) string {
 
 // New is a node to create.
 type New struct {
-	ID       string // its id when it was given beforehand (a card that shows it); a new one when empty
-	Title    string
-	Parent   string
-	Links    []string
-	Goal     string
-	Body     string // the author's: text and blocks, short forms accepted
-	External bool   // code's: it holds someone else's words, and so do its blocks
+	ID          string // its id when it was given beforehand (a card that shows it); a new one when empty
+	Title       string
+	Parent      string
+	Links       []string
+	Description string
+	Body        string // the author's: text and blocks, short forms accepted
+	External    bool   // code's: it holds someone else's words, and so do its blocks
 	// TitleTrusted: its maker stands for its title even when External
 	// (the user approved it on a card that showed it).
 	TitleTrusted bool
@@ -418,7 +427,7 @@ func (s *Store) Check(nw New) error {
 
 // prepare checks a node to create and builds it.
 func (s *Store) prepare(nw New) (*nodefile.Node, error) {
-	if err := s.refuse(nw.Title, nw.Goal, nw.Body); err != nil {
+	if err := s.refuse(nw.Title, nw.Description, nw.Body); err != nil {
 		return nil, err
 	}
 	if nw.Parent != "" {
@@ -443,7 +452,7 @@ func (s *Store) prepare(nw New) (*nodefile.Node, error) {
 	now := s.opts.Now().Truncate(time.Second)
 	n, err := nodefile.New(nodefile.Meta{
 		ID: id, Title: strings.TrimSpace(nw.Title), Parent: nw.Parent, Links: nw.Links,
-		Goal: nw.Goal, Created: now, External: nw.External, OpenedBy: nw.OpenedBy,
+		Description: nw.Description, Created: now, External: nw.External, OpenedBy: nw.OpenedBy,
 	}, "")
 	if err != nil {
 		return nil, err
@@ -491,7 +500,7 @@ func (s *Store) change(id, expect, author, op string, fn func(*nodefile.Node) er
 
 // Change is code's write of a node: fn changes its last version, which
 // expect names, as code does what no author may (a block's or the
-// node's external, its title or goal). The node's id, parent, creation,
+// node's external, its title or description). The node's id, parent, creation,
 // done and archived are never changed this way. The store's filter runs
 // over the node written.
 func (s *Store) Change(id, expect, author string, fn func(*nodefile.Node) error) (*Doc, error) {
@@ -525,6 +534,9 @@ func (s *Store) keepPlace(fn func(*nodefile.Node) error) func(*nodefile.Node) er
 		m := n.Meta
 		if m.ID != was.ID || m.Parent != was.Parent || !m.Created.Equal(was.Created) || !m.Done.Equal(was.Done) || !m.Archived.Equal(was.Archived) {
 			return errors.New("a node's id, parent, creation, done and archived are not changed by a write")
+		}
+		if m.File != was.File || m.FileType != was.FileType || m.FileSize != was.FileSize {
+			return errors.New("a node's file is changed by SetFile only")
 		}
 		raw, err := n.Bytes()
 		if err != nil {
@@ -645,7 +657,7 @@ func (s *Store) indexVersions(now time.Time, xs []indexed) error {
 	near := map[string]bool{} // the nodes each one linked or sat under, before and after
 	for _, x := range xs {
 		neighbours(tx, x.node.Meta.ID, near)
-		if err := indexNode(tx, x.node, x.file, x.raw, x.v.N, now); err != nil {
+		if err := s.indexNode(tx, x.node, x.file, x.raw, x.v.N, now); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO node_versions (id, n, hash, author, at) VALUES (?, ?, ?, ?, ?)`,
@@ -823,7 +835,7 @@ func (s *Store) children(id string) ([]Summary, error) {
 	return s.summaries(`WHERE parent = ? ORDER BY created, id`, id)
 }
 
-// Find finds nodes by words of their title, goal, tags or content, the
+// Find finds nodes by words of their title, description, tags or content, the
 // best first, each with its best passages; archived ones only when asked.
 func (s *Store) Find(query string, archived bool, limit int) ([]Found, error) {
 	if strings.TrimSpace(query) == "" {
@@ -847,7 +859,7 @@ func (s *Store) summary(id string) (Summary, error) {
 }
 
 func (s *Store) summaries(where string, args ...any) ([]Summary, error) {
-	rows, err := s.db.Query(`SELECT n.id, n.file, n.title, n.goal, n.parent, n.created, n.updated,
+	rows, err := s.db.Query(`SELECT n.id, n.file, n.title, n.description, n.parent, n.created, n.updated,
 		n.done, n.archived, n.external, n.title_trusted, n.opened_by, n.version,
 		(SELECT group_concat(t, ' ') FROM (SELECT l.target AS t FROM node_links l WHERE l.id = n.id
 		  UNION SELECT r.target FROM node_refs r WHERE r.id = n.id AND r.target != '' AND r.target != n.id)) FROM nodes n `+where, args...)
@@ -860,7 +872,7 @@ func (s *Store) summaries(where string, args ...any) ([]Summary, error) {
 		var x Summary
 		var created, updated, done, archived int64
 		var links sql.NullString
-		if err := rows.Scan(&x.ID, &x.File, &x.Title, &x.Goal, &x.Parent, &created, &updated,
+		if err := rows.Scan(&x.ID, &x.File, &x.Title, &x.Description, &x.Parent, &created, &updated,
 			&done, &archived, &x.External, &x.TitleTrusted, &x.OpenedBy, &x.Version, &links); err != nil {
 			return nil, err
 		}

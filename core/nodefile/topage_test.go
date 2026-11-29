@@ -94,7 +94,7 @@ func TestToPageFixtures(t *testing.T) {
 				}
 				return &Snapshot{Read: s.Read, Values: s.Values, Notes: s.Notes}
 			}
-			out, err := Upgrade(raw, ConversionsWith(snap))
+			out, err := Upgrade(raw, ConversionsWith(snap)[:3]) // to format 4: format5_test.go converts further
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -120,7 +120,7 @@ func TestToPageFixtures(t *testing.T) {
 					t.Errorf("line %d: a %s link written: %q", l.Line, l.Kind, l.Label)
 				}
 			}
-			if again, err := Upgrade(out, ConversionsWith(snap)); err != nil || !bytes.Equal(again, out) {
+			if again, err := Upgrade(out, ConversionsWith(snap)[:3]); err != nil || !bytes.Equal(again, out) {
 				t.Errorf("converted again: %v", err)
 			}
 			path := strings.TrimSuffix(old, ".v2.md") + ".md"
