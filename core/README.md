@@ -2393,7 +2393,8 @@ latest anyway. The pool keeps, per server, the resources followed (recomputed at
 the loop: paused, deleted or reading another resource, a monitor's is unsubscribed) and
 subscribes to them again on each new session. A server that does not offer subscriptions
 (`capabilities.resources.subscribe` false), or refuses one, is polled, with no event. A tool is
-never told: it cannot push. The mail server tells.
+never told: it cannot push. The mail server tells, through its device's bridge, which relays
+the subscriptions of a stdio server (device/README.md, stdio: the bridge).
 
 - **Keyed by its name**, so a skill follows it with `when: monitor.changed key=getout-prod`. Its
   events are external unless its server is trusted, so the run they start is tainted.

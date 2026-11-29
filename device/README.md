@@ -1547,9 +1547,15 @@ and instructions), so several sessions of eriphe-core share one process. Caveats
 one client, so whatever state it keeps between calls (a selected mailbox, a login, a working
 directory) is shared by every session; tools and resources are relayed (the mail server's
 `mail://events`, which a monitor reads), not prompts, resource templates, its
-notifications (progress, logs) or its requests (sampling, elicitation). The bridge outlives the
+notifications (progress, logs) or its requests (sampling, elicitation). So are the subscriptions
+to its resources, when the server offers them: the bridge then offers them too, follows a resource
+upstream while at least one session follows it (`resources/subscribe` from eriphe-core; to the
+process a `subscriptions/listen` stream on the 2026-07-28 protocol), relays each
+`notifications/resources/updated` to the sessions following it, and stops following once the last
+one left (unsubscribed, or its session gone). The bridge outlives the
 container: during a restart a call fails ("restarting"), and when it is back the same sessions go
-on, its tools and resources listed again (`list_changed` if they changed). A request is 12 MiB at most (the SDK's default is 4 MiB): a call may carry one of a node's
+on, its tools and resources listed again (`list_changed` if they changed) and the resources
+followed subscribed to again. A request is 12 MiB at most (the SDK's default is 4 MiB): a call may carry one of a node's
 files, sent by eriphe-core as base64. Sessions idle for an hour, and
 all of them when the device restarts, are dropped: the client opens a new one.
 

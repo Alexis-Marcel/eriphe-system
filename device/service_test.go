@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,8 +43,43 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// fakeSubs are the resources the fake server's client follows.
+var fakeSubs = struct {
+	sync.Mutex
+	uris map[string]bool
+}{uris: map[string]bool{}}
+
 func fakeMCPServer() *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, &mcp.ServerOptions{Instructions: "a fake server"})
+	s := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, &mcp.ServerOptions{
+		Instructions: "a fake server",
+		SubscribeHandler: func(_ context.Context, r *mcp.SubscribeRequest) error {
+			fakeSubs.Lock()
+			defer fakeSubs.Unlock()
+			fakeSubs.uris[r.Params.URI] = true
+			return nil
+		},
+		UnsubscribeHandler: func(_ context.Context, r *mcp.UnsubscribeRequest) error {
+			fakeSubs.Lock()
+			defer fakeSubs.Unlock()
+			delete(fakeSubs.uris, r.Params.URI)
+			return nil
+		},
+	})
+	// subscribed: the resources followed; touch: says eriphe://events changed.
+	mcp.AddTool(s, &mcp.Tool{Name: "subscribed"}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+		fakeSubs.Lock()
+		defer fakeSubs.Unlock()
+		var uris []string
+		for u := range fakeSubs.uris {
+			uris = append(uris, u)
+		}
+		slices.Sort(uris)
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "[" + strings.Join(uris, ",") + "]"}}}, nil, nil
+	})
+	mcp.AddTool(s, &mcp.Tool{Name: "touch"}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+		s.ResourceUpdated(ctx, &mcp.ResourceUpdatedNotificationParams{URI: "eriphe://events"})
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ok"}}}, nil, nil
+	})
 	type echoIn struct {
 		Text string `json:"text"`
 	}
@@ -264,7 +300,7 @@ func TestServiceStdioBridge(t *testing.T) {
 	if init := a.InitializeResult(); init.ServerInfo.Name != "fake" || init.Instructions != "a fake server" {
 		t.Errorf("initialize = %+v", init)
 	}
-	if got := toolNames(t, a); !slices.Equal(got, []string{"crash", "echo", "pid"}) {
+	if got := toolNames(t, a); !slices.Equal(got, []string{"crash", "echo", "pid", "subscribed", "touch"}) {
 		t.Fatalf("tools = %v", got)
 	}
 	if got, err := callText(t, b, "echo", map[string]any{"text": "hello"}); err != nil || got != "hello" {
@@ -333,6 +369,140 @@ func TestServiceStdioBridge(t *testing.T) {
 	}
 }
 
+// followingClient is a session of the service that hears the resources it follows
+// change, as eriphe-core does.
+func followingClient(t *testing.T, url string) (*mcp.ClientSession, chan string) {
+	t.Helper()
+	got := make(chan string, 16)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, &mcp.ClientOptions{
+		ResourceUpdatedHandler: func(_ context.Context, r *mcp.ResourceUpdatedNotificationRequest) { got <- r.Params.URI },
+	}).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: url}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs, got
+}
+
+func heard(t *testing.T, got chan string, want string) {
+	t.Helper()
+	select {
+	case uri := <-got:
+		if uri != want {
+			t.Fatalf("heard %q, want %q", uri, want)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s: no update heard", want)
+	}
+}
+
+func quiet(t *testing.T, got chan string) {
+	t.Helper()
+	select {
+	case uri := <-got:
+		t.Fatalf("heard %q, followed nothing", uri)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// A stdio service's resource subscriptions go through the bridge: the
+// bridge follows a resource upstream while a session follows it, relays
+// its updates to those sessions only, and follows it again after a crash.
+func TestServiceStdioBridgeSubscriptions(t *testing.T) {
+	serviceBackoffMin = 50 * time.Millisecond
+	docker, _ := fakeDocker(t, "")
+	n := newDevice(options{taskNetwork: "eriphe-tasks", root: t.TempDir(), docker: docker})
+	mux := http.NewServeMux()
+	n.routes(mux)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	n.reconcileServices([]serviceAssignment{{Name: "fake", Hash: "h1", Spec: serviceSpec{Image: "fake", Transport: "stdio", User: "1000:1000"}}})
+	s := n.getService("fake")
+	waitFor(t, func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.state == svcRunning })
+	url := srv.URL + "/v1/services/fake/mcp"
+	a, gotA := followingClient(t, url)
+	b, gotB := followingClient(t, url)
+	// eriphe-core speaks to the bridge over streamable HTTP (resources/
+	// subscribe); the bridge to the process over stdio on 2026-07-28 (a
+	// subscriptions/listen stream): both sides of the relay are covered.
+	if init := a.InitializeResult(); init.Capabilities.Resources == nil || !init.Capabilities.Resources.Subscribe {
+		t.Fatalf("initialize = %s %+v", init.ProtocolVersion, init.Capabilities.Resources)
+	}
+	followed := func() string { got, _ := callText(t, b, "subscribed", nil); return got }
+	ctx := context.Background()
+	const uri = "eriphe://events"
+
+	if err := a.Subscribe(ctx, &mcp.SubscribeParams{URI: uri}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return followed() == "["+uri+"]" })
+	callText(t, b, "touch", nil)
+	heard(t, gotA, uri)
+	quiet(t, gotB) // b follows nothing
+
+	// Two sessions follow it: the bridge follows it upstream until both left.
+	if err := b.Subscribe(ctx, &mcp.SubscribeParams{URI: uri}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		callText(t, a, "touch", nil)
+		select {
+		case <-gotB:
+			return true
+		case <-time.After(100 * time.Millisecond):
+			return false
+		}
+	})
+	drain(gotA)
+	a.Unsubscribe(ctx, &mcp.UnsubscribeParams{URI: uri})
+	waitFor(t, func() bool {
+		drain(gotA)
+		callText(t, a, "touch", nil)
+		heard(t, gotB, uri)
+		select {
+		case <-gotA:
+			return false
+		case <-time.After(100 * time.Millisecond):
+			return true
+		}
+	})
+	if got := followed(); got != "["+uri+"]" {
+		t.Fatalf("upstream follows %s with b still following", got)
+	}
+	b.Unsubscribe(ctx, &mcp.UnsubscribeParams{URI: uri})
+	waitFor(t, func() bool { return followed() == "[]" })
+
+	// A crash: the new process is followed again for the sessions still following.
+	drain(gotB)
+	if err := a.Subscribe(ctx, &mcp.SubscribeParams{URI: uri}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return followed() == "["+uri+"]" })
+	callText(t, a, "crash", nil)
+	waitFor(t, func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.restarts == 1 && s.state == svcRunning })
+	waitFor(t, func() bool { return followed() == "["+uri+"]" })
+	drain(gotA)
+	callText(t, b, "touch", nil)
+	heard(t, gotA, uri)
+	quiet(t, gotB)
+
+	n.reconcileServices(nil)
+	<-s.done
+}
+
+func drain(got chan string) {
+	for {
+		select {
+		case <-got:
+		default:
+			return
+		}
+	}
+}
+
 // An http service: the device publishes its port and proxies to it.
 func TestServiceHTTPProxy(t *testing.T) {
 	docker, _ := fakeDocker(t, "")
@@ -349,7 +519,7 @@ func TestServiceHTTPProxy(t *testing.T) {
 	s := n.getService("web")
 	waitFor(t, func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.state == svcRunning })
 	cs := serviceClient(t, srv.URL+"/v1/services/web/mcp")
-	if got := toolNames(t, cs); !slices.Equal(got, []string{"crash", "echo", "pid"}) {
+	if got := toolNames(t, cs); !slices.Equal(got, []string{"crash", "echo", "pid", "subscribed", "touch"}) {
 		t.Fatalf("tools = %v", got)
 	}
 	if got, err := callText(t, cs, "echo", map[string]any{"text": "via http"}); err != nil || got != "via http" {

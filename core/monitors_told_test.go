@@ -305,3 +305,24 @@ func TestMonitorToldNotTools(t *testing.T) {
 		t.Fatal("a tool monitor looked when told")
 	}
 }
+
+// Following a resource does not wait on its subscription, which on the
+// 2026-07-28 protocol is a stream that lasts as long as it: the monitors'
+// loop goes on, and the server's updates still reach it.
+func TestMonitorToldFollowReturns(t *testing.T) {
+	c, mon, _ := toldCore(t)
+	u := c.pool.get("monitor")
+	if s, _ := u.live(); s.InitializeResult().ProtocolVersion != "2026-07-28" {
+		t.Fatalf("protocol %s: the test means the stream one", s.InitializeResult().ProtocolVersion)
+	}
+	done := make(chan struct{})
+	go func() { u.follow([]string{toldURI}); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("follow waits on its subscription")
+	}
+	toldWait(t, "subscribed", func() bool { return mon.subscribed(toldURI) })
+	mon.updated(toldURI)
+	waitSaid(t, c, toldURI)
+}
