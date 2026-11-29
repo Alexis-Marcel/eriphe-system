@@ -74,6 +74,7 @@ type core struct {
 	bots        map[string]*botChannel // the bot channels at work, by id (bot_channel.go); none without the workspace
 	obs         observations           // the machines' locked, idle, do not disturb, in memory only (observe.go)
 	events      eventBus               // the event journal's subscribers (event_journal.go)
+	told        monitorsTold           // what the servers said of the resources the monitors read (monitors_told.go)
 	skillRuns   skillRunner            // the triggered skills (skill_runs.go)
 	out         channelOut             // what goes out through the channels the user added (channel_out.go)
 	routeMu     sync.Mutex             // one escalation pass at a time (route_send.go)
@@ -135,6 +136,7 @@ func newCore(cfg *Config, store *Store) *core {
 	c.pool.connRefused = c.connectionRefused
 	c.pool.authHold = c.connectionHold // an account to connect again (connections.go)
 	c.pool.toolsListed = c.toolsMoved
+	c.pool.resourceUpdated = c.monitorResourceUpdated // a monitor's resource changed (monitors_told.go)
 	c.pool.trusted = c.trustsServer
 	c.provideFolders() // the user's folders, a tool like any other (folder_tools.go)
 	c.provideReview()  // the changes of the catalog's tools, to review (tool_review.go)

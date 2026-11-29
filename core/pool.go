@@ -19,7 +19,8 @@ import (
 // controller: it connects, lists the server's tools (and its resources, which
 // monitors may read) and keeps them cached
 // (refreshed on tools/list_changed), and reconnects with backoff when the
-// session drops. Tasks' calls go through these sessions (proxy.go).
+// session drops. It subscribes to the resources it is asked to follow, on
+// each new session (pool_follow.go). Tasks' calls go through these sessions (proxy.go).
 
 const (
 	statusConnecting = "connecting"
@@ -50,6 +51,9 @@ type pool struct {
 	// again (a connection its provider refused, connections.go): why, and where the
 	// user does it; "" when it does not wait.
 	authHold func(name string) (why, where string)
+	// resourceUpdated is told when a server says one of the resources
+	// followed changed (pool_follow.go); it must return fast.
+	resourceUpdated func(server, uri string)
 	// toolsListed is told when what a server lists, lent or held, changed
 	// (tool_pins.go listingSig); it must return fast.
 	toolsListed func(server string)
@@ -78,6 +82,7 @@ type upstream struct {
 	tools      []*mcp.Tool
 	unaccepted []*mcp.Tool // tools listed with a definition the user has not accepted (tool_pins.go)
 	resources  []string    // its resources' URIs, which a monitor may read (monitors.go)
+	followed   []string    // the resources eriphe-core wants to be told about (pool_follow.go)
 	needsAuth  string      // why the server wants an authorization, set by the OAuth gate
 	flow       *authFlow   // a `eriphe connect` in progress
 	// The OAuth client typed in the form of a pending server, in memory
@@ -417,6 +422,11 @@ func (u *upstream) open(ctx context.Context) (*mcp.ClientSession, error) {
 		ResourceListChangedHandler: func(context.Context, *mcp.ResourceListChangedRequest) {
 			go u.refreshResources()
 		},
+		ResourceUpdatedHandler: func(_ context.Context, r *mcp.ResourceUpdatedNotificationRequest) {
+			if r != nil && r.Params != nil {
+				u.updated(r.Params.URI)
+			}
+		},
 	})
 	sess, err := client.Connect(ctx, tr, nil)
 	if err != nil {
@@ -434,6 +444,7 @@ func (u *upstream) open(ctx context.Context) (*mcp.ClientSession, error) {
 	u.mu.Unlock()
 	u.listed(was, tools, held)
 	go u.refreshResources()
+	go u.resubscribe() // a new session knows nothing of the last one's subscriptions
 	return sess, nil
 }
 
