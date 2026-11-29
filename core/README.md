@@ -27,7 +27,7 @@ with the bridge's gateway address.
 
 At first start it makes what it lacks in the data directory, and reuses it after: the API token
 (`core-token`), the vault key (`vault.key`), the database (`core.db`), the graph's
-nodes (`nodes/`, `nodes-trace/`, `nodes.db`) and the
+nodes (`nodes/`, `nodes-trace/`, `nodes-files/`, `nodes.db`) and the
 workspace's self-signed certificate (`web-cert.pem`, `web-key.pem`). An existing `core.db` that
 lacks a column added by hand (`convertedColumns` in `store.go`: `messages.taint`,
 `access_asks.settled`) is refused at start, the error naming the pull request whose SQL adds it:
@@ -1268,6 +1268,16 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
   older part, `<id>.trace.1.md`, the one before dropped. `Trace(id)` gives both parts, the older
   first (the `.../trace` endpoint, `node_read`'s end of the trace). An
   archived node keeps its trace.
+- **Files' bytes** (`bytes.go`): the bytes a node may carry live outside the repository, in
+  `nodes-files/`, beside it, at their content address `<first 2 hex>/<sha256>.<ext>`: go-git reads
+  whole blobs in memory and the bundle copies the whole repository. `PutBytes(r, ext)` streams `r`
+  into a temporary file of that folder while hashing it, reads the type from the first bytes (PNG,
+  JPEG, GIF, WebP, PDF, UTF-8 text as `txt` or `md`, MP3, M4A, WAV, OGG, MP4, WebM, MOV; never SVG)
+  and refuses one that does not match `ext`, refuses past `Options.MaxBytes` (500 MiB by default),
+  then renames it to its address, unless that address holds a file already (the same bytes: the
+  same name, the file untouched). A refused put leaves no temporary file. `OpenBytes(name)` opens a
+  file by its name (checked against the pattern: no path) as a stream that seeks, for ranges. A file
+  is immutable and never deleted: there is no removal. Nothing uses the store yet (epic #832).
 - **Status:** none in the store. A node's status (`running`, `waits`, `done`, `idle`) is computed
   by eriphe-core each time it is read (`node_status.go`, below).
 - **Archive:** `Archive(id, author)` archives the node and every node below it in one commit, each
@@ -1292,7 +1302,9 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
   `nodestore`, git never run as a program); a node is only archived, by the user. The guard test
   `nodes_guard_test.go` holds it: the store's few removals (the backup's own copies, a file's
   removal by hand committed, a file written whole, a trace's oldest part past 2 MiB) are listed
-  there, each with its reason, and so are the removals of packing (below). The index (`nodes.db`)
+  there, each with its reason, and so are the removals of packing (below). Code that names the
+  files' bytes (`nodes-files`, their address) removes none and writes none over (no `os.Create`,
+  `os.WriteFile`, nor an `os.OpenFile` that may write without `O_EXCL`). The index (`nodes.db`)
   is not the truth: it may be rebuilt from the files at any time.
 - **Values make no version** (`nodestore/values.go`): code's write of the values a page's lines
   follow (`WriteValues`, from `node_listen.go`) writes the file and indexes it at its version, the
@@ -1317,8 +1329,11 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
   (`memory.backup_dir`, `memory-backups/` next to `core.db` by default; `memory.backup_keep` days,
   14; `BackupConfig`): `nodes-<day>.bundle` (a git bundle of `main`
   and `HEAD`: `git clone` reads it and checks it out), `nodes-<day>.trace.tar` (the traces, each as
-  long as it was when the tar opened it) and `nodes-<day>.db` (a copy of the index, named last: it
-  says the night's backup is whole). `core.db` is copied there too, as `core-<day>.db`, the
+  long as it was when the tar opened it), the files' bytes into the mirror `nodes-files/`
+  (incremental: only the files it lacks, each copied aside, checked against its SHA-256, then
+  renamed; never a tar a night and never pruned by `backup_keep`: the files are never deleted; a
+  file whose bytes no longer match its address fails the backup, naming it) and `nodes-<day>.db`
+  (a copy of the index, named last: it says the night's backup is whole). `core.db` is copied there too, as `core-<day>.db`, the
   same days kept (`storeNight`, `store_backup.go`: a `VACUUM INTO` snapshot written aside, then
   renamed); it holds the intentions, the cards, the tasks and the conversation.
   The backup only reads the repository (go-git's repack deleted the loose objects before its new

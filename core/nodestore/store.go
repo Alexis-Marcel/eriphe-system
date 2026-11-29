@@ -112,6 +112,8 @@ type Options struct {
 	// at start writes them in its page (nodefile.ConversionsWith). nil:
 	// none. Called from several goroutines.
 	Snapshots nodefile.Snapshots
+	// MaxBytes is the largest file PutBytes takes; 0: DefaultMaxBytes.
+	MaxBytes int64
 
 	// conversions are the file format's (nodefile.Conversions by
 	// default); a test gives its own.
@@ -141,6 +143,7 @@ type Change struct {
 type Store struct {
 	dir    string // the repository
 	traces string // the traces' folder, beside it
+	files  string // the files' bytes, beside it (bytes.go)
 	db     *sql.DB
 	repo   *git.Repository
 	opts   Options
@@ -151,6 +154,9 @@ type Store struct {
 	// One append to the traces at a time: a file moved to its older part
 	// is never appended to meanwhile.
 	traceMu sync.Mutex
+	// One stored file placed at a time: one in place is never written
+	// over.
+	filesMu sync.Mutex
 
 	watch func(Change) // Watch's
 }
@@ -236,7 +242,8 @@ func (x Summary) Unasked() bool { return nodefile.UnaskedBy(x.OpenedBy) }
 func (x Summary) TitleExternal() bool { return x.External && !x.TitleTrusted }
 
 // Open opens the store: the repository in dir, the index at index (kept
-// outside dir), the traces in dir's sibling <dir>-trace. The index is
+// outside dir), the traces in dir's sibling <dir>-trace, the files'
+// bytes in <dir>-files. The index is
 // made from the files when it is missing; the files changed outside
 // Eriphe are committed and reported.
 func Open(dir, index string, opts Options) (*Store, Report, error) {
@@ -262,7 +269,8 @@ func Open(dir, index string, opts Options) (*Store, Report, error) {
 		return nil, Report{}, fmt.Errorf("repository %s: %w; put it back from a backup (nodes-<day>.bundle: git clone it) and keep the broken one aside", dir, err)
 	}
 	traces := filepath.Clean(dir) + "-trace"
-	for _, d := range []string{filepath.Dir(index), traces} {
+	files := filepath.Clean(dir) + "-files"
+	for _, d := range []string{filepath.Dir(index), traces, files} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return nil, Report{}, err
 		}
@@ -271,7 +279,7 @@ func Open(dir, index string, opts Options) (*Store, Report, error) {
 	if err != nil {
 		return nil, Report{}, fmt.Errorf("index: %w", err)
 	}
-	s := &Store{dir: dir, traces: traces, db: db, repo: repo, opts: opts}
+	s := &Store{dir: dir, traces: traces, files: files, db: db, repo: repo, opts: opts}
 	rep, err := s.reconcile(fresh)
 	rep.OldSchema = old
 	if err != nil {
