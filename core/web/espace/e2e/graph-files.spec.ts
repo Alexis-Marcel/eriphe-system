@@ -27,9 +27,9 @@ test("the file nodes are hidden by default and shown with the settings' switch, 
   // Shown: small and pale, an icon of their kind, their links dashed.
   const gear = page.locator('button[aria-label="Réglages"]');
   await gear.click();
-  const toggle = page.getByLabel("Montrer les fichiers");
+  const toggle = page.getByLabel("Montrer chaque fichier");
   await expect(toggle).not.toBeChecked();
-  const kept = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/api/espace/view") && (r.postData() ?? "").includes('"files":true'));
+  const kept = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/api/espace/view") && (r.postData() ?? "").includes('"fileNodes":true'));
   await toggle.check();
   await expect(bubble(video)).toHaveClass(/\bfile\b/);
   await expect(bubble(video)).toHaveAttribute("data-file", "video");

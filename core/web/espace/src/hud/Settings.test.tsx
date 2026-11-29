@@ -51,11 +51,11 @@ describe("the workspace's settings", () => {
     expect(viewOf(store.getState()).centring).toBe(false);
 
     // The files, hidden by default, shown and kept with the view.
-    const files = [...el.querySelectorAll("label")].find((l) => l.textContent === "Montrer les fichiers")!.querySelector("input")!;
+    const files = [...el.querySelectorAll("label")].find((l) => l.textContent === "Montrer chaque fichier")!.querySelector("input")!;
     expect(files.checked).toBe(false);
     await act(async () => files.click());
     expect(store.getState().files).toBe(true);
-    expect(viewOf(store.getState()).files).toBe(true);
+    expect(viewOf(store.getState()).fileNodes).toBe(true);
 
     await act(async () => reset.click());
     expect(store.getState().forces).toEqual(DEFAULT_FORCES);

@@ -74,7 +74,7 @@ export function restore(s: State, v: View | undefined): State {
   const shown = typeof v?.shown === "number" && v.shown > 0 ? v.shown : s.shown;
   const n = (k: keyof OrbClosed) => (typeof v?.orb?.[k] === "number" && v.orb[k] > 0 ? v.orb[k] : 0);
   const closed = { answer: n("answer"), seen: n("seen"), failed: n("failed") };
-  return { ...s, open, talk, theme, shown, closed, forces: forcesFrom(v?.forces), centring: v?.centring !== false, files: v?.files === true };
+  return { ...s, open, talk, theme, shown, closed, forces: forcesFrom(v?.forces), centring: v?.centring !== false, files: v?.fileNodes === true };
 }
 
 // viewOf is what eriphe-core keeps of what is open, and of the settings:
@@ -88,7 +88,7 @@ export const viewOf = (s: State): View => ({
   orb: s.closed,
   forces: changedForces(s.forces),
   centring: s.centring ? undefined : false,
-  files: s.files || undefined,
+  fileNodes: s.files || undefined,
 });
 
 const FORCE_NAMES = Object.keys(DEFAULT_FORCES) as (keyof Forces)[];

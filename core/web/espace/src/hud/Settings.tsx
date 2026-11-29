@@ -54,7 +54,7 @@ export function Settings({ narrow }: { narrow?: boolean }) {
             <ForcesPanel value={forces} onChange={(f) => step(store, setGraphForces, f)} centred={centring} onCentred={(on) => step(store, setGraphCentring, on)} />
             <label className="forces-switch">
               <input type="checkbox" checked={files} onChange={(e) => step(store, setGraphFiles, e.target.checked)} />
-              {t("espace.forces.files")}
+              {t("espace.forces.file")}
             </label>
             <a className="hud-more" href="/settings">
               {t("espace.settings.all")}

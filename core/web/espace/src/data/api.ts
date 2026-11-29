@@ -33,7 +33,7 @@ import type { Lang } from "../i18n";
 // that the open node is not the graph's centre (hud/Settings.tsx).
 export type Theme = "" | "light" | "dark";
 export type OrbClosed = { answer: number; seen: number; failed: number };
-export type View = { open: string[]; talk?: string; shown?: number; theme?: Theme; orb?: OrbClosed; forces?: Record<string, number>; centring?: boolean; files?: boolean };
+export type View = { open: string[]; talk?: string; shown?: number; theme?: Theme; orb?: OrbClosed; forces?: Record<string, number>; centring?: boolean; fileNodes?: boolean };
 
 export type Boot = {
   lang: Lang;

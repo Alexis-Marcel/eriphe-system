@@ -84,7 +84,7 @@ test("a page embedding a video shows its player and opens its page; a link opens
   await expect(contract).toHaveCount(0);
   await expect(page.locator(`.gr-node[data-node="${pdf}"]`)).toHaveCount(0);
   await page.locator('button[aria-label="Réglages"]').click();
-  await page.getByLabel("Montrer les fichiers").check();
+  await page.getByLabel("Montrer chaque fichier").check();
   await page.locator('button[aria-label="Réglages"]').click();
   // (by the keyboard: with the other specs' files shown, its bubble may be
   // out of the camera, which frames the page open)

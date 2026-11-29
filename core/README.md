@@ -3813,13 +3813,13 @@ token in `X-CSRF-Token`:
 - `POST /api/nodes/{id}/archive` and `.../reopen`: the user's alone (`archiveNode`: what runs
   below it stops, and the cascade leaves the graph; `reopenNode`: back with what was archived with
   it and the archived parents it needs, in one commit).
-- `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, files}`: the pages open, the one the bar talks
+- `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, fileNodes}`: the pages open, the one the bar talks
   to, the last of Eriphe's shows the page took (a page the user closed does not open again on the
   next visit), the theme (`""` follows the system, `light`, `dark`), and what the user closed of
   the orb's (`orb`: `{answer, seen, failed}`, seqs that only grow); the graph's
   forces the user changed (`forces`: `{centre, repulsion, link, distance}`, each brought within its
   range, `espaceForceRanges`, a name that is not a force dropped; absent, the defaults) and
-  `centring: false` when the open node is not the graph's centre (absent, it is), `files: true` when the graph
+  `centring: false` when the open node is not the graph's centre (absent, it is), `fileNodes: true` when the graph
   shows the nodes that carry a file (absent, it hides them); in the kv `espace_view`. The boot gives
   them back (`view`), on any of the user's screens; where the bubbles are is not kept, and the shell carries the theme
   (`data-theme`) before the app draws.
@@ -3878,7 +3878,7 @@ token in `X-CSRF-Token`:
   click gives it back. The forces and the centring are set under the corner's gear
   (`hud/Settings.tsx`, `graph/Forces.tsx`: four sliders and « Par défaut »), applied at once
   (`setForces` warms the graph) and kept by eriphe-core with the view (`forces`, `centring`). The nodes that carry
-  a file (`graph/files.ts`) are hidden by default, behind « Montrer les fichiers » under the same gear (`files`,
+  a file (`graph/files.ts`) are hidden by default, behind « Montrer chaque fichier » under the same gear (`fileNodes`,
   kept with the view; the phone's list follows it): many (attachments, invoices), they must not crowd the graph;
   hidden, one opened from a note's link is on the graph while its page is open. Shown, each is small and pale
   (always asleep, whatever its weight), a page rather than a ball with the icon of its kind (`FileGlyph.tsx`:

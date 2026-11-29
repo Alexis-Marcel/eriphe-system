@@ -129,7 +129,7 @@ type graphNode struct {
 	Weight        float64      `json:"weight"`            // how much it weighs, computed once: the graph draws by it (node_weight.go)
 	// File: what the file it carries is (nodefile.FileKind: pdf, image,
 	// video, audio or text); none for a note. The graph draws it small and
-	// pale, hidden unless the user shows the files (espaceView.Files).
+	// pale, hidden unless the user shows the files (espaceView.FileNodes).
 	File string `json:"file,omitempty"`
 }
 

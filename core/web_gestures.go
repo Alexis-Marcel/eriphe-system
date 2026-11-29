@@ -350,9 +350,9 @@ type espaceView struct {
 	// (absent, it is).
 	Forces   map[string]float64 `json:"forces,omitempty"`
 	Centring *bool              `json:"centring,omitempty"`
-	// Files: the graph shows the nodes that carry a file (absent, it
+	// FileNodes: the graph shows the nodes that carry a file (absent, it
 	// hides them: they may be many).
-	Files bool `json:"files,omitempty"`
+	FileNodes bool `json:"fileNodes,omitempty"`
 }
 
 // espaceForceRanges are the bounds of each of the graph's forces, as the

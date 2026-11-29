@@ -200,11 +200,11 @@ describe("the store", () => {
   it("hides the files by default, and keeps them shown when the user shows them", () => {
     let s = restore(empty(), { open: [] });
     expect(s.files).toBe(false);
-    expect(viewOf(s).files).toBeUndefined();
+    expect(viewOf(s).fileNodes).toBeUndefined();
     expect(setGraphFiles(s, false)).toBe(s);
     s = setGraphFiles(s, true);
-    expect(viewOf(s).files).toBe(true);
+    expect(viewOf(s).fileNodes).toBe(true);
     expect(restore(empty(), viewOf(s)).files).toBe(true);
-    expect(restore(empty(), { open: [], files: "yes" as never }).files).toBe(false);
+    expect(restore(empty(), { open: [], fileNodes: "yes" as never }).files).toBe(false);
   });
 });

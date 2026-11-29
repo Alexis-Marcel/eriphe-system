@@ -246,17 +246,17 @@ func TestEspaceGraphSettingsKept(t *testing.T) {
 		return boot.View, body
 	}
 	// Never set: no forces, the centring absent (on).
-	if v, body := bootView(); v.Forces != nil || v.Centring != nil || v.Files || strings.Contains(body, `"forces"`) || strings.Contains(body, `"centring"`) || strings.Contains(body, `"files"`) {
+	if v, body := bootView(); v.Forces != nil || v.Centring != nil || v.FileNodes || strings.Contains(body, `"forces"`) || strings.Contains(body, `"centring"`) || strings.Contains(body, `"fileNodes"`) {
 		t.Fatalf("a view never set: %s", body)
 	}
 	off := false
-	in := map[string]any{"open": []string{}, "theme": "dark", "centring": off, "files": true, "forces": map[string]any{"centre": 0.2, "repulsion": 90000, "link": -3, "spin": 4}}
+	in := map[string]any{"open": []string{}, "theme": "dark", "centring": off, "fileNodes": true, "forces": map[string]any{"centre": 0.2, "repulsion": 90000, "link": -3, "spin": 4}}
 	if code, _ := gesture(t, tw, csrf, "PUT", "/api/espace/view", in); code != http.StatusNoContent {
 		t.Fatalf("view: %d", code)
 	}
 	v, body := bootView()
 	want := map[string]float64{"centre": 0.2, "repulsion": 6000, "link": 0}
-	if v.Centring == nil || *v.Centring || !v.Files || v.Theme != "dark" || len(v.Forces) != len(want) {
+	if v.Centring == nil || *v.Centring || !v.FileNodes || v.Theme != "dark" || len(v.Forces) != len(want) {
 		t.Fatalf("kept: %s", body)
 	}
 	for k, x := range want {
@@ -266,7 +266,7 @@ func TestEspaceGraphSettingsKept(t *testing.T) {
 	}
 	// A node closed keeps them (the view is written again whole).
 	tw.c.dropFromView("zzzzzzzzzz")
-	if v, body := bootView(); v.Centring == nil || !v.Files || len(v.Forces) != 3 {
+	if v, body := bootView(); v.Centring == nil || !v.FileNodes || len(v.Forces) != 3 {
 		t.Fatalf("after a drop: %s", body)
 	}
 	// Back to the defaults: nothing kept.
@@ -274,7 +274,7 @@ func TestEspaceGraphSettingsKept(t *testing.T) {
 	if code, _ := gesture(t, tw, csrf, "PUT", "/api/espace/view", espaceView{Open: []string{}, Centring: &on, Forces: map[string]float64{"spin": 1}}); code != http.StatusNoContent {
 		t.Fatalf("view: %d", code)
 	}
-	if v, body := bootView(); v.Forces != nil || v.Centring != nil || strings.Contains(body, `"files"`) {
+	if v, body := bootView(); v.Forces != nil || v.Centring != nil || strings.Contains(body, `"fileNodes"`) {
 		t.Fatalf("defaults kept: %s", body)
 	}
 }
