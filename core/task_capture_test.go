@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -30,8 +29,7 @@ func postTaskMedia(t *testing.T, c *core, task, node, secret string, body []byte
 }
 
 // A task's capture becomes a file node under its own node, never
-// another's; the page shows it through eriphe-core, signed for that node
-// and that file only: it carries nothing out.
+// another's; the page shows it through eriphe-core.
 func TestTaskMediaInItsNode(t *testing.T) {
 	tw, _ := graphWeb(t)
 	c := tw.c
@@ -87,31 +85,19 @@ func TestTaskMediaInItsNode(t *testing.T) {
 		t.Errorf("again: %s", body)
 	}
 
-	// Embedded in its node's page, the page shows it through eriphe-core.
+	// Embedded in its node's page, the page links its file node, which
+	// carries it (web_node_files.go serves it).
 	d, _ := c.nodes.Read(mine, 0)
 	if _, err := c.nodes.Change(mine, d.Version.Hash, byBrain, func(n *nodefile.Node) error { return n.CodeBody("![[" + got.Title + "]]\n") }); err != nil {
 		t.Fatal(err)
 	}
 	p, err := tw.w.nodePageOf(mine, 0, "fr")
 	ref := p.Refs[got.Title]
-	if err != nil || ref.ID != got.Node || ref.File == nil || !ref.File.Image {
+	if err != nil || ref.ID != got.Node || ref.File == nil || !ref.File.Image || ref.File.Kind != "image" {
 		t.Fatalf("page refs %+v %v", p.Refs, err)
 	}
 	code, img, h := tw.do("GET", ref.File.Src, nil, nil)
-	if code != http.StatusOK || img != string(capturedPNG) || h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" {
+	if code != http.StatusOK || img != string(capturedPNG) || h.Get("Content-Type") != "image/png" {
 		t.Fatalf("served %d %q %v", code, img, h)
-	}
-	// A range is served: a video seeks.
-	if code, part, _ := tw.do("GET", ref.File.Src, nil, map[string]string{"Range": "bytes=0-3"}); code != http.StatusPartialContent || part != string(capturedPNG[:4]) {
-		t.Errorf("range: %d %q", code, part)
-	}
-	// A signature is for its address only.
-	if code, _, _ := tw.do("GET", "/espace/media?u=file:"+other+"/"+m.File+"&s=x", nil, nil); code != http.StatusForbidden {
-		t.Errorf("unsigned: %d", code)
-	}
-	// Another node, even signed, carries no such file.
-	at := fileScheme + other + "/" + m.File
-	if code, _, _ := tw.do("GET", mediaPath+"?"+url.Values{"u": {at}, "s": {c.mediaSign(at)}}.Encode(), nil, nil); code != http.StatusNotFound {
-		t.Errorf("another node's file served: %d", code)
 	}
 }

@@ -10,6 +10,7 @@ import { ExtMark, MaintainedMark, NodeTitle, UnaskedMark } from "../graph/Title"
 import { useWords } from "../i18n";
 import { Cards } from "./Cards";
 import { MdTab } from "./MdTab";
+import { arrived, useAnchor } from "./anchor";
 import { useFile, usePage, useTrace } from "./usePage";
 import { Versions } from "./Versions";
 
@@ -50,6 +51,8 @@ export function Page({ id, live, talking, onTalk, onClose, onGrab, onOpen, big, 
   const [tab, setTab] = useState<Tab>("doc");
   const [asking, setAsking] = useState(false); // whether to archive
   const { page, failed } = usePage(id, version);
+  const anchor = useAnchor(id); // where a link asked it to open ([[Title#page=7]])
+  useEffect(() => () => arrived(id), [id]); // closed: opened again, it starts at its start
   const trace = useTrace(id, tab === "trace");
   const file = useFile(id, version, tab === "md");
   const last = page?.versions.at(-1)?.n ?? node?.version ?? 1;
@@ -163,7 +166,7 @@ export function Page({ id, live, talking, onTalk, onClose, onGrab, onOpen, big, 
       {/* The body scrolls as one, the cards at its foot with it; focused,
           it takes the keyboard's arrows and pages. */}
       <div className="pg-body" tabIndex={0}>
-        {tab === "doc" && (page ? <Doc page={page} latest={latest} live={live} onOpen={onOpen} /> : failed ? <p className="pg-empty">{t("espace.page.gone")}</p> : <Skeleton />)}
+        {tab === "doc" && (page ? <Doc page={page} latest={latest} live={live} onOpen={onOpen} at={anchor} onVersion={(n) => setVersion(n === last ? 0 : n)} /> : failed ? <p className="pg-empty">{t("espace.page.gone")}</p> : <Skeleton />)}
         {tab === "trace" && (trace ? <Trace entries={trace} /> : <Skeleton />)}
         {tab === "md" && (file ? <MdTab key={`${id}@${version}`} id={id} file={file} latest={latest} live={live} shift={shift} /> : <Skeleton />)}
         {waiting.length > 0 && latest && (

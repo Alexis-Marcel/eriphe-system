@@ -15,9 +15,14 @@ GlobalWorkerOptions.workerSrc = workerSrc;
 // canvas per page at once.
 const near = "800px 0px";
 
-// showPdf draws the PDF's pages into box, one canvas each, the width of
-// the box, and answers what stops it (the page closed).
-export async function showPdf(data: ArrayBuffer, box: HTMLElement): Promise<() => void> {
+// Shown is a PDF drawn: how many pages it has, and what stops it (the page
+// closed).
+export type Shown = { pages: number; stop: () => void };
+
+// showPdf draws the PDF's pages into box, one canvas each (data-page, from
+// 1), the width of the box; first: its first page only (an embed's
+// thumbnail).
+export async function showPdf(data: ArrayBuffer, box: HTMLElement, first = false): Promise<Shown> {
   const task = getDocument({ data, useWasm: false, isOffscreenCanvasSupported: false, enableXfa: false });
   let doc: PDFDocumentProxy;
   try {
@@ -38,7 +43,8 @@ export async function showPdf(data: ArrayBuffer, box: HTMLElement): Promise<() =
     },
     { rootMargin: near },
   );
-  for (let n = 1; n <= doc.numPages; n++) {
+  const last = first ? Math.min(1, doc.numPages) : doc.numPages;
+  for (let n = 1; n <= last; n++) {
     const page = await doc.getPage(n);
     const vp = page.getViewport({ scale: 1 });
     const c = document.createElement("canvas");
@@ -49,9 +55,12 @@ export async function showPdf(data: ArrayBuffer, box: HTMLElement): Promise<() =
     box.append(c);
     watch.observe(c);
   }
-  return () => {
-    watch.disconnect();
-    void task.destroy();
+  return {
+    pages: doc.numPages,
+    stop: () => {
+      watch.disconnect();
+      void task.destroy();
+    },
   };
 }
 

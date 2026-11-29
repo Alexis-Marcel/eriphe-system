@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // eriphe-capture: takes a picture of a web page for the task's own node,
 // and gives it to eriphe-core, which keeps it as a file node under it
-// (core/web_media.go).
+// (core/task_capture.go).
 //
 //   eriphe-capture <url> <node-id> [out.png]   capture the page, then give it
 //   eriphe-capture --file <image> <node-id>    give a PNG or a JPEG already made

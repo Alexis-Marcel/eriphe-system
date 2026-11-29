@@ -4223,7 +4223,38 @@ layout place things by setting the element's style object from script (CSSOM), w
 not govern; `AnimatePresence`'s `popLayout` mode is
 not used, since it injects a `<style>` element.
 
-### Captured pages (`web_media.go`)
+### A node's file, served and shown (`web_node_files.go`)
+
+A node that carries a file (format 5) is shown through eriphe-core only, never from outside:
+
+- **Its address.** `GET /espace/files/<node>?s=<signature>` for the file it carries now, and
+  `?v=<commit>&s=<signature>` for the one an older version carried (`v`: the commit of one of
+  its versions, from its `.md`'s history). The signature (HMAC, a key made each run) is the
+  node's id and its file's name (`<sha256>.<ext>`): an address stays the same while the bytes do
+  (a note edited does not reload a video), names one file of one node, and `v` only says where to
+  read the name. With the session; an address eriphe-core did not sign for that file gets 403, a
+  node, version or file that is not there 404.
+- **How.** `http.ServeContent` from the nodes' files: a range asked is served (206, a video
+  seeks), its name as `ETag`; its own media type, `X-Content-Type-Options: nosniff`,
+  `Content-Security-Policy: default-src 'none'; sandbox`. An image, a recording or a video
+  inline; a PDF or a text as `Content-Disposition: attachment`: the page fetches them and draws
+  them itself (pdf.js, bundled), so no file's content runs in the workspace's origin. An older
+  version's address is cached for good (`immutable`), the current one revalidated.
+- **Its page.** `GET /api/nodes/{id}` gives `file` (its address, `kind`: image, pdf, audio,
+  video or text, its type, extension and size), and for a node that carries one its
+  `description` and `cited` (the nodes that link it, `Backlinks`, 50 at most); its versions say
+  which brought a file (`versions[].file`). The page shows the file first and large (a PDF page
+  by page, `[[Title#page=7]]` opening it at that page; a video or a recording to play,
+  `#t=0:14` starting there; an image; a text), its download and full screen, then its
+  description, tags and properties, its notes (its body), « Cité dans », and the versions that
+  brought a file, each showing that version's file.
+- **Embedded.** `![[Title]]` on a line of its own in another page shows it compact (an image, a
+  PDF's first page drawn once it nears the screen, a video's or a recording's player, a text as
+  its link), its name opening its page (at its anchor: `![[Title#page=7]]`); inside a line it is
+  its link. A page's `refs` give each linked node's file (`pageRef.file`); a property that links
+  a node carrying an image or a PDF shows it above the page (`pageProp.media`).
+
+### Captured pages (`task_capture.go`)
 
 Most sites refuse being framed, and the page never loads an address from outside: to show a page, a
 task with a node of its own captures it in its container (`eriphe-capture`, worker/base) and posts
@@ -4237,13 +4268,7 @@ only), which relays it here with its own secret and the task's id:
   (413): a file node under the task's node (`nodestore.CreateFile`, by the task's author), titled
   « Capture · *node title* » (« 2 », « 3 » when taken), external (a web page's image), its title trusted as its node's is. The answer is `{"node", "title", "type", "size"}`: the task shows it in its page
   with `![[title]]`. The bytes never go through a model.
-- **Shown.** `nodeFileSrc` signs `file:<node>/<sha256>.<ext>` for the node that carries it, and
-  `GET /espace/media` streams it from the nodes' files while the node still carries that file
-  (`http.ServeContent`: a range is served, a video seeks), with the session: an address eriphe-core
-  did not sign gets 403, a file the node no longer carries 404. An image is served inline, any other
-  file as `Content-Disposition: attachment` in a sandbox. Nothing is ever fetched from outside. A
-  page's `refs` give each linked node's file (`pageRef.file`): `![[Title]]` draws an image in the
-  page, any other file as a link to its node; a node's page gives its own (`file`), shown above it.
+- **Shown.** As any node's file ([A node's file, served and shown](#a-nodes-file-served-and-shown-web_node_filesgo)).
 
 ### A message's files are file nodes (`message_files.go`)
 
@@ -4318,7 +4343,7 @@ which checks the brain prompt's examples too).
 - **Who has it.** The brain, on its own tools (`/mcp`), and every worker task with a node, beside
   its node's tools on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)),
   allowed in advance: it only reads what code holds, so it is never lent and taints nothing.
-  A task's captured pages go to its own node ([Captured pages](#captured-pages-web_mediago)).
+  A task's captured pages go to its own node ([Captured pages](#captured-pages-task_capturego)).
 
 ### Signing in
 

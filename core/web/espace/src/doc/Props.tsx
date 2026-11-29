@@ -4,19 +4,18 @@ import { useWords, type Lang } from "../i18n";
 import { PdfView } from "./PdfView";
 
 // Props shows a node's tags and properties, as its version says them,
-// read-only, above its text: its pictures first (the file it carries,
-// then a property that links a node carrying one: a photo kept with it),
-// then its PDFs, each drawn
-// whole with a link to download it (PdfView), then its tags as #tags,
-// then each other property, its name and its value (a number, a date, a list written in the user's language).
-// Nothing when it has none.
+// read-only, above its text: the pictures of the nodes its properties
+// link (a photo kept with it), then their PDFs, each drawn whole with a
+// link to download it (PdfView), then its tags as #tags, then each other
+// property, its name and its value (a number, a date, a list written in
+// the user's language). The file the node carries itself is its page's
+// (FileView, Doc.tsx). Nothing when it has none.
 export function Props({ page }: { page: NodePage }) {
   const tags = page.tags ?? [];
   const media = (page.props ?? []).filter((p) => p.media?.length);
   const props = (page.props ?? []).filter((p) => !p.media?.length);
-  const own = page.file && (page.file.image || page.file.type === "application/pdf") ? [{ ...page.file, name: page.node.title ?? "", key: "file" }] : [];
-  if (!tags.length && !props.length && !media.length && !own.length) return null;
-  const files = [...own, ...media.flatMap((p) => (p.media ?? []).map((m, i) => ({ ...m, name: p.key, key: `${p.key}-${i}` })))];
+  if (!tags.length && !props.length && !media.length) return null;
+  const files = media.flatMap((p) => (p.media ?? []).map((m, i) => ({ ...m, name: p.key, key: `${p.key}-${i}` })));
   const pictures = files.filter((m) => m.image);
   const pdfs = files.filter((m) => !m.image);
   return (

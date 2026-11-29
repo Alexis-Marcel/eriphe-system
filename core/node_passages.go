@@ -30,10 +30,10 @@ const (
 )
 
 // nodePassages are a node's passages: its page's sections, then those of
-// the file it carries (a PDF's pages: nodestore's FilePassages), as the
-// index has them.
-func (c *core) nodePassages(d *nodestore.Doc, body string) []passage.Passage {
-	return append(passage.Markdown(body), c.nodes.FilePassages(d.Node.Meta)...)
+// the file it carries (a PDF's pages: nodestore's FilePassages, read once
+// by the caller), as the index has them.
+func nodePassages(body string, file []passage.Passage) []passage.Passage {
+	return append(passage.Markdown(body), file...)
 }
 
 // readContent writes in out what node_read gives of a node's content at
@@ -48,23 +48,23 @@ func (c *core) readContent(out map[string]any, d *nodestore.Doc, at string) erro
 	body := nodeBody(d.Raw)
 	at = strings.TrimSpace(at)
 	text := body
-	filePassages := len(c.nodes.FilePassages(d.Node.Meta)) > 0
+	file := c.nodes.FilePassages(d.Node.Meta)
 	switch {
-	case at == "" && filePassages && runeLen(body) <= nodeWholeMax:
+	case at == "" && len(file) > 0 && runeLen(body) <= nodeWholeMax:
 		out["body"] = body
-		out["outline"] = passage.Outline(c.nodePassages(d, body))
+		out["outline"] = passage.Outline(nodePassages(body, file))
 		out["note"] = "The node carries a file: its outline, each part at its anchor (#page=7). Read a part with at."
 	case strings.EqualFold(at, readAll), at == "" && runeLen(body) <= nodeWholeMax:
 		out["body"] = body
 	case at == "":
-		out["outline"] = passage.Outline(c.nodePassages(d, body))
+		out["outline"] = passage.Outline(nodePassages(body, file))
 		out["chars"] = runeLen(body)
 		out["note"] = fmt.Sprintf("A long page (%d characters): its outline, each part at its anchor. Read a part with at (an anchor), or the whole page with at %q before a node_write.", runeLen(body), readAll)
 		return nil
 	default:
 		var anchor, label string
 		var ok bool
-		text, anchor, label, ok = passage.At(c.nodePassages(d, body), at)
+		text, anchor, label, ok = passage.At(nodePassages(body, file), at)
 		if !ok {
 			return fmt.Errorf("node %s has no part at %s: node_read without at gives its outline", id, passage.Normalize(at))
 		}

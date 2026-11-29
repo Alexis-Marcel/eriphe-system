@@ -119,7 +119,7 @@ with its title, description, tags, properties and page, and its front matter nam
 are in `nodes-files/`, under their content address, immutable and never deleted. Replacing the
 file writes another name in the front matter: the node's history keeps the names it carried, and
 every version of the file stays. Other notes link it as any node, `[[Title]]`, and show it with
-`![[Title]]` alone on a line: an image is drawn in the page, another file as a link to its node. A
+`![[Title]]` alone on a line: shown compact (an image, a PDF's first page, a video's or a recording's player; a text as a link), its name opening the file's page. A
 property that links it (`photo: "[[Photo de la chemise]]"`) shows its image above the page. A PDF's
 pages, a text's blocks are searched as the node's passages (`#page=7`).
 
@@ -280,7 +280,7 @@ problems as JSON). Lines are counted from 1 in the body, what follows the front 
 
 - **Headings** `#` to `######`, paragraphs, tables, `---`, fenced code (`` ```diff `` for a diff),
   `[[Title]]` links and `![[Title]]` alone on a line to embed another node (Obsidian embeds it;
-  Eriphe draws the image a node carries, any other node as a link to it).
+  Eriphe draws the file a node carries compact, any other node as a link to it; inside a line it is its link).
 - **Lists.** An item is one line; the lines indented under it (spaces or tabs, a tab counting four)
   are its **detail**, read as blocks of their own. A task is `- [ ]` (open), `- [x]` (done), `- [/]`
   (in progress) or `- [-]` (dropped). `📅 2026-11-27` in an item's line is its date.

@@ -23,16 +23,17 @@ import { orbText, useOrb } from "./useOrb";
 // With Settings › Voice set (voice.go), a microphone beside the field:
 // what the user says is written into the draft (dictate.ts), never sent.
 //
-// A message may carry files (attachments.go): picked with the paperclip
+// A message may carry files (message_files.go): picked with the paperclip
 // (on a phone, the camera or the photo library), dropped on the bar or
 // pasted (a screenshot). They show as chips above the bar until sent,
 // each with a ✕; files alone are a message too. eriphe-core keeps them
-// and Eriphe reads them (read_attachment).
+// and each becomes a file node, which Eriphe reads (node_read).
 
-// ACCEPT is what the picker offers: what eriphe-core takes (attachments.go),
-// images, PDFs and texts. A file dropped or pasted that it does not take
-// is refused by eriphe-core, in its words.
-export const ACCEPT = "image/*,application/pdf,text/plain,text/markdown,text/csv,.txt,.md,.markdown,.csv";
+// ACCEPT is what the picker offers: what eriphe-core takes
+// (message_files.go), images, PDFs, texts, sounds and videos. A file
+// dropped or pasted that it does not take is refused by eriphe-core, in
+// its words.
+export const ACCEPT = "image/*,application/pdf,text/plain,text/markdown,text/csv,.txt,.md,.markdown,.csv,audio/*,video/*";
 
 // WAITING_SHOWN is how many waiting messages the bar shows, the newest:
 // the others are counted.

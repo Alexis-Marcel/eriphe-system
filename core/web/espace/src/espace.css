@@ -817,6 +817,28 @@ button, input, select, textarea { font: inherit; }
 .pg-pdf figcaption { margin: 0 0 var(--sp-2); }
 .pg-pdf-pages { display: flex; flex-direction: column; gap: var(--sp-3); }
 .pg-pdf-page { display: block; width: 100%; height: auto; border-radius: var(--r); border: 1px solid var(--line); background: #fff; }
+/* A file node's page (FileView.tsx): the file first, large; under it what
+   it is, its download and full screen. A PDF's page by page bar stays at
+   the top of the page's body as it scrolls. */
+.pg-file-stage { margin: 0 0 var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.pg-file-stage .pg-pdf { margin: 0; }
+.pg-file-stage:fullscreen { background: var(--bg); padding: var(--sp-5); overflow-y: auto; }
+.pg-pnav { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--sp-3); margin: 0 0 var(--sp-2); padding: var(--sp-1) 0; background: var(--bg); font-size: var(--fs-small); color: var(--fg2); font-variant-numeric: tabular-nums; }
+.pg-pnav button { border: 1px solid var(--line); background: var(--fill); color: var(--fg2); border-radius: var(--r); padding: 2px 8px; cursor: pointer; font-size: 10px; }
+.pg-pnav button:disabled { opacity: 0.4; cursor: default; }
+.pg-video { display: block; width: 100%; max-height: 70vh; border-radius: var(--r); background: #000; }
+.pg-audio { display: block; width: 100%; }
+.pg-image { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; object-fit: contain; border-radius: var(--r); border: 1px solid var(--line); background: var(--fill); }
+.pg-file-stage:fullscreen .pg-image, .pg-file-stage:fullscreen .pg-video { max-height: none; }
+.pg-text { margin: 0; max-height: 60vh; overflow: auto; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--fill); font-size: var(--fs-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pg-file-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-3); font-size: var(--fs-small); color: var(--fg3); }
+.pg-file-what { margin-right: auto; }
+.pg-desc { margin: 0 0 var(--sp-4); color: var(--fg2); }
+.pg-sec { margin: var(--sp-5) 0 0; }
+.pg-sec > h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-small); font-weight: 600; color: var(--fg3); text-transform: uppercase; letter-spacing: 0.04em; }
+.pg-sec > p { margin: 0; }
+.pg-fversions ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-small); }
+.pg-fversions [aria-current] { font-weight: 600; text-decoration: none; }
 .pg-props { margin: 0 0 var(--sp-4); display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-small); color: var(--fg3); }
 .pg-tags { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
 .pg-tag { color: var(--fg2); }

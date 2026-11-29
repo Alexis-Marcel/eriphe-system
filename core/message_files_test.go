@@ -347,7 +347,7 @@ func TestMessageFileLinkedFromAProperty(t *testing.T) {
 			shown = &p.Props[i]
 		}
 	}
-	if shown == nil || len(shown.Media) != 1 || !shown.Media[0].Image || !strings.HasPrefix(shown.Media[0].Src, mediaPath+"?") {
+	if shown == nil || len(shown.Media) != 1 || !shown.Media[0].Image || !strings.HasPrefix(shown.Media[0].Src, filesPath+fid+"?") {
 		t.Fatalf("page props: %s", fmtJSON(p.Props))
 	}
 	code, body, h := tw.do("GET", shown.Media[0].Src, nil, nil)

@@ -10,7 +10,7 @@ import (
 
 // The workspace's side of a message's files (message_files.go): the
 // files the bar sends with a message (web/espace/src/orb/Bar.tsx). Each
-// becomes a file node, which the node's page shows (web_media.go).
+// becomes a file node, which its page shows (web_node_files.go).
 
 // messageFiles reads the files of a multipart message, if it is one.
 func (w *web) messageFiles(r *http.Request) ([]*multipart.FileHeader, error) {
