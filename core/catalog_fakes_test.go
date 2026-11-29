@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -37,8 +38,11 @@ type fakeMonitor struct {
 	// moveFails: move answers with this error, moving nothing.
 	moveFails string
 	// subscribable: it offers resources/subscribe; subs are the URIs its
-	// last session subscribed to, srv that session's server.
+	// last session subscribed to, srv that session's server; refuses: it
+	// offers it but refuses each subscription, counted in refused.
 	subscribable bool
+	refuses      bool
+	refused      int
 	subs         map[string]bool
 	srv          *mcp.Server
 }
@@ -52,6 +56,10 @@ func (m *fakeMonitor) server() *mcp.Server {
 			SubscribeHandler: func(_ context.Context, r *mcp.SubscribeRequest) error {
 				m.mu.Lock()
 				defer m.mu.Unlock()
+				if m.refuses {
+					m.refused++
+					return errors.New("no subscriptions here")
+				}
 				m.subs[r.Params.URI] = true
 				return nil
 			},

@@ -193,6 +193,37 @@ func TestMonitorToldWithoutSubscribe(t *testing.T) {
 	}
 }
 
+// A server that offers subscriptions but refuses one is polled, with no
+// error.
+func TestMonitorToldRefused(t *testing.T) {
+	c, mon, now := pollCore(t)
+	mon.mu.Lock()
+	mon.subscribable, mon.refuses = true, true
+	mon.mu.Unlock()
+	u := c.pool.get("monitor")
+	u.reconnect()
+	toldWait(t, "a session that subscribes", u.subscribes)
+	waitListed(t, c)
+	if err := c.saveMonitor("mails", mailsSpec()); err != nil {
+		t.Fatal(err)
+	}
+	lookAt(c, *now)
+	toldWait(t, "the subscription refused", func() bool {
+		mon.mu.Lock()
+		defer mon.mu.Unlock()
+		return mon.refused > 0
+	})
+	mon.receive("m1")
+	lookAt(c, now.Add(5*time.Minute))
+	m, _ := c.monitorNamed("mails")
+	if !slices.Equal(newIDs(t, c), []string{"m1"}) || m.Look.Error != "" || m.Look.Waiting != "" {
+		t.Fatalf("events %v, look %+v", newIDs(t, c), m.Look)
+	}
+	if es := eventsOf(t, c, evMonitorFailed); len(es) != 0 {
+		t.Fatalf("failed %+v", es)
+	}
+}
+
 // Paused, a monitor is unsubscribed and told nothing; resumed, subscribed
 // again; deleted, unsubscribed.
 func TestMonitorToldPausedRemoved(t *testing.T) {
@@ -246,6 +277,7 @@ func TestMonitorToldResubscribes(t *testing.T) {
 		defer mon.mu.Unlock()
 		return mon.srv != first && mon.subs[toldURI]
 	})
+	waitListed(t, c)
 	mon.receive("m1")
 	mon.updated(toldURI)
 	waitSaid(t, c, toldURI)
