@@ -138,7 +138,7 @@ func TestNodeFileVersions(t *testing.T) {
 	if c.nodeMedia(id).Src != src1 {
 		t.Error("a note changed the file's address")
 	}
-	if _, err := c.nodes.SetFile(id, d.Version.Hash, byBrain, bytes.NewReader(second), "pdf"); err != nil {
+	if _, err := c.nodes.SetFile(id, d.Version.Hash, byBrain, bytes.NewReader(second), "pdf", false); err != nil {
 		t.Fatal(err)
 	}
 	cite := mustNode(t, c, nodestore.New{Title: "Déménagement", Body: "Voir [[Contrat de location#page=2]].\n"})

@@ -28,7 +28,7 @@ func TestNodeCarriesFile(t *testing.T) {
 	if first != sha(one, "png") || d.Node.Meta.FileType != "image/png" || d.Node.Meta.FileSize != int64(len(one)) {
 		t.Fatalf("made %+v", d.Node.Meta)
 	}
-	d2, err := s.SetFile(id, d.Version.Hash, "brain", bytes.NewReader(two), "png")
+	d2, err := s.SetFile(id, d.Version.Hash, "brain", bytes.NewReader(two), "png", false)
 	if err != nil {
 		t.Fatal(err)
 	}

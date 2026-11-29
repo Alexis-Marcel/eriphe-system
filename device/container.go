@@ -313,7 +313,7 @@ func (n *device) taskEnv(t *Task, agentEnv map[string]string) map[string]string 
 	if n.toolchainsFor(t) {
 		env["ERIPHE_TOOLCHAIN_URL"] = n.callbackFor(t) + toolchainPath // toolchain.go
 	}
-	for k, v := range n.mediaEnv(t) { // media.go
+	for k, v := range n.filesEnv(t) { // files.go
 		env[k] = v
 	}
 	// The env reaches the container through the docker CLI's own (-e NAME),
