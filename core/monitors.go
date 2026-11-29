@@ -28,7 +28,7 @@ import (
 //
 // A monitor that polls (way poll) has eriphe-core call one read-only tool
 // of the catalog itself, with fixed arguments, or read one of a catalog
-// server's resources (the mail server's mail://received), every 1 minute
+// server's resources (the mail server's mail://events), every 1 minute
 // to 1 day, without a model, and compare what it extracts with what it saw:
 //
 //   - new: the items of a list whose id was not seen give one monitor.new
@@ -1007,7 +1007,7 @@ type tryMonitorIn struct {
 }
 
 func registerMonitorTools(s *mcp.Server, c *core) {
-	tool(s, "write_monitor", "Propose a monitor, or a change of one: eriphe-core calls one read-only tool (or reads a resource) at an interval, without a model, and writes an event keyed by its name: monitor.changed, monitor.new (a new item of a list), monitor.crossed (a number past a limit, and back), monitor.failed then monitor.recovered. It only detects: a skill reacts (write_skill's when). For a tool that does not tell by itself, never a timed skill that calls it. Mail received: resource mail://received, cond new, path messages, id id; invitations: calendar://invitations, path invitations. Nothing looks before the user's yes on its card, which also approves a read on approval for its arguments, at every look.",
+	tool(s, "write_monitor", "Propose a monitor, or a change of one: eriphe-core calls one read-only tool (or reads a resource) at an interval, without a model, and writes an event keyed by its name: monitor.changed, monitor.new (a new item of a list), monitor.crossed (a number past a limit, and back), monitor.failed then monitor.recovered. It only detects: a skill reacts (write_skill's when). For a tool that does not tell by itself, never a timed skill that calls it. Mail arrived and gone: resource mail://events, cond new, path events, id id, one event per message arrived in or gone from the inbox, a skill tells which by its kind (added, gone); invitations: calendar://invitations, path invitations. Nothing looks before the user's yes on its card, which also approves a read on approval for its arguments, at every look.",
 		func(ctx context.Context, in writeMonitorIn) (map[string]any, error) {
 			spec, err := in.spec()
 			if err != nil {

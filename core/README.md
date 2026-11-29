@@ -2311,7 +2311,7 @@ or several:
 | **Tool** (MCP, the catalog) | actions and reads, called by the brain or a skill, under the access grid | Home Assistant, mail, calendar, GitHub, Grafana |
 | **Input channel** | where the user talks to Eriphe: the conversation | the workspace, a messaging app (Telegram), Home Assistant's Assist |
 | **Output channel** | where Eriphe tells the user | push, a messaging app (Telegram), a speaker through Home Assistant's integration |
-| **Event source** | "something happened", which starts triggered skills | a [monitor](#monitors): one that polls a tool that does not tell (Grafana's alerts) or a server's resource (the mail received, `mail://received`), or one that listens on an incoming address any system calls (Grafana, a Home Assistant automation, a shortcut) |
+| **Event source** | "something happened", which starts triggered skills | a [monitor](#monitors): one that polls a tool that does not tell (Grafana's alerts) or a server's resource (the mail arrived and gone, `mail://events`), or one that listens on an incoming address any system calls (Grafana, a Home Assistant automation, a shortcut) |
 
 An input channel is **not** an event: what the user writes is the conversation, answered at once
 by the brain alone, with the user's authority (a message can be cited to apply a setting, a « oui »
@@ -2363,10 +2363,12 @@ change. The result is read as JSON (its structured content, else its text; a res
 **A resource** (`resource`, its URI, instead of `tool`, with no arguments) is what a server offers
 to be read rather than called. The server must be in the catalog and list it (`resources/list`,
 kept per server by the pool and listed again on `resources/list_changed`); a resource is only
-read, so it needs no access policy. The mail server's `mail://received` is the mail just received,
-`{"messages": [{"id", "account", "from", "subject", "date"}]}`: a monitor with `cond: new`,
-`path: messages`, `id: id` writes one `monitor.new` per message, its sender and subject in the
-item, so a skill follows the mail with `when: monitor.new key=mails`. The calendar server's
+read, so it needs no access policy. The mail server's `mail://events` is the recent movements of
+the inboxes, `{"events": [{"id", "kind", "message", "account", "from", "subject", "date"}]}`, one
+event per message arrived (`kind: added`) or gone, deleted or moved out from any mail app
+(`kind: gone`), each with its own id: a monitor with `cond: new`, `path: events`, `id: id` writes
+one `monitor.new` per event, its kind, sender and subject in the item, so a skill follows the
+mail with `when: monitor.new key=mails` and tells arrivals from departures by `kind`. The calendar server's
 `calendar://invitations` is the same for the invitations waiting for the user's answer
 (`path: invitations`, `id: id`; its title, start, organizer and event id in the item).
 

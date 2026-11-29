@@ -75,19 +75,25 @@ at each start, and the container stays read-only.
 - **Events**: each sync that finds something reports a change per folder (new, gone, flags):
   `Mailer.OnChange`, the hook for change notifications, and one log line with counts and
   duration (no subjects, addresses or bodies are ever logged).
-- **New mail for eriphe-core**: a message that lands in an account's INBOX after the cache's
-  first sync, received less than 24 hours ago, is listed in the MCP resource `mail://received`,
-  JSON `{"messages": [{"id", "account", "from", "subject", "date", "snippet"}]}`, its last 200,
-  oldest first. A monitor of eriphe-core reads it (core/README.md, Monitors: `cond: new`,
-  `path: messages`, `id: id`) and writes one `monitor.new` per new message. Without the cache
-  nothing is listed.
-- **Changes for eriphe-core**: the MCP resource `mail://changes` says when each cached folder of
-  each account last changed, `{"folders": [{"account", "folder", "changed", "new", "gone",
-  "flags"}]}`, wherever the change was made (another mail app, the webmail, this server). The
-  server offers resource subscriptions: a subscriber hears `notifications/resources/updated` for
-  `mail://changes` at each change and for `mail://received` at each new message. eriphe-core
-  subscribes and reads its views of the mail again then (core/README.md, Read again after a
-  change). Without the cache nothing is told.
+- **Mail events for eriphe-core**: the MCP resource `mail://events` holds the recent movements
+  of each account's INBOX after the cache's first sync, its last 200 events, oldest first:
+  `{"events": [{"id", "kind", "message", "account", "from", "subject", "date", "snippet"}]}`.
+  `kind` is `added` (a message landed, received less than 24 hours ago; `id` is
+  `added:<message>`) or `gone` (a message deleted or moved out of INBOX, from any mail app or
+  this server; `id` is `gone:<message>`, its header as the cache held it, no snippet).
+  `message` is the message's id as the tools give it. A flag change (read, starred) is no event,
+  nor a message still in INBOX that only fell out of the window or the cap (the cache asks the
+  server which of the messages it drops are still there); nothing is said at a folder's first
+  sync nor when its UIDVALIDITY changed. A monitor of eriphe-core reads it (core/README.md,
+  Monitors: `cond: new`, `path: events`, `id: id`) and writes one `monitor.new` per event; a
+  skill tells arrivals from departures by `kind`. Without the cache nothing is listed.
+- **Changes**: the MCP resource `mail://changes` says when each cached folder of each account
+  last changed, with counts and no message, `{"folders": [{"account", "folder", "changed",
+  "new", "gone", "flags"}]}`, wherever the change was made (another mail app, the webmail, this
+  server).
+- **Subscriptions**: the server offers resource subscriptions: a subscriber hears
+  `notifications/resources/updated` for `mail://changes` at each change and for `mail://events`
+  when an event was added. Without the cache nothing is told.
 - Gmail labels and categories are not cached: `go-imap` v2 does not fetch `X-GM-LABELS`.
 
 | Env | Default | |
