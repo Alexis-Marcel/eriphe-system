@@ -38,6 +38,10 @@ var nodeRemovals = map[string]string{
 	"nodestore/pack.go writePack os.Remove(tmpIdx)":                      "the pack's index written aside, when it failed or once renamed",
 	"nodestore/pack.go writePack os.Rename(tmpPack, base+\".pack\")":     "the pack takes its name once read back whole",
 	"nodestore/pack.go writePack os.Rename(tmpIdx, base+\".idx\")":       "its index takes its name after it",
+	"nodestore/bytes.go PutBytes os.Remove(tmp.Name())":                  "a stored file's temporary copy, once placed or when the put failed",
+	"nodestore/bytes.go placeBytes os.Rename(tmp, path)":                 "a stored file takes its content address, found free under filesMu: one in place is never written over",
+	"nodestore/bytes.go copyBytes os.Remove(tmp.Name())":                 "the backup mirror's temporary copy of a file, once placed or when it failed",
+	"nodestore/bytes.go copyBytes os.Rename(tmp.Name(), to)":             "a file's copy takes its address in the backup's mirror, found free",
 }
 
 // historyPacked are the calls of historyDropping the store makes, as
@@ -69,8 +73,27 @@ var rewriting = map[string]bool{"Force": true, "Amend": true}
 var removals = map[string]bool{"Remove": true, "RemoveAll": true, "RemoveGlob": true, "Rename": true}
 
 // nodeWords tell code that may reach the nodes: their folder, their
-// traces', the data folder they are in (Config.DB's).
-var nodeWords = regexp.MustCompile(`(?i:node|trace)|\.DB\b`)
+// traces', their files' (nodes-files, the store's bytes), the data folder
+// they are in (Config.DB's).
+var nodeWords = regexp.MustCompile(`(?i:node|trace)|\.DB\b|(Put|Open)Bytes|[bB]ytes(Name|Path)`)
+
+// bytesWords tell code that reaches the nodes' files by their content
+// address: it writes none over (no os.Create, os.WriteFile, os.Truncate,
+// nor an os.OpenFile that may write without O_EXCL), in the store or not.
+var bytesWords = regexp.MustCompile(`nodes-files|\bs\.files\b|[bB]ytesPath|mirrorBytes|copyBytes|placeBytes`)
+
+// overwrites tells a call of os that may write over a file in place.
+func overwrites(name string, call []byte) bool {
+	switch name {
+	case "Create", "WriteFile", "Truncate":
+		return true
+	case "OpenFile":
+		c := string(call)
+		return !strings.Contains(c, "O_EXCL") && (strings.Contains(c, "O_WRONLY") || strings.Contains(c, "O_RDWR") ||
+			strings.Contains(c, "O_TRUNC") || strings.Contains(c, "O_APPEND") || strings.Contains(c, "O_CREATE"))
+	}
+	return false
+}
 
 func TestNodesAreNeverLost(t *testing.T) {
 	used := map[string]bool{}
@@ -121,7 +144,9 @@ func TestNodesAreNeverLost(t *testing.T) {
 //   - git run as a program;
 //   - in the store, a removal or a rename not in nodeRemovals, or a
 //     change without data (a file removed) outside reconcile;
-//   - elsewhere, a removal or a rename in a function that names the nodes.
+//   - elsewhere, a removal or a rename in a function that names the nodes;
+//   - anywhere, a write that may go over a file in place in a function
+//     that names the nodes' files (bytesWords).
 //
 // used gets the store's removals it met, as nodeRemovals says them.
 func nodeLossHits(path string, src []byte, used map[string]bool) ([]string, error) {
@@ -159,6 +184,9 @@ func nodeLossHits(path string, src []byte, used map[string]bool) ([]string, erro
 		// Outside the store, a function that names the nodes removes
 		// nothing: its paths may be theirs.
 		nodesFunc := !store && nodeWords.Match(text(decl))
+		// Anywhere, a function that names the nodes' files writes none
+		// over.
+		bytesFunc := bytesWords.Match(text(decl))
 		ast.Inspect(decl, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.KeyValueExpr:
@@ -211,6 +239,8 @@ func nodeLossHits(path string, src []byte, used map[string]bool) ([]string, erro
 					used[at] = true
 				case pkg == "os" && removal && nodesFunc:
 					hit(x, "os."+name+" where the nodes are named")
+				case pkg == "os" && bytesFunc && overwrites(name, text(x)):
+					hit(x, "os."+name+" may write over a node's file in place (nodes-files)")
 				}
 			}
 			return true
@@ -272,6 +302,15 @@ func TestNodesGuardCatches(t *testing.T) {
 		{"nodestore/x.go", `func amend(wt *git.Worktree) { wt.Commit("x", &git.CommitOptions{Amend: true}) }`, 1},
 		{"nodestore/x.go", "import \"bytes\"\n\nfunc f(t time.Time) { t.Truncate(0); bytes.Clone(nil) }", 0},
 		{"x.go", `func clean(r *remote) { os.RemoveAll(r.dir); buf.Reset() }`, 0},
+		{"x.go", `func wipe(data string) { os.RemoveAll(filepath.Join(data, "nodes-files")) }`, 1},
+		{"x.go", `func drop(name string) { if nodestore.ValidBytesName(name) { os.Remove(name) } }`, 1},
+		{"x.go", `func put(data, name string, raw []byte) { os.WriteFile(filepath.Join(data, "nodes-files", name), raw, 0o600) }`, 1},
+		{"nodestore/bytes.go", `func drop(s *Store, name string) { os.Remove(s.bytesPath(name)) }`, 1},
+		{"nodestore/bytes.go", `func PutBytes(s *Store) { os.RemoveAll(s.files) }`, 1},
+		{"nodestore/bytes.go", `func put(s *Store, name string, raw []byte) { os.WriteFile(s.bytesPath(name), raw, 0o600) }`, 1},
+		{"nodestore/bytes.go", `func put(s *Store, name string) { os.OpenFile(s.bytesPath(name), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) }`, 1},
+		{"nodestore/bytes.go", `func put(s *Store) { os.CreateTemp(s.files, ".put-*.tmp"); os.OpenFile(s.bytesPath("x"), os.O_RDONLY, 0) }`, 0},
+		{"nodestore/bytes.go", `func put(s *Store, name string) { os.OpenFile(s.bytesPath(name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) }`, 0},
 	} {
 		hits, err := nodeLossHits(c.path, []byte("package x\n\n"+c.src+"\n"), map[string]bool{})
 		if err != nil {

@@ -49,6 +49,13 @@ Sam attend ta réponse avant vendredi.
   beside it (`nodes-trace/`), each entry appended at its end (`## <time> · <author>`, then its text).
   Past 2 MiB it becomes its older part, `<id>.trace.1.md` (the one before dropped), and a new file
   begins. The night's backup holds both (`nodes-<day>.trace.tar`).
+- **Files' bytes** (an image, a PDF, a text, a recording, a video a node will carry) are not in the
+  repository either: each is in the folder beside it, `nodes-files/`, at its content address
+  `<first 2 hex of its SHA-256>/<sha256>.<ext>` (`ext` one of `png jpg gif webp pdf txt md mp3 m4a
+  wav ogg mp4 webm mov`; never SVG; 500 MiB at most by default). A file there is immutable and never
+  deleted: other bytes are another file. The night's backup copies each one once into its mirror
+  (`nodes-files/` in the backup folder), never pruned. No node names one yet: the front matter's
+  field comes with the next format.
 - **Encoding:** UTF-8. The file starts with its front matter, between two `---` lines; the body
   follows.
 - **Round trip:** reading a file and writing it again gives the same bytes. When code changes one

@@ -24,7 +24,9 @@ var headRead func()
 
 // Backup is the nightly copy: a git bundle of the repository, a tar of the
 // traces and a copy of the index go into dir, nodes-<day>.bundle,
-// nodes-<day>.trace.tar and nodes-<day>.db, the last keep days kept. Writes go on meanwhile: the store's lock is held only to
+// nodes-<day>.trace.tar and nodes-<day>.db, the last keep days kept. The
+// files' bytes go into the mirror dir/nodes-files/, each file copied once
+// and never dropped (mirrorBytes). Writes go on meanwhile: the store's lock is held only to
 // read the branch's commit; the bundle packs what that commit reaches,
 // objects no write changes, through a handle of its own on the repository.
 // The index is copied first (VACUUM INTO, a snapshot of its own), so it
@@ -73,6 +75,9 @@ func (s *Store) Backup(dir string, keep int) error {
 	}
 	if err := s.writeTraces(filepath.Join(dir, "nodes-"+day+".trace.tar")); err != nil {
 		return fmt.Errorf("traces: %w", err)
+	}
+	if err := s.mirrorBytes(dir); err != nil {
+		return fmt.Errorf("files: %w", err)
 	}
 	os.Remove(db)
 	if err := os.Rename(tmp, db); err != nil {
