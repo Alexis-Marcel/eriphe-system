@@ -217,7 +217,7 @@ func TestNodeGlanceExternal(t *testing.T) {
 	// Whoever reads it is tainted, the brain or a task.
 	sum, _ := c.nodes.Get(id)
 	var tainted []string
-	if _, err := c.readNodeFor(sum, 0, nodeReading{taint: func(ref string) { tainted = append(tainted, ref) }}); err != nil || !slices.Contains(tainted, nodeRef(id)) {
+	if _, err := c.readNodeFor(sum, 0, "", nodeReading{taint: func(ref string) { tainted = append(tainted, ref) }}); err != nil || !slices.Contains(tainted, nodeRef(id)) {
 		t.Errorf("a read of it tainted %v (%v)", tainted, err)
 	}
 	_, err := c.authorWrite(id, d.Version.Hash, byBrain, false, func(n *nodefile.Node) error {

@@ -172,7 +172,7 @@ func TestSurroundingsCapped(t *testing.T) {
 	}
 	t.Logf("a hub's surroundings: %d runes", runeLen(b))
 	sum, _ := c.nodes.Get(hub)
-	out, err := c.readNodeFor(sum, 0, nodeReading{taint: func(string) {}, most: taskReadMost})
+	out, err := c.readNodeFor(sum, 0, "", nodeReading{taint: func(string) {}, most: taskReadMost})
 	if err != nil {
 		t.Fatal(err)
 	}

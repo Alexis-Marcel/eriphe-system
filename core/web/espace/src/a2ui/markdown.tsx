@@ -242,7 +242,12 @@ function wikiPiece(p: Extract<Inline, { t: "wiki" }>, ctx: Ctx, k: string): Reac
   const { wiki } = ctx;
   if (!wiki) return p.raw;
   const to = wiki.find(p.name);
-  const words = p.shown || (to?.named ? to.title : p.name);
+  // A link to a passage, [[Title#Heading]] or [[Title#page=7]], opens its
+  // node (eriphe-core resolves its title) and says which part: Title ›
+  // Heading. A title with a # of its own is no anchor.
+  const hash = p.name.indexOf("#");
+  const part = to && hash >= 0 && to.title.trim().toLowerCase() !== p.name.trim().toLowerCase() ? p.name.slice(hash + 1).trim() : "";
+  const words = p.shown || (to?.named ? (part ? `${to.title} › ${part}` : to.title) : p.name);
   if (ctx.inLink) return words;
   if (!to)
     return (

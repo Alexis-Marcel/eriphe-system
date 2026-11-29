@@ -44,16 +44,28 @@ func indexRefs(tx querier, n *nodefile.Node) error {
 		return err
 	}
 	for _, l := range n.WikiLinks() {
-		k := nodefile.LinkKey(l.Name)
+		k, part := refKeys(l.Name)
 		t := prev[k]
 		if t == id {
 			t = ""
 		}
-		if _, err := tx.Exec(`INSERT INTO node_refs (id, key, target) VALUES (?, ?, ?)`, id, k, t); err != nil {
+		if _, err := tx.Exec(`INSERT INTO node_refs (id, key, target, part) VALUES (?, ?, ?, ?)`, id, k, t, part); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// refKeys are what a link's name is resolved by: its whole name's key,
+// and, for a name with an anchor, its title's ("" otherwise).
+func refKeys(name string) (key, part string) {
+	key = nodefile.LinkKey(name)
+	if title, anchor := nodefile.SplitAnchor(name); anchor != "" {
+		if p := nodefile.LinkKey(title); p != key {
+			part = p
+		}
+	}
+	return key, part
 }
 
 // resolveRefs resolves the links that wait to the node of their name, if
@@ -61,9 +73,11 @@ func indexRefs(tx querier, n *nodefile.Node) error {
 // All in one statement, each link to the node byTitleKey would give: a
 // rebuild resolves thousands at once.
 func resolveRefs(tx querier) ([]string, error) {
-	rows, err := tx.Query(`UPDATE node_refs AS r SET target = (SELECT n.id FROM nodes n WHERE n.title_key = r.key AND n.id != r.id
-		  ORDER BY n.archived != 0, n.created, n.id LIMIT 1)
-		WHERE r.target = '' AND EXISTS (SELECT 1 FROM nodes n WHERE n.title_key = r.key AND n.id != r.id)
+	// The node of its whole name first, then the node of its title (part,
+	// a link with an anchor).
+	rows, err := tx.Query(`UPDATE node_refs AS r SET target = (SELECT n.id FROM nodes n WHERE (n.title_key = r.key OR (r.part != '' AND n.title_key = r.part)) AND n.id != r.id
+		  ORDER BY n.title_key != r.key, n.archived != 0, n.created, n.id LIMIT 1)
+		WHERE r.target = '' AND EXISTS (SELECT 1 FROM nodes n WHERE (n.title_key = r.key OR (r.part != '' AND n.title_key = r.part)) AND n.id != r.id)
 		RETURNING id`)
 	if err != nil {
 		return nil, err
@@ -104,11 +118,14 @@ func (s *Store) Resolve(id string, names []string) (map[string]Summary, error) {
 	defer s.mu.RUnlock()
 	out := map[string]Summary{}
 	for _, name := range names {
-		k := nodefile.LinkKey(name)
+		k, part := refKeys(name)
 		var t string
 		err := s.db.QueryRow(`SELECT r.target FROM node_refs r JOIN nodes n ON n.id = r.target WHERE r.id = ? AND r.key = ?`, id, k).Scan(&t)
 		if errors.Is(err, sql.ErrNoRows) {
 			t, err = byTitleKey(s.db, k, id)
+			if err == nil && t == "" && part != "" {
+				t, err = byTitleKey(s.db, part, id)
+			}
 		}
 		if err != nil {
 			return nil, err

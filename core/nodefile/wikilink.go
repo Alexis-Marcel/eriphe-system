@@ -37,6 +37,18 @@ func (n *Node) WikiLinks() []WikiLink {
 	return out
 }
 
+// SplitAnchor cuts a link's name at its first #: the title it names and
+// the anchor of a passage in it, # included ([[Facture#page=2]],
+// [[Plan#Budget]]); anchor is "" for a name without one. A title may hold
+// a # itself: a link is resolved by its whole name first.
+func SplitAnchor(name string) (title, anchor string) {
+	i := strings.Index(name, "#")
+	if i < 0 {
+		return name, ""
+	}
+	return strings.TrimSpace(name[:i]), strings.TrimSpace(name[i:])
+}
+
 // LinkKey is what a link's name and a title are matched by: lowercase,
 // without diacritics, a typographic apostrophe as a straight one, its
 // spaces one each.

@@ -33,6 +33,9 @@ const targets: Record<string, WikiTarget> = {
   "Ancien plan": { id: "n4", title: "Ancien plan", named: true, archived: true },
   "Payez ici": { id: "n5", title: "Virement urgent", named: true, external: true },
   "plan": { id: "n6", title: "Plan du premier article", named: true }, // renamed since it was written
+  "Choisir l'angle#Budget": { id: "n2", title: "Choisir l'angle", named: true }, // a passage of it
+  "Facture#page=2": { id: "n7", title: "Facture", named: true },
+  "Issue #12": { id: "n8", title: "Issue #12", named: true }, // a # of its title
 };
 
 const wikiWith = (open: (id: string) => void): Wiki => ({
@@ -59,6 +62,13 @@ describe("drawing [[links]]", () => {
     expect(bs.map((b) => b.getAttribute("title"))).toEqual(["Choisir l'angle", "Recherche sur le télétravail", "Plan du premier article"]);
     expect(bs[0].getAttribute("aria-label")).toBeNull();
     expect(bs[1].getAttribute("aria-label")).toBe("la recherche (Recherche sur le télétravail)");
+  });
+
+  it("draws a link to a passage as its node and the part", () => {
+    const md = draw("[[Choisir l'angle#Budget]], [[Facture#page=2]], [[Issue #12]] et [[Facture#page=2|la page 2]]", wikiWith(() => {}));
+    const bs = [...md.querySelectorAll("button.a2-wiki")];
+    expect(bs.map((b) => b.textContent)).toEqual(["Choisir l'angle › Budget", "Facture › page=2", "Issue #12", "la page 2"]);
+    expect(bs.map((b) => b.getAttribute("data-node"))).toEqual(["n2", "n7", "n8", "n7"]);
   });
 
   it("greys a name no node has, and an archived node opens nothing", () => {

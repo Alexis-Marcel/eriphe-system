@@ -40,7 +40,7 @@ func recipes(t *testing.T) (*testEnv, *Store) {
 	return e, s
 }
 
-func ids(xs []Summary) string {
+func ids(xs []Found) string {
 	var out []string
 	for _, x := range xs {
 		out = append(out, x.ID)

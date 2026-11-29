@@ -84,7 +84,54 @@ func (f nodeFound) MarshalJSON() ([]byte, error) {
 }
 
 // fixedFound are the fields of a node found, which no column replaces.
-var fixedFound = []string{"id", "title", "title_external", "goal", "status", "maintained", "parent", "changed", "done", "archived", "external", "withheld"}
+var fixedFound = []string{"id", "title", "title_external", "goal", "status", "maintained", "parent", "changed", "done", "archived", "external", "withheld", "rank", "passages"}
+
+// passageFound is a passage of a node node_find gives: where it is
+// (node_read reads it at its anchor) and its words around those looked
+// for.
+type passageFound struct {
+	Anchor  string `json:"anchor,omitempty"`  // #Heading, #page=7, #l=120, # (the page's top)
+	Label   string `json:"label,omitempty"`   // its heading, page 7, lines 120-199
+	Snippet string `json:"snippet,omitempty"` // the words found in **
+	// Withheld: its words (its excerpt, a heading) may be someone else's,
+	// and include_external was not said.
+	Withheld bool `json:"withheld,omitempty"`
+}
+
+// withHits are the nodes a find by words gave, with their status, and
+// what the words found in each, by id.
+func (c *core) withHits(found []nodestore.Found) ([]statusNode, map[string]nodestore.Found) {
+	sums := make([]nodestore.Summary, 0, len(found))
+	hits := make(map[string]nodestore.Found, len(found))
+	for _, f := range found {
+		sums = append(sums, f.Summary)
+		hits[f.ID] = f
+	}
+	return c.withStatus(sums), hits
+}
+
+// foundPassages are a node's rank and passages as node_find gives them.
+// Those of a node whose content may be someone else's words (an external
+// node, or a callout an event wrote in) keep only where they are, when
+// that is no one's words (a page, lines), unless quote; quoted says
+// words that may be someone else's were given.
+func foundPassages(h nodestore.Found, quote bool) (rank float64, out []passageFound, quoted bool) {
+	for _, p := range h.Passages {
+		pf := passageFound{Anchor: p.Anchor, Label: p.Label, Snippet: p.Snippet}
+		switch {
+		case !h.ContentExternal:
+		case quote:
+			quoted = true
+		default:
+			pf.Snippet, pf.Withheld = "", true
+			if p.Heading {
+				pf.Anchor, pf.Label = "", ""
+			}
+		}
+		out = append(out, pf)
+	}
+	return h.Rank, out, quoted
+}
 
 // findNodes is node_find, for the brain and a block's source alike: it
 // never taints; quoted says it gave words that may be someone else's.
@@ -98,6 +145,7 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, quoted bool, err err
 	}
 	limit = min(limit, nodeFindMost)
 	var xs []statusNode
+	var hits map[string]nodestore.Found // found by words: how well, where
 	switch q := strings.TrimSpace(in.Query); {
 	case in.filtered():
 		query := nodestore.Query{Words: q, Sort: in.Sort, Desc: in.Desc, Archived: in.Archived, Limit: limit}
@@ -111,13 +159,13 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, quoted bool, err err
 		if err != nil {
 			return nil, false, err
 		}
-		xs = c.withStatus(sel)
+		xs, hits = c.withHits(sel)
 	case q != "":
 		sel, err := c.nodes.Find(q, in.Archived, limit)
 		if err != nil {
 			return nil, false, err
 		}
-		xs = c.withStatus(sel)
+		xs, hits = c.withHits(sel)
 	default:
 		xs = c.activeNodes(limit)
 		more, err := c.nodes.Recent(in.Archived, limit)
@@ -145,6 +193,11 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, quoted bool, err err
 	for _, x := range xs {
 		f := c.foundNode(x, in.IncludeExternal, homes)
 		quoted = quoted || f.TitleExternal && f.Title != "" || x.External && f.Goal != ""
+		if h, ok := hits[x.ID]; ok {
+			var q bool
+			f.Rank, f.Passages, q = foundPassages(h, in.IncludeExternal)
+			quoted = quoted || q
+		}
 		if len(cols[x.ID]) > 0 {
 			if x.External && !in.IncludeExternal {
 				f.Withheld = true // its properties may be someone else's words
