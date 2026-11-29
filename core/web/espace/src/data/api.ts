@@ -45,7 +45,7 @@ export type Boot = {
   // What Eriphe lacks to think: no AI yet (its wizard left for later), or
   // no brain on this server; absent once it can.
   setup?: "noai" | "nobrain";
-  // What the bar may attach to one message (attachments.go): how many
+  // What the bar may attach to one message (message_files.go): how many
   // files, and how large each, in bytes.
   attach: { many: number; size: number };
   // Settings › Voice (voice.go): listen, a service hears the user, so the
@@ -433,7 +433,7 @@ export type OrbFeed = {
 export type Sending = { ok: true } | { ok: false; refused?: string };
 
 // send writes to Eriphe, said to a node (it belongs to it) or to the home,
-// with the files attached to it (attachments.go): as a form when it has
+// with the files attached to it (message_files.go): as a form when it has
 // none, as multipart when it has some.
 export async function send(text: string, node?: string | null, files: readonly File[] = []): Promise<Sending> {
   const fields: Record<string, string> = { text, from: "workspace" };

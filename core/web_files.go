@@ -1,19 +1,16 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"mime/multipart"
 	"net/http"
-	"net/url"
-	"os"
 	"strings"
-	"time"
 )
 
-// The workspace's side of attachments (attachments.go): the files the
-// bar sends with a message (web/espace/src/orb/Bar.tsx), and opening one.
+// The workspace's side of a message's files (message_files.go): the
+// files the bar sends with a message (web/espace/src/orb/Bar.tsx). Each
+// becomes a file node, which its page shows (web_node_files.go).
 
 // messageFiles reads the files of a multipart message, if it is one.
 func (w *web) messageFiles(r *http.Request) ([]*multipart.FileHeader, error) {
@@ -30,7 +27,7 @@ func (w *web) messageFiles(r *http.Request) ([]*multipart.FileHeader, error) {
 // sendError tells me, in my language, why a message was not sent.
 func (w *web) sendError(rw http.ResponseWriter, r *http.Request, err error) {
 	lang := w.lang(r)
-	var bad errAttachment
+	var bad errFile
 	var tooBig *http.MaxBytesError
 	switch {
 	case errors.As(err, &bad):
@@ -48,29 +45,4 @@ func (w *web) sendError(rw http.ResponseWriter, r *http.Request, err error) {
 	default:
 		http.Error(rw, "invalid message", http.StatusBadRequest)
 	}
-}
-
-// handleAttachment serves an attachment of a message, to open it.
-// Its type is the one eriphe-core found when it was sent: an image, a PDF
-// or a text, never a page the browser would run.
-func (w *web) handleAttachment(rw http.ResponseWriter, r *http.Request, s *session) {
-	a, err := w.c.store.attachment(r.PathValue("id"))
-	if err != nil {
-		http.NotFound(rw, r)
-		return
-	}
-	data, err := os.ReadFile(w.c.store.attachmentPath(a.ID))
-	if err != nil {
-		http.NotFound(rw, r)
-		return
-	}
-	typ := a.Type
-	if strings.HasPrefix(typ, "text/") {
-		typ = "text/plain; charset=utf-8"
-	}
-	h := rw.Header()
-	h.Set("Content-Type", typ)
-	h.Set("Content-Disposition", "inline; filename*=UTF-8''"+url.PathEscape(a.Name))
-	h.Set("Cache-Control", "private, max-age=86400")
-	http.ServeContent(rw, r, "", time.Time{}, bytes.NewReader(data))
 }

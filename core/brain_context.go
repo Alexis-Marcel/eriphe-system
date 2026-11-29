@@ -412,7 +412,7 @@ func (c *core) packMessages(budget int) (lines []string, dropped int) {
 			}
 		}
 		l := truncate(fmt.Sprintf("[%s %s #%d] %s", who, m.Time.Local().Format("01-02 15:04"), m.Seq,
-			packQuote(m.Text+attachmentLines(m.Attachments))), packMessageMax) + "\n"
+			packQuote(m.Text+c.fileLines(m.Files))), packMessageMax) + "\n"
 		if runeLen(l) > budget {
 			break // the newest are kept: everything older is left out
 		}

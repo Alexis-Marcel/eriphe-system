@@ -170,7 +170,6 @@ func newMCPServer(c *core) *mcp.Server {
 			return map[string]string{"result": "stopping"}, c.stopByBrain(ctx, in.TaskID)
 		})
 	registerIntentionTools(s, c)   // intend, intentions, update_intention (intentions_tools.go)
-	registerAttachmentTools(s, c)  // read_attachment
 	registerSkillTools(s, c)       // list_skills, read_skill
 	registerSkillWriteTool(s, c)   // write_skill (skill_write.go)
 	registerSkillRunsTool(s, c)    // skill_runs (skill_report.go)
@@ -188,6 +187,15 @@ func newMCPServer(c *core) *mcp.Server {
 // (sharedShapes); it has no output schema: what it returns is read as
 // JSON, and the schemas are what the model reads before any work (#706).
 func tool[In, Out any](s *mcp.Server, name, desc string, fn func(context.Context, In) (Out, error)) {
+	toolWith(s, name, desc, func(ctx context.Context, in In) (Out, []mcp.Content, error) {
+		out, err := fn(ctx, in)
+		return out, nil, err
+	})
+}
+
+// toolWith is tool for one that may give more than its JSON: an image, a
+// document (node_read's file), after it.
+func toolWith[In, Out any](s *mcp.Server, name, desc string, fn func(context.Context, In) (Out, []mcp.Content, error)) {
 	opts := &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{}}
 	for _, t := range sharedShapes[name] {
 		typ := "object"
@@ -220,12 +228,19 @@ func tool[In, Out any](s *mcp.Server, name, desc string, fn func(context.Context
 				}
 			}
 			start := time.Now()
-			out, err := fn(ctx, in)
+			out, more, err := fn(ctx, in)
 			log.Printf("tool %s %dms err=%v", name, time.Since(start).Milliseconds(), err)
 			if err != nil {
 				return nil, nil, err
 			}
-			return nil, out, nil
+			if len(more) == 0 {
+				return nil, out, nil
+			}
+			raw, err := json.Marshal(out)
+			if err != nil {
+				return nil, nil, err
+			}
+			return &mcp.CallToolResult{Content: append([]mcp.Content{&mcp.TextContent{Text: string(raw)}}, more...)}, out, nil
 		})
 }
 

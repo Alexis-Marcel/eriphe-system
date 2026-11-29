@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/Alexis-Marcel/eriphe-system/core/nodefile"
@@ -28,8 +29,13 @@ import (
 //
 // What goes is a file a node carries only, as the nodes' files hold it. A
 // caller cannot hand bytes of its own (a data: value is refused), nor a
-// path; an argument the tool did not declare is never read. Whether an
-// external node's file may go is #830's.
+// path; an argument the tool did not declare is never read.
+//
+// An external node's file (someone else's: a file of a mail, of a channel
+// the user did not trust) goes as reading that node would let it
+// (#830): the call is decided on an unclean turn (decideBrainCall,
+// decideTask: a Free write then needs the user's yes or a grant), and
+// passing it taints the brain's turn, or the task, as node_read does.
 
 // toolFileMax is the most bytes of a file sent to a tool, whole in one
 // call.
@@ -52,17 +58,78 @@ func (c *core) fileArgs(u *upstream, t *mcp.Tool) []string {
 	return names
 }
 
+// callFileArgs are the arguments that take a node's file of the catalog
+// tool its Claude Code name names; none for another tool.
+func (c *core) callFileArgs(claude string) []string {
+	server, tool, ok := splitToolName(claude)
+	if !ok {
+		return nil
+	}
+	u := c.pool.get(server)
+	if u == nil {
+		return nil
+	}
+	return c.fileArgs(u, u.toolByClaudeName(tool))
+}
+
+// externalFiles are the nodes whose files the declared file arguments of
+// a call name that are external: passing one is reading it.
+func (c *core) externalFiles(names []string, input map[string]any) []string {
+	var out []string
+	for _, name := range names {
+		ref, _ := input[name].(string)
+		if id := strings.TrimSpace(ref); nodefile.IDOK(id) && c.fileNodeExternal(id) && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// fileNodeExternal tells a node that may hold someone else's words, as
+// node_read tells it (readNodeFor): its file is someone else's too.
+func (c *core) fileNodeExternal(id string) bool {
+	if c.nodes == nil {
+		return false
+	}
+	sum, err := c.nodes.Get(id)
+	if err != nil {
+		return false
+	}
+	if sum.External {
+		return true
+	}
+	d, err := c.nodes.Read(id, 0)
+	return err == nil && nodeExternal(d.Node)
+}
+
+// filesRead taints the brain's turn, or task taskID, with the external
+// nodes whose files a call passes, as reading them would.
+func (c *core) filesRead(taskID string, ids []string) {
+	if taskID == "" {
+		return
+	}
+	for _, id := range ids {
+		if taskID == c.brainTaskID() {
+			c.turn.taint(nodeRef(id))
+		} else {
+			c.taskRead(taskID, nodeRef(id))
+		}
+	}
+}
+
 // withNodeFiles is args with each declared file argument's reference
-// swapped for the file's bytes; an error, in words for the caller, when
-// one is not a node's file. args unchanged when the tool declares none.
-func (c *core) withNodeFiles(names []string, args json.RawMessage) (json.RawMessage, error) {
+// swapped for the file's bytes, and the external nodes among them; an
+// error, in words for the caller, when one is not a node's file. args
+// unchanged when the tool declares none.
+func (c *core) withNodeFiles(names []string, args json.RawMessage) (json.RawMessage, []string, error) {
 	if len(names) == 0 || len(args) == 0 {
-		return args, nil
+		return args, nil, nil
 	}
 	var in map[string]any
 	if err := json.Unmarshal(args, &in); err != nil {
-		return nil, fmt.Errorf("arguments must be a JSON object")
+		return nil, nil, fmt.Errorf("arguments must be a JSON object")
 	}
+	external := c.externalFiles(names, in)
 	changed := false
 	for _, name := range names {
 		v, ok := in[name]
@@ -71,19 +138,20 @@ func (c *core) withNodeFiles(names []string, args json.RawMessage) (json.RawMess
 		}
 		ref, ok := v.(string)
 		if !ok {
-			return nil, fmt.Errorf("%s takes the id of a node that carries a file", name)
+			return nil, nil, fmt.Errorf("%s takes the id of a node that carries a file", name)
 		}
 		uri, err := c.nodeFileURI(ref)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %v", name, err)
+			return nil, nil, fmt.Errorf("%s: %v", name, err)
 		}
 		in[name] = uri
 		changed = true
 	}
 	if !changed {
-		return args, nil
+		return args, external, nil
 	}
-	return json.Marshal(in)
+	out, err := json.Marshal(in)
+	return out, external, err
 }
 
 // nodeFileURI is the data URI of the file the node ref names carries.

@@ -4,8 +4,8 @@ import { expect, test } from "./fixtures";
 // TestEspaceScenario: an image and two texts picked, one taken off, the
 // message sent with the other two while the scripted brain is held at
 // work by « Prends ton temps »; the message waits with its files' names;
-// eriphe-core keeps them (/e2e/attachments), and once free the brain's
-// turn tells it of each, to read it with read_attachment.
+// eriphe-core keeps each as a file node (/e2e/attachments), and once free
+// the brain's turn tells it of each, to read it with node_read.
 
 // A real 1×1 PNG: eriphe-core tells an image by its content.
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");

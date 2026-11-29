@@ -68,7 +68,7 @@ type espaceBoot struct {
 	// configuration; "" once it can. The bar says it, and the way to
 	// the wizard.
 	Setup string `json:"setup,omitempty"`
-	// Attach is what the bar may attach to one message (attachments.go):
+	// Attach is what the bar may attach to one message (message_files.go):
 	// how many files, and how large each, in bytes.
 	Attach espaceAttach `json:"attach"`
 	// Voice is what Settings → Voice set (voice.go): Listen, a service
@@ -80,7 +80,7 @@ type espaceVoice struct {
 	Listen bool `json:"listen"`
 }
 
-// espaceAttach is the bar's limits on attachments.
+// espaceAttach is the bar's limits on a message's files.
 type espaceAttach struct {
 	Many int `json:"many"`
 	Size int `json:"size"`
@@ -90,7 +90,7 @@ func (w *web) handleEspaceBoot(rw http.ResponseWriter, r *http.Request, s *sessi
 	lang := w.lang(r)
 	w.c.noteUserLang(lang) // Eriphe's lines follow it
 	b := espaceBoot{Lang: lang, Name: assistantName(), CSRF: s.CSRF, Strings: espaceWords(lang, assistantName()),
-		View: w.c.view(), Setup: w.setupState(), Attach: espaceAttach{Many: maxAttachments, Size: maxAttachmentSize},
+		View: w.c.view(), Setup: w.setupState(), Attach: espaceAttach{Many: maxAttached, Size: maxAttachedSize},
 		Voice: espaceVoice{Listen: w.c.voiceListen().on()}}
 	rw.Header().Set("Content-Type", "application/json")
 	rw.Header().Set("Cache-Control", "no-store")

@@ -142,7 +142,7 @@ var espaceStrings = map[string]map[string]string{
 		"espace.bar.withdraw":     "Retirer ce message",
 		"espace.bar.taken":        "Trop tard : {{name}} l'avait déjà lu.",
 		"espace.bar.cards":        "Ce qui attend ta réponse",
-		// Les fichiers joints au message (orb/Bar.tsx, attachments.go).
+		// Les fichiers joints au message (orb/Bar.tsx, message_files.go).
 		"espace.bar.attach":      "Joindre un fichier",
 		"espace.bar.attached":    "Pièces jointes",
 		"espace.bar.file.remove": "Retirer %s",
@@ -348,7 +348,7 @@ var espaceStrings = map[string]map[string]string{
 		"espace.bar.withdraw":     "Withdraw this message",
 		"espace.bar.taken":        "Too late: {{name}} had already read it.",
 		"espace.bar.cards":        "Waiting for your answer",
-		// The files attached to the message (orb/Bar.tsx, attachments.go).
+		// The files attached to the message (orb/Bar.tsx, message_files.go).
 		"espace.bar.attach":      "Attach a file",
 		"espace.bar.attached":    "Attachments",
 		"espace.bar.file.remove": "Remove %s",

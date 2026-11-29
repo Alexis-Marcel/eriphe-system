@@ -118,8 +118,9 @@ func TestWaitingMessagesWithdrawn(t *testing.T) {
 
 // The bar's message with files (orb/Bar.tsx): said to a node, it is the
 // node's; while it waits, the bar shows its files' names, a message of
-// files alone too; delivered, the brain's turn tells it of each file, to
-// read it with read_attachment.
+// files alone too; withdrawn, its files' nodes are archived, never
+// deleted; delivered, the brain's turn tells it of each file node, to read
+// it with node_read.
 func TestWaitingMessageWithFiles(t *testing.T) {
 	c, tw, csrf := waitingCore(t)
 	node := siteNode(t, c)
@@ -131,7 +132,7 @@ func TestWaitingMessageWithFiles(t *testing.T) {
 		t.Fatalf("files alone: %d %s", code, body)
 	}
 	msgs, _ := c.store.waitingMessages()
-	if len(msgs) != 2 || msgs[0].Node != node || len(msgs[0].Attachments) != 2 || msgs[1].Node != "" {
+	if len(msgs) != 2 || msgs[0].Node != node || len(msgs[0].Files) != 2 || msgs[1].Node != "" {
 		t.Fatalf("waiting: %+v", msgs)
 	}
 
@@ -146,13 +147,27 @@ func TestWaitingMessageWithFiles(t *testing.T) {
 		t.Errorf("files alone: %+v", w)
 	}
 
+	// Files alone withdrawn: the message goes, its file node is archived.
+	alone := msgs[1].Files[0].Node
+	if err := c.withdrawMessage(msgs[1].Seq); err != nil {
+		t.Fatal(err)
+	}
+	if sum, err := c.nodes.Get(alone); err != nil || sum.Archived.IsZero() {
+		t.Fatalf("the withdrawn message's file node: %+v %v", sum, err)
+	}
+	if f, _, err := c.nodes.NodeFile(alone); err != nil {
+		t.Fatalf("its file: %v", err)
+	} else {
+		f.Close()
+	}
+
 	turn := deliverNow(t, c)
-	for _, a := range msgs[0].Attachments {
-		if !strings.Contains(turn, "[pièce jointe "+a.ID) || !strings.Contains(turn, a.Name) {
-			t.Errorf("the brain is not told of %s:\n%s", a.Name, turn)
+	for _, f := range msgs[0].Files {
+		if !strings.Contains(turn, "[fichier joint : nœud "+f.Node) || !strings.Contains(turn, f.Name) {
+			t.Errorf("the brain is not told of %s:\n%s", f.Name, turn)
 		}
 	}
-	if !strings.Contains(turn, "Regarde ça.") || !strings.Contains(turn, "seul.md") {
+	if !strings.Contains(turn, "Regarde ça.") || strings.Contains(turn, "seul.md") {
 		t.Errorf("the turn given to the brain:\n%s", turn)
 	}
 }
