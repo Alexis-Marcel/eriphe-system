@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ import (
 
 // fakeMonitor is a catalog server whose state the test sets: status (a
 // read-only tool), rollback (a tool that acts), and a resource,
-// monitor://received (the mail server's mail://received).
+// monitor://received (like the mail server's mail://events).
 type fakeMonitor struct {
 	mu        sync.Mutex
 	state     string
@@ -36,10 +37,45 @@ type fakeMonitor struct {
 	opened    []string         // message and letter: tool:id of each call
 	// moveFails: move answers with this error, moving nothing.
 	moveFails string
+	// subscribable: it offers resources/subscribe; subs are the URIs its
+	// last session subscribed to, srv that session's server; refuses: it
+	// offers it but refuses each subscription, counted in refused.
+	subscribable bool
+	refuses      bool
+	refused      int
+	subs         map[string]bool
+	srv          *mcp.Server
 }
 
 func (m *fakeMonitor) server() *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "monitor", Version: "1"}, nil)
+	var opts *mcp.ServerOptions
+	m.mu.Lock()
+	if m.subscribable {
+		m.subs = map[string]bool{}
+		opts = &mcp.ServerOptions{
+			SubscribeHandler: func(_ context.Context, r *mcp.SubscribeRequest) error {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				if m.refuses {
+					m.refused++
+					return errors.New("no subscriptions here")
+				}
+				m.subs[r.Params.URI] = true
+				return nil
+			},
+			UnsubscribeHandler: func(_ context.Context, r *mcp.UnsubscribeRequest) error {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				delete(m.subs, r.Params.URI)
+				return nil
+			},
+		}
+	}
+	m.mu.Unlock()
+	s := mcp.NewServer(&mcp.Implementation{Name: "monitor", Version: "1"}, opts)
+	m.mu.Lock()
+	m.srv = s
+	m.mu.Unlock()
 	mcp.AddTool(s, &mcp.Tool{Name: "status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closedWorld}},
 		func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 			Service string `json:"service"`
@@ -236,6 +272,21 @@ func (m *fakeMonitor) server() *mcp.Server {
 			return nil, map[string]any{"text": "a page"}, nil
 		})
 	return s
+}
+
+// subscribed tells whether its last session subscribed to uri.
+func (m *fakeMonitor) subscribed(uri string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.subs[uri]
+}
+
+// updated says uri changed, to the sessions subscribed to it.
+func (m *fakeMonitor) updated(uri string) {
+	m.mu.Lock()
+	s := m.srv
+	m.mu.Unlock()
+	s.ResourceUpdated(context.Background(), &mcp.ResourceUpdatedNotificationParams{URI: uri})
 }
 
 // pollCore is a core with a brain lent the monitor server, a vault, and a

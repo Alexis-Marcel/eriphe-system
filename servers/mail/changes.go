@@ -4,21 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// What changed in the mail, for a client that keeps a view of it fresh:
-// the resource mail://changes says, for each cached folder of each
-// account, when the cache last saw it change (a message new or gone,
-// flags changed), wherever the change was made (another mail app, the
-// webmail, this server). A client subscribes to it (resources/subscribe)
-// and hears notifications/resources/updated at each change, as it does
-// for mail://received at each new message: eriphe-core reads its views of
-// the mail again then (core/README.md, Live blocks).
+// What changed in the mail, folder by folder: the resource mail://changes
+// says, for each cached folder of each account, when the cache last saw
+// it change (a message new or gone, flags changed), wherever the change
+// was made (another mail app, the webmail, this server), with counts but
+// no message. A client subscribes to it (resources/subscribe) and hears
+// notifications/resources/updated at each change; a monitor may read it
+// to tell that the mail changed at all. Which messages arrived in or left
+// an INBOX is mail://events (events.go).
 //
 //	{"folders": [{"account", "folder", "changed", "new", "gone", "flags"}]}
 //
@@ -71,9 +70,7 @@ func subscriptions() *mcp.ServerOptions {
 }
 
 // addChanges offers mail://changes, fed by the cache's changes (after
-// any OnChange set earlier: mail://received is listed first), and tells
-// the subscribers of each resource that changed: mail://changes at each
-// change, mail://received when a new message was listed there.
+// any OnChange set earlier), and tells its subscribers at each change.
 func addChanges(s *mcp.Server, m *Mailer, l *changesLog) {
 	prev := m.OnChange
 	m.OnChange = func(ch MailboxChange) {
@@ -84,9 +81,6 @@ func addChanges(s *mcp.Server, m *Mailer, l *changesLog) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		s.ResourceUpdated(ctx, &mcp.ResourceUpdatedNotificationParams{URI: changesURI})
-		if strings.EqualFold(ch.Folder, "INBOX") && len(ch.Added) > 0 {
-			s.ResourceUpdated(ctx, &mcp.ResourceUpdatedNotificationParams{URI: receivedURI})
-		}
 	}
 	s.AddResource(&mcp.Resource{URI: changesURI, Name: "changes", MIMEType: "application/json",
 		Description: "When each cached folder of each account last changed (a message new or gone, flags changed), wherever the change was made. Subscribe to it to hear each change."},

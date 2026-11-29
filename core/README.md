@@ -2311,7 +2311,7 @@ or several:
 | **Tool** (MCP, the catalog) | actions and reads, called by the brain or a skill, under the access grid | Home Assistant, mail, calendar, GitHub, Grafana |
 | **Input channel** | where the user talks to Eriphe: the conversation | the workspace, a messaging app (Telegram), Home Assistant's Assist |
 | **Output channel** | where Eriphe tells the user | push, a messaging app (Telegram), a speaker through Home Assistant's integration |
-| **Event source** | "something happened", which starts triggered skills | a [monitor](#monitors): one that polls a tool that does not tell (Grafana's alerts) or a server's resource (the mail received, `mail://received`), or one that listens on an incoming address any system calls (Grafana, a Home Assistant automation, a shortcut) |
+| **Event source** | "something happened", which starts triggered skills | a [monitor](#monitors): one that polls a tool that does not tell (Grafana's alerts) or a server's resource (the mail arrived and gone, `mail://events`), or one that listens on an incoming address any system calls (Grafana, a Home Assistant automation, a shortcut) |
 
 An input channel is **not** an event: what the user writes is the conversation, answered at once
 by the brain alone, with the user's authority (a message can be cited to apply a setting, a « oui »
@@ -2363,12 +2363,30 @@ change. The result is read as JSON (its structured content, else its text; a res
 **A resource** (`resource`, its URI, instead of `tool`, with no arguments) is what a server offers
 to be read rather than called. The server must be in the catalog and list it (`resources/list`,
 kept per server by the pool and listed again on `resources/list_changed`); a resource is only
-read, so it needs no access policy. The mail server's `mail://received` is the mail just received,
-`{"messages": [{"id", "account", "from", "subject", "date"}]}`: a monitor with `cond: new`,
-`path: messages`, `id: id` writes one `monitor.new` per message, its sender and subject in the
-item, so a skill follows the mail with `when: monitor.new key=mails`. The calendar server's
+read, so it needs no access policy. The mail server's `mail://events` is the recent movements of
+the inboxes, `{"events": [{"id", "kind", "message", "account", "from", "subject", "date"}]}`, one
+event per message arrived (`kind: added`) or gone, deleted or moved out from any mail app
+(`kind: gone`), each with its own id: a monitor with `cond: new`, `path: events`, `id: id` writes
+one `monitor.new` per event, its kind, sender and subject in the item, so a skill follows the
+mail with `when: monitor.new key=mails` and tells arrivals from departures by `kind`. The calendar server's
 `calendar://invitations` is the same for the invitations waiting for the user's answer
 (`path: invitations`, `id: id`; its title, start, organizer and event id in the item).
+
+**Told by its server** (`monitors_told.go`, `pool_follow.go`): a monitor on a resource does not
+only poll. While it is on, eriphe-core subscribes to its resource (`resources/subscribe`), and
+when the server says it was updated (`notifications/resources/updated`) the monitor looks at once
+instead of at its next poll. The look is the poll's: the same comparisons, the same second look
+half a minute later for `changed` and `cross`, the same checks before it and the same failure
+count; only when it looks changes. The poll stays, at `every` after the last look, for what a
+lost notification would miss. Bursts give one look: what the servers said between two passes of
+the loop is one look per monitor, and a monitor looks, told, once every 10 s at most
+(`monitorToldEvery`); told again within it, it looks when the 10 s are up. Told while a change
+waits for its second look, it does not look: that look keeps its half minute and reads the
+latest anyway. The pool keeps, per server, the resources followed (recomputed at each pass of
+the loop: paused, deleted or reading another resource, a monitor's is unsubscribed) and
+subscribes to them again on each new session. A server that does not offer subscriptions
+(`capabilities.resources.subscribe` false), or refuses one, is polled, with no event. A tool is
+never told: it cannot push. The mail server tells.
 
 - **Keyed by its name**, so a skill follows it with `when: monitor.changed key=getout-prod`. Its
   events are external unless its server is trusted, so the run they start is tainted.

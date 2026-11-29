@@ -222,8 +222,8 @@ func newServer(m *Mailer, version string) *mcp.Server {
 		}
 		return err
 	})
-	addReceived(s, m, &receivedLog{}) // received.go
-	addChanges(s, m, &changesLog{})   // changes.go, after: it tells received's subscribers too
+	addEvents(s, m, &eventsLog{})   // events.go
+	addChanges(s, m, &changesLog{}) // changes.go
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: ptr(false)}
 
 	tool(s, "list_accounts", "List the configured mail accounts.", ro,

@@ -28,8 +28,10 @@ import (
 //
 // A monitor that polls (way poll) has eriphe-core call one read-only tool
 // of the catalog itself, with fixed arguments, or read one of a catalog
-// server's resources (the mail server's mail://received), every 1 minute
-// to 1 day, without a model, and compare what it extracts with what it saw:
+// server's resources (the mail server's mail://events), every 1 minute
+// to 1 day, without a model, and compare what it extracts with what it saw
+// (a resource is also looked at as soon as its server says it changed,
+// when it can: monitors_told.go):
 //
 //   - new: the items of a list whose id was not seen give one monitor.new
 //     each;
@@ -347,33 +349,55 @@ func (c *core) pollWhy(s monitorSpec, ahead bool) string {
 	return ""
 }
 
-// runMonitors is the monitors' loop.
+// runMonitors is the monitors' loop. It wakes at its tick, when a server
+// says a resource changed, and when a told monitor may look again.
 func (c *core) runMonitors(ctx context.Context) {
 	tick := time.NewTicker(monitorsTickEvery)
 	defer tick.Stop()
+	wake := c.told.wakeup()
 	for {
 		now := c.notifyTime()
-		c.tickMonitors(ctx, now)
+		var later <-chan time.Time
+		if wait := c.tickMonitors(ctx, now); wait > 0 {
+			later = time.After(wait)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case <-wake:
+		case <-later:
 		}
 	}
 }
 
-// tickMonitors looks for each monitor whose time has come.
-func (c *core) tickMonitors(ctx context.Context, now time.Time) {
+// tickMonitors looks for each monitor whose time has come, or whose server
+// said its resource changed (monitors_told.go). It gives how long until a
+// told monitor may look, 0 when none waits.
+func (c *core) tickMonitors(ctx context.Context, now time.Time) time.Duration {
 	ms, err := c.monitors()
 	if err != nil {
 		log.Printf("monitors: %v", err)
-		return
+		return 0
 	}
+	c.told.take(ms)
+	c.followMonitorResources(ms)
+	var soonest time.Duration
 	for _, m := range ms {
-		if m.State == monitorOn && m.Spec.Way == wayPoll && !m.NextAt.After(now) {
-			c.lookMonitor(ctx, m, now)
+		if m.State != monitorOn || m.Spec.Way != wayPoll {
+			continue
 		}
+		told, left := c.told.due(m, now)
+		if left > 0 && (soonest == 0 || left < soonest) {
+			soonest = left
+		}
+		if !told && m.NextAt.After(now) {
+			continue
+		}
+		c.lookMonitor(ctx, m, now)
+		c.told.looked(m.ID, told, now)
 	}
+	return soonest
 }
 
 // lookMonitor calls a monitor's tool once and writes what changed.
@@ -1007,7 +1031,7 @@ type tryMonitorIn struct {
 }
 
 func registerMonitorTools(s *mcp.Server, c *core) {
-	tool(s, "write_monitor", "Propose a monitor, or a change of one: eriphe-core calls one read-only tool (or reads a resource) at an interval, without a model, and writes an event keyed by its name: monitor.changed, monitor.new (a new item of a list), monitor.crossed (a number past a limit, and back), monitor.failed then monitor.recovered. It only detects: a skill reacts (write_skill's when). For a tool that does not tell by itself, never a timed skill that calls it. Mail received: resource mail://received, cond new, path messages, id id; invitations: calendar://invitations, path invitations. Nothing looks before the user's yes on its card, which also approves a read on approval for its arguments, at every look.",
+	tool(s, "write_monitor", "Propose a monitor, or a change of one: eriphe-core calls one read-only tool (or reads a resource) at an interval, without a model, and writes an event keyed by its name: monitor.changed, monitor.new (a new item of a list), monitor.crossed (a number past a limit, and back), monitor.failed then monitor.recovered. It only detects: a skill reacts (write_skill's when). For a tool that does not tell by itself, never a timed skill that calls it. Mail arrived and gone: resource mail://events, cond new, path events, id id, one event per message arrived in or gone from the inbox, a skill tells which by its kind (added, gone); invitations: calendar://invitations, path invitations. Nothing looks before the user's yes on its card, which also approves a read on approval for its arguments, at every look.",
 		func(ctx context.Context, in writeMonitorIn) (map[string]any, error) {
 			spec, err := in.spec()
 			if err != nil {

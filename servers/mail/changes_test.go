@@ -12,7 +12,7 @@ import (
 )
 
 // A client that subscribed to mail://changes hears each change the cache
-// sees, wherever it was made, and mail://received's subscribers each new
+// sees, wherever it was made, and mail://events' subscribers each new
 // message; the resource says which folder changed, and when.
 func TestChangesNotified(t *testing.T) {
 	e := newEnv(t, rev2)
@@ -53,7 +53,7 @@ func TestChangesNotified(t *testing.T) {
 	if caps := cs.InitializeResult().Capabilities; caps.Resources == nil || !caps.Resources.Subscribe {
 		t.Fatalf("no subscriptions offered: %+v", caps.Resources)
 	}
-	for _, uri := range []string{changesURI, receivedURI} {
+	for _, uri := range []string{changesURI, eventsURI} {
 		if err := cs.Subscribe(ctx, &mcp.SubscribeParams{URI: uri}); err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +63,7 @@ func TestChangesNotified(t *testing.T) {
 	waitFor(t, "the notifications", func() bool {
 		mu.Lock()
 		defer mu.Unlock()
-		return slices.Contains(heard, changesURI) && slices.Contains(heard, receivedURI)
+		return slices.Contains(heard, changesURI) && slices.Contains(heard, eventsURI)
 	})
 	res, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: changesURI})
 	if err != nil {

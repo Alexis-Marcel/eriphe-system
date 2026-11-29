@@ -1546,7 +1546,7 @@ The device is the only client of the server's process, over the container's stdi
 and instructions), so several sessions of eriphe-core share one process. Caveats: the process sees
 one client, so whatever state it keeps between calls (a selected mailbox, a login, a working
 directory) is shared by every session; tools and resources are relayed (the mail server's
-`mail://received`, which a monitor reads), not prompts, resource templates, its
+`mail://events`, which a monitor reads), not prompts, resource templates, its
 notifications (progress, logs) or its requests (sampling, elicitation). The bridge outlives the
 container: during a restart a call fails ("restarting"), and when it is back the same sessions go
 on, its tools and resources listed again (`list_changed` if they changed). A request is 12 MiB at most (the SDK's default is 4 MiB): a call may carry one of a node's
