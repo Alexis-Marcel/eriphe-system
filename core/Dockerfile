@@ -9,6 +9,7 @@ COPY *.go *-prompt.md ./
 COPY web ./web
 COPY nodefile ./nodefile
 COPY nodestore ./nodestore
+COPY passage ./passage
 
 # The target's binary and the Mac's are separate stages, built at the same time.
 FROM src AS build
