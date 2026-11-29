@@ -37,7 +37,7 @@ import (
 // A title that may be someone else's words (written on an external node,
 // not trusted) is sent as it is with title_external, and the page marks it
 // so: it never looks like a trusted one, and nothing acts on it. A node's
-// goal is the brain's, never shown.
+// description is the brain's, never shown.
 
 func (w *web) graphRoutes(mux *webMux) {
 	mux.Handle("GET /espace", w.auth(w.handleHome)) // web_pages.go: after the wizard

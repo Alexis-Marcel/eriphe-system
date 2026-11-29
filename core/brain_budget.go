@@ -38,7 +38,7 @@ import (
 // it changed nothing.
 const (
 	// brainWriteRunes is the most text a node write of the brain's
-	// carries (node_open's title, goal and body; node_write's body;
+	// carries (node_open's title, description and body; node_write's body;
 	// node_edit's block or new text): a status line, a question and its
 	// answers fit; a whole page (the bench's mails page: 1,166 to 1,416
 	// runes, the owner's longer) is a task's work. It holds the turn's
@@ -180,7 +180,7 @@ func writtenRunes(name string, args map[string]any) int {
 	var keys []string
 	switch name {
 	case "node_open":
-		keys = []string{"title", "goal", "body"}
+		keys = []string{"title", "description", "body"}
 	case "node_write":
 		keys = []string{"body"}
 	case "node_edit":

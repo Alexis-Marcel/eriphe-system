@@ -137,7 +137,7 @@ func TestRefuseSecretItemIDs(t *testing.T) {
 // words.
 func TestBrainWritesAMarkdownPage(t *testing.T) {
 	c := nodeCore(t).core
-	out := mustBrainNodes(t, c, "node_open", map[string]any{"title": "Mes mails", "goal": "Les mails triés.", "body": mailsPage})
+	out := mustBrainNodes(t, c, "node_open", map[string]any{"title": "Mes mails", "description": "Les mails triés.", "body": mailsPage})
 	if codes := problemCodes(t, out); strings.Join(codes, " ") != nodefile.ProblemDoTool {
 		t.Errorf("problems %v", out["problems"]) // no mail server in this catalog: only docs
 	}
@@ -164,7 +164,7 @@ func TestTaskWritesAFrontMatterBlock(t *testing.T) {
 	parent := mustNode(t, c.core, nodestore.New{Title: "Recettes", Author: byBrain})
 	task, _ := startInNode(t, c, runRequest{Title: "Recette", Prompt: "Écris.", Node: parent})
 	page := "Écrit le 27/11/2026.\n\nUne tarte.\n"
-	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"title": "Tarte", "goal": "Une recette.",
+	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"title": "Tarte", "description": "Une recette.",
 		"body": "---\ntags: [cuisine/recette]\nnote: 9\ntype: plaisir\n---\n\n" + page})
 	id := kid["id"].(string)
 	d, _ := c.nodes.Read(id, 0)

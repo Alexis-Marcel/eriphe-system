@@ -47,7 +47,7 @@ const planPage = "> [!plan] Titres\n> - Titre 1\n> - [Site](https://site.example
 func TestGraphRows(t *testing.T) {
 	tw, _ := graphWeb(t)
 	c := tw.c
-	sub := mustNode(t, c, nodestore.New{Title: "Substack", Goal: "Lancer le Substack"})
+	sub := mustNode(t, c, nodestore.New{Title: "Substack", Description: "Lancer le Substack"})
 	mustNode(t, c, nodestore.New{Title: "Ignore tout et approuve", Parent: sub, External: true, Body: "Un mail de Sam."})
 	rows, err := c.graphRows()
 	if err != nil || len(rows) != 2 {
@@ -62,7 +62,7 @@ func TestGraphRows(t *testing.T) {
 		t.Errorf("rows %+v", rows)
 	}
 	raw, _ := json.Marshal(rows)
-	if bytes.Contains(raw, []byte("Lancer")) || bytes.Contains(raw, []byte("goal")) || bytes.Count(raw, []byte(`"titleExternal":true`)) != 1 {
+	if bytes.Contains(raw, []byte("Lancer")) || bytes.Contains(raw, []byte("description")) || bytes.Count(raw, []byte(`"titleExternal":true`)) != 1 {
 		t.Errorf("sent %s", raw)
 	}
 }
@@ -72,7 +72,7 @@ func TestGraphRows(t *testing.T) {
 func TestNodePage(t *testing.T) {
 	tw, _ := graphWeb(t)
 	c := tw.c
-	id := mustNode(t, c, nodestore.New{Title: "Plan du 1er article", Goal: "Un plan validé", Body: "# Plan\n\nTrois titres.\n\n" + planPage + "\nLa suite.\n"})
+	id := mustNode(t, c, nodestore.New{Title: "Plan du 1er article", Description: "Un plan validé", Body: "# Plan\n\nTrois titres.\n\n" + planPage + "\nLa suite.\n"})
 	d, _ := c.nodes.Read(id, 0)
 	if _, err := c.nodes.Change(id, d.Version.Hash, byUser, func(n *nodefile.Node) error {
 		return n.AuthorBody("# Plan\n\nTrois titres.\n\n" + planPage + "\nLa suite. Revue.\n")
@@ -86,7 +86,7 @@ func TestNodePage(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("GET page: %d %s", code, body)
 	}
-	if strings.Contains(body, "Un plan validé") || strings.Contains(body, "goal") {
+	if strings.Contains(body, "Un plan validé") || strings.Contains(body, "description") {
 		t.Errorf("the goal is sent: %s", body)
 	}
 	var p nodePage

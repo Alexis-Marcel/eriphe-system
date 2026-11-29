@@ -27,9 +27,9 @@ const (
 	// the most it gives.
 	nodeFindMax  = 30
 	nodeFindMost = 200
-	// nodeGoalMax is how much of a node's goal node_find and the brain's
+	// nodeDescriptionMax is how much of a node's description node_find and the brain's
 	// node list give.
-	nodeGoalMax = 200
+	nodeDescriptionMax = 200
 	// nodeFindTaint is what node_find makes the turn when it quotes words
 	// that may be someone else's.
 	nodeFindTaint = "node_find.external"
@@ -84,7 +84,7 @@ func (f nodeFound) MarshalJSON() ([]byte, error) {
 }
 
 // fixedFound are the fields of a node found, which no column replaces.
-var fixedFound = []string{"id", "title", "title_external", "goal", "status", "maintained", "parent", "changed", "done", "archived", "external", "withheld", "rank", "passages"}
+var fixedFound = []string{"id", "title", "title_external", "description", "status", "maintained", "parent", "changed", "done", "archived", "external", "withheld", "rank", "passages"}
 
 // passageFound is a passage of a node node_find gives: where it is
 // (node_read reads it at its anchor) and its words around those looked
@@ -192,7 +192,7 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, quoted bool, err err
 	homes := c.homeSkills()
 	for _, x := range xs {
 		f := c.foundNode(x, in.IncludeExternal, homes)
-		quoted = quoted || f.TitleExternal && f.Title != "" || x.External && f.Goal != ""
+		quoted = quoted || f.TitleExternal && f.Title != "" || x.External && f.Description != ""
 		if h, ok := hits[x.ID]; ok {
 			var q bool
 			f.Rank, f.Passages, q = foundPassages(h, in.IncludeExternal)

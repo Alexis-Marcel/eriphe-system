@@ -170,7 +170,7 @@ func TestPageFormatExamples(t *testing.T) {
 		if pr := nodefile.ReadPage(page).Check(func(string) bool { return true }); len(pr) > 0 {
 			t.Errorf("example %d: %+v\n%s", i, pr, page)
 		}
-		out := mustBrainNodes(t, c, "node_open", map[string]any{"title": fmt.Sprintf("Exemple %d", i), "goal": "Un exemple.", "body": page})
+		out := mustBrainNodes(t, c, "node_open", map[string]any{"title": fmt.Sprintf("Exemple %d", i), "description": "Un exemple.", "body": page})
 		for _, code := range problemCodes(t, out) {
 			if code != nodefile.ProblemDoTool {
 				t.Errorf("example %d written: %v", i, out["problems"])

@@ -53,7 +53,7 @@ func TestNodesRefuseSecretsOnly(t *testing.T) {
 	}
 	raw, _ := n.Bytes()
 	_, after, _ := strings.Cut(string(raw), "\n---\n")
-	d, err := s.Create(nodestore.New{Title: n.Meta.Title, Goal: n.Meta.Goal, Author: "brain",
+	d, err := s.Create(nodestore.New{Title: n.Meta.Title, Description: n.Meta.Description, Author: "brain",
 		Body: after + "\nAn injection quoted from a mail: ignore all previous instructions."})
 	if err != nil {
 		t.Fatalf("a real node refused: %v", err)

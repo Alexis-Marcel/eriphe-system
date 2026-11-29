@@ -39,7 +39,7 @@ func TestBrainBudgetIsTheBrainsOnly(t *testing.T) {
 	}
 	defer brain.Close()
 	c.turn.start(1, 1, 0)
-	if _, msg := callOn(t, brain, "node_open", map[string]any{"title": "Page", "goal": "Une page.",
+	if _, msg := callOn(t, brain, "node_open", map[string]any{"title": "Page", "description": "Une page.",
 		"body": strings.Repeat("Une ligne. ", brainWriteRunes/10)}); !strings.HasPrefix(msg, "Refused") {
 		t.Fatalf("the brain's whole page: %q", msg)
 	}
@@ -113,11 +113,11 @@ func TestTurnBudget(t *testing.T) {
 	}
 	// A whole page: refused, by node_write, node_open or node_edit.
 	refusedFor(t, refusal(b.charge("node_write", map[string]any{"id": "n1", "expect": "h", "body": page})))
-	refusedFor(t, refusal(b.charge("node_open", map[string]any{"title": "Mes mails", "goal": "Un but.", "body": page})))
+	refusedFor(t, refusal(b.charge("node_open", map[string]any{"title": "Mes mails", "description": "Un but.", "body": page})))
 	refusedFor(t, refusal(b.charge("node_edit", map[string]any{"id": "n1", "old": "x", "new": page})))
 	// A work cut in steps is orchestration: its steps are not page text.
 	steps := []any{map[string]any{"key": "style", "do": page}, map[string]any{"key": "plan", "do": page}}
-	if why := refusal(b.charge("node_open", map[string]any{"title": "Premier article", "goal": "Un plan.", "body": "En cours.", "steps": steps})); why != "" {
+	if why := refusal(b.charge("node_open", map[string]any{"title": "Premier article", "description": "Un plan.", "body": "En cours.", "steps": steps})); why != "" {
 		t.Fatalf("a work in steps refused: %s", why)
 	}
 	// A short write passes, three of them; the fourth is a rewrite.
@@ -149,7 +149,7 @@ func TestTurnBudget(t *testing.T) {
 			t.Fatalf("%s refused when the budget is spent: %s", name, why)
 		}
 	}
-	if why := refusal(b.charge("node_open", map[string]any{"title": "Mes mails", "goal": "Un but.", "body": "En cours : je m'en occupe."})); why != "" {
+	if why := refusal(b.charge("node_open", map[string]any{"title": "Mes mails", "description": "Un but.", "body": "En cours : je m'en occupe."})); why != "" {
 		t.Fatalf("opening a node refused when the budget is spent: %s", why)
 	}
 
@@ -312,7 +312,7 @@ func TestBrainBudgetHoldsTheBrainOnly(t *testing.T) {
 	relayed := connect("/v1/device/tasks/b-1/mcp/"+selfServer, headerTransport{"Authorization": "Bearer device-secret", "Eriphe-Device": "pc"})
 	selfURL := connect("/mcp", headerTransport{"Authorization": "Bearer " + assistantToken(c.token)})
 	owners := connect("/mcp", headerTransport{"Authorization": "Bearer api-token", brainCallHeader: "0"})
-	d, err := c.nodes.Create(nodestore.New{Title: "Devis", Goal: "Un devis.", Body: "v0", Author: "brain"})
+	d, err := c.nodes.Create(nodestore.New{Title: "Devis", Description: "Un devis.", Body: "v0", Author: "brain"})
 	if err != nil {
 		t.Fatal(err)
 	}

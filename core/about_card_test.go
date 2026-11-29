@@ -18,7 +18,7 @@ func siteNode(t *testing.T, c *core) string {
 	if c.nodes == nil {
 		openGraph(t, c)
 	}
-	d, err := c.nodes.Create(nodestore.New{Title: "Site en ligne", Goal: "Le site répond en https.", Body: "Il reste le certificat.\n\nLe reste du doc.", Author: byBrain})
+	d, err := c.nodes.Create(nodestore.New{Title: "Site en ligne", Description: "Le site répond en https.", Body: "Il reste le certificat.\n\nLe reste du doc.", Author: byBrain})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestAboutCard(t *testing.T) {
 	key := nodeRef(id)
 	card, st := c.aboutCard(key, 4000)
 	for _, want := range []string{
-		"Fiche de " + key, "- nœud " + id + " [running", "« Site en ligne » (but : « Le site répond en https. ») : Il reste le certificat.",
+		"Fiche de " + key, "- nœud " + id + " [running", "« Site en ligne » (description : « Le site répond en https. ») : Il reste le certificat.",
 		"Relancer Lina pour le site, point 1", "Relancer Lina pour le site, point 4",
 		"carte intention:", "Une idée à valider", "tirée d'un contenu extérieur, non citée",
 	} {

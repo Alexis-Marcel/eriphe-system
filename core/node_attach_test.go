@@ -19,7 +19,7 @@ func TestAttachmentToNodeMedia(t *testing.T) {
 	c := tw.c
 	photo := pngBytes(t)
 	a := attach(t, c, "chemise.png", photo)
-	id := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Chemise bleue", "aside": true})["id"].(string)
+	id := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Chemise bleue", "aside": true})["id"].(string)
 	out := mustBrainNodes(t, c, "node_set", map[string]any{"id": id, "props": map[string]any{"tags": []any{"vêtement"}, "couleur": "bleu", "photo": a.ID}})
 	src, _ := out["media"].(map[string]any)["photo"].(string)
 	name, ok := strings.CutPrefix(src, mediaScheme)
@@ -76,7 +76,7 @@ func TestAttachmentToNodeMedia(t *testing.T) {
 func TestAttachmentToNodeLimits(t *testing.T) {
 	tw, _ := graphWeb(t)
 	c := tw.c
-	id := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Tarte aux pommes", "aside": true})["id"].(string)
+	id := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Tarte aux pommes", "aside": true})["id"].(string)
 	pdf := attach(t, c, "recette.pdf", []byte("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"))
 	out := mustBrainNodes(t, c, "node_set", map[string]any{"id": id, "props": map[string]any{"recette": []any{pdf.ID}}})
 	kept, _ := out["media"].(map[string]any)["recette"].([]any)
@@ -127,7 +127,7 @@ func TestAttachmentToNodeLimits(t *testing.T) {
 	}
 	// From a channel the user did not trust: the turn is tainted, the node
 	// external.
-	other := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Autre", "aside": true})["id"].(string)
+	other := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Autre", "aside": true})["id"].(string)
 	stored, _ := c.store.attachment(photo.ID)
 	c.store.setMsgTaint(stored.Seq, channelTaint("Salon"))
 	mustBrainNodes(t, c, "node_set", map[string]any{"id": other, "props": map[string]any{"photo": photo.ID}})

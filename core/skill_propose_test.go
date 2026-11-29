@@ -80,7 +80,7 @@ func TestSkillUsesWithoutWhen(t *testing.T) {
 func TestTaskProposesItsSkill(t *testing.T) {
 	c := launchCore(t)
 	before := addCodeSkill(t, c)
-	node := mustNode(t, c, nodestore.New{Title: "Bug 12", Goal: "Le bug 12 corrigé."})
+	node := mustNode(t, c, nodestore.New{Title: "Bug 12", Description: "Le bug 12 corrigé."})
 	task, spec := launched(t, c, map[string]any{"ask": "Corrige le bug 12.", "skill": "code", "node": node,
 		"resources": []any{map[string]any{"kind": "tool", "ref": "notes"}}})
 	if !strings.Contains(spec.AppendSystemPrompt+spec.Prompt, skillProposeInstruction) {

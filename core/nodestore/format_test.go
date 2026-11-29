@@ -228,7 +228,7 @@ func TestFormat1LifetimeDropped(t *testing.T) {
 	for _, rebuilt := range []bool{false, true} {
 		e := newEnv(t)
 		s, _ := e.open(t)
-		d := mustCreate(t, s, New{Title: "Mails", Goal: "Les mails à traiter.", Body: "Rien de neuf."})
+		d := mustCreate(t, s, New{Title: "Mails", Description: "Les mails à traiter.", Body: "Rien de neuf."})
 		s.Close()
 		old := strings.Replace(string(d.Raw), "format: 4\n", "", 1)
 		old = strings.Replace(old, "goal:", "lifetime: standing\ngoal:", 1)

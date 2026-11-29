@@ -37,21 +37,21 @@ const taskNodeSchema = `CREATE TABLE IF NOT EXISTS task_nodes (
 
 func init() { extraSchema = append(extraSchema, taskNodeSchema) }
 
-// taskNodeGoalMax is the most runes of a task's node's goal, made from its
+// taskNodeDescriptionMax is the most runes of a task's node's description, made from its
 // contract's objective or its prompt's first line.
-const taskNodeGoalMax = 300
+const taskNodeDescriptionMax = 300
 
-// workGoal is the goal of the node a task or a step works in: its
+// workDescription is the description of the node a task or a step works in: its
 // contract's objective, else its prompt's first line.
-func workGoal(k *taskContract, prompt string) string {
-	goal := ""
+func workDescription(k *taskContract, prompt string) string {
+	desc := ""
 	if k != nil {
-		goal = k.Objective
+		desc = k.Objective
 	}
-	if goal == "" {
-		goal, _, _ = strings.Cut(strings.TrimSpace(prompt), "\n")
+	if desc == "" {
+		desc, _, _ = strings.Cut(strings.TrimSpace(prompt), "\n")
 	}
-	return truncate(oneLine(goal), taskNodeGoalMax)
+	return truncate(oneLine(desc), taskNodeDescriptionMax)
 }
 
 // taskNode is the node task works in; "" for none.
@@ -112,17 +112,17 @@ func (c *core) openTaskNode(t *TaskRow, r runRequest) error {
 		origin = &cp
 	}
 	nw := nodestore.New{Title: truncate(oneLine(title), nodefile.TitleMax-1), Parent: strings.TrimSpace(r.Node),
-		Goal: workGoal(r.Contract, r.Prompt), External: len(r.taint) > 0, OpenedBy: origin, Author: c.taskAuthor(t.ID)}
-	neutralGoal := fmt.Sprintf(tr(c.userLang(), "tasknode.goal"), t.ID)
-	if nw.Goal == "" { // no objective, no prompt: every node has a goal
-		nw.Goal = neutralGoal
+		Description: workDescription(r.Contract, r.Prompt), External: len(r.taint) > 0, OpenedBy: origin, Author: c.taskAuthor(t.ID)}
+	neutralDescription := fmt.Sprintf(tr(c.userLang(), "tasknode.description"), t.ID)
+	if nw.Description == "" { // no objective, no prompt: every node has a description
+		nw.Description = neutralDescription
 	}
-	// A title or a goal the filter refuses (« Renouvelle le token: expiré »)
-	// does not stop the task: its node goes with a neutral goal, then with a
+	// A title or a description the filter refuses (« Renouvelle le token: expiré »)
+	// does not stop the task: its node goes with a neutral description, then with a
 	// neutral title.
 	d, err := c.nodes.Create(nw)
 	if err != nil {
-		nw.Goal = neutralGoal
+		nw.Description = neutralDescription
 		d, err = c.nodes.Create(nw)
 	}
 	if err != nil {

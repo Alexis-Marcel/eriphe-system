@@ -45,7 +45,7 @@ func openGraph(t *testing.T, c *core) {
 // workNode is a node to cut in steps, with a goal or none.
 func workNode(t *testing.T, c *core, goal string) string {
 	t.Helper()
-	d, err := c.nodes.Create(nodestore.New{Title: "Le site", Goal: goal, Author: "brain"})
+	d, err := c.nodes.Create(nodestore.New{Title: "Le site", Description: goal, Author: "brain"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -616,14 +616,14 @@ func TestNodeOpenWithSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	mine := c.taskNode(task.ID)
-	if _, msg := callNodes(t, c, task.ID, "node_open", map[string]any{"title": "Pages", "goal": "Les pages sont écrites.",
+	if _, msg := callNodes(t, c, task.ID, "node_open", map[string]any{"title": "Pages", "description": "Les pages sont écrites.",
 		"steps": []any{map[string]any{"key": "a", "title": "A", "prompt": "Fais A.", "after": []any{"z"}}}}); !strings.Contains(msg, "no step of this plan") {
 		t.Fatalf("a bad plan: %q", msg)
 	}
 	if kids, _ := c.nodes.Children(mine); len(kids) != 0 {
 		t.Fatalf("a refused plan opened %d nodes", len(kids))
 	}
-	out := mustNodes(t, c, task.ID, "node_open", map[string]any{"title": "Pages", "goal": "Les pages sont écrites.", "budget_minutes": 45,
+	out := mustNodes(t, c, task.ID, "node_open", map[string]any{"title": "Pages", "description": "Les pages sont écrites.", "budget_minutes": 45,
 		"steps": []any{map[string]any{"key": "home", "title": "Accueil", "prompt": "Écris l'accueil."}}})
 	id := out["id"].(string)
 	steps, _ := out["steps"].(map[string]any)

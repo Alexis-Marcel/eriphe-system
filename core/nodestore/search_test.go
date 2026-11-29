@@ -19,7 +19,7 @@ func TestFindGivesThePassage(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.open(t)
 	defer s.Close()
-	a := mustCreate(t, s, New{Title: "Voyage", Goal: "Le récit du voyage", Body: threeSections})
+	a := mustCreate(t, s, New{Title: "Voyage", Description: "Le récit du voyage", Body: threeSections})
 	got, err := s.Find("girafe", false, 0)
 	if err != nil || len(got) != 1 || got[0].ID != a.Node.Meta.ID {
 		t.Fatalf("find = %+v, %v", got, err)
@@ -34,7 +34,7 @@ func TestFindGivesThePassage(t *testing.T) {
 	}
 	// Its title and goal are found at the node: no passage holds them.
 	if got, _ := s.Find("récit", false, 0); len(got) != 1 || len(got[0].Passages) != 0 || got[0].Rank <= 0 {
-		t.Errorf("by its goal: %+v", got)
+		t.Errorf("by its description: %+v", got)
 	}
 	// Its tags too.
 	setProps(t, s, a.Node.Meta.ID, map[string]any{"tags": []any{"voyage/afrique"}})
@@ -157,7 +157,7 @@ func TestFindAfterRebuild(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.open(t)
 	mustCreate(t, s, New{Title: "Voyage", Body: threeSections})
-	mustCreate(t, s, New{Title: "Girafes", Goal: "Tout sur les girafes", Body: "## Taille\nCinq mètres.\n"})
+	mustCreate(t, s, New{Title: "Girafes", Description: "Tout sur les girafes", Body: "## Taille\nCinq mètres.\n"})
 	before, err := s.Find("girafe", false, 0)
 	if err != nil || len(before) != 2 {
 		t.Fatalf("find = %+v, %v", before, err)

@@ -39,16 +39,16 @@ func IDOK(s string) bool { return idRe.MatchString(s) }
 type Meta struct {
 	// Format is code's: the format the file is written in (format.go); 1
 	// when the file does not say it, and never written while it is 1.
-	Format   int
-	ID       string
-	Title    string
-	Parent   string   // the parent's id, "" for a node at the top
-	Links    []string // ids of the nodes it links to
-	Goal     string   // what the node is for, never shown to the user
-	Created  time.Time
-	Done     time.Time // zero while not done
-	Archived time.Time // zero while not archived
-	External bool      // code's: the node holds someone else's words
+	Format      int
+	ID          string
+	Title       string
+	Parent      string   // the parent's id, "" for a node at the top
+	Links       []string // ids of the nodes it links to
+	Description string   // what the node is about, in one line
+	Created     time.Time
+	Done        time.Time // zero while not done
+	Archived    time.Time // zero while not archived
+	External    bool      // code's: the node holds someone else's words
 	// TitleTrusted is code's: on an external node, its title is not
 	// someone else's words (written by the user, or by an author not
 	// tainted, and unchanged since); never said on a node not external.
@@ -101,7 +101,7 @@ type Field struct {
 }
 
 // known are the front matter's fields, in the order they are written.
-var known = []string{"format", "id", "title", "parent", "links", "goal", "created", "done", "archived", "external", "title_trusted", "opened_by"}
+var known = []string{"format", "id", "title", "parent", "links", "description", "created", "done", "archived", "external", "title_trusted", "opened_by"}
 
 // Node is a node's file, parsed.
 type Node struct {
@@ -257,8 +257,8 @@ func decodeMeta(yml []byte) (m Meta, err error) {
 			err = v.Decode(&m.Parent)
 		case "links":
 			err = v.Decode(&m.Links)
-		case "goal":
-			err = v.Decode(&m.Goal)
+		case "description":
+			err = v.Decode(&m.Description)
 		case "created":
 			err = v.Decode(&m.Created)
 		case "done":
@@ -317,8 +317,8 @@ func encodeMeta(m Meta) ([]byte, error) {
 			if len(m.Links) > 0 {
 				v = m.Links
 			}
-		case "goal":
-			v = nonEmpty(m.Goal)
+		case "description":
+			v = nonEmpty(m.Description)
 		case "created":
 			v = m.Created
 		case "done":

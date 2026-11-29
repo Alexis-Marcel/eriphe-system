@@ -58,7 +58,7 @@ func TestBrainNodeEditNeedsID(t *testing.T) {
 	if d := schema.Properties["id"].Description; d == "" || strings.Contains(d, "leave it out") {
 		t.Errorf("id says %q", d)
 	}
-	id := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Liste de courses", "body": "Du pain."})["id"].(string)
+	id := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Liste de courses", "body": "Du pain."})["id"].(string)
 	mustBrainNodes(t, c, "node_edit", map[string]any{"id": id, "old": "pain", "new": "lait"})
 	if d, _ := c.nodes.Read(id, 0); d.Node.Text() != "Du lait." {
 		t.Errorf("edited %q", d.Node.Text())
@@ -74,13 +74,13 @@ func TestBrainNodeEditNeedsID(t *testing.T) {
 // wrote; the turn is about the node it named.
 func TestBrainNodeTools(t *testing.T) {
 	c := graphCore(t)
-	out := mustBrainNodes(t, c, "node_open", map[string]any{"title": "Devis des travaux", "goal": "Sam a trois devis.", "body": "Rien encore."})
+	out := mustBrainNodes(t, c, "node_open", map[string]any{"title": "Devis des travaux", "description": "Sam a trois devis.", "body": "Rien encore."})
 	id, _ := out["id"].(string)
 	if id == "" || c.turn.aboutNode() != id || !c.turn.wroteNode() {
 		t.Fatalf("open: %v, turn about %q", out, c.turn.aboutNode())
 	}
 	read := mustBrainNodes(t, c, "node_read", map[string]any{"id": id})
-	if read["body"] != "Rien encore." || read["goal"] != "Sam a trois devis." || read["hash"] == "" {
+	if read["body"] != "Rien encore." || read["description"] != "Sam a trois devis." || read["hash"] == "" {
 		t.Fatalf("read: %v", read)
 	}
 	hash := read["hash"].(string)
@@ -140,13 +140,13 @@ func TestBrainNodeTools(t *testing.T) {
 		t.Error("the brain archived a node")
 	}
 	// A parent that is not there.
-	if _, msg := brainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Enfant", "parent": "nothere"}); msg == "" {
+	if _, msg := brainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Enfant", "parent": "nothere"}); msg == "" {
 		t.Error("a child of a missing node")
 	}
 	// node_open has no lifetime to ask for (a node is maintained by a
 	// skill homed on it, never by a kind of its own); nothing is made.
 	n := len(mustGraph(t, c))
-	if _, msg := brainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Ma journée", "lifetime": "standing"}); msg == "" {
+	if _, msg := brainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Ma journée", "lifetime": "standing"}); msg == "" {
 		t.Error("a node_open with a lifetime")
 	}
 	if len(mustGraph(t, c)) != n {
@@ -177,14 +177,14 @@ func TestBrainNodeTextLinks(t *testing.T) {
 			t.Fatal("node_link is still a tool")
 		}
 	}
-	research := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "La recherche"})["id"].(string)
-	out := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Écrire l'article",
+	research := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "La recherche"})["id"].(string)
+	out := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Écrire l'article",
 		"body": "Voir [[La recherche]], puis [[Choisir l'angle]]. Écrire `[[Rien]]` pour lier."})
 	write := out["id"].(string)
 	if w, _ := out["links_waiting"].([]any); len(w) != 1 || w[0] != "Choisir l'angle" {
 		t.Fatalf("waiting links: %v", out)
 	}
-	angle := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Choisir l'angle", "parent": write, "aside": true})["id"].(string)
+	angle := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Choisir l'angle", "parent": write, "aside": true})["id"].(string)
 	read := mustBrainNodes(t, c, "node_read", map[string]any{"id": write})
 	links, _ := read["links"].([]any)
 	if len(links) != 2 || !slices.Contains(links, any(research)) || !slices.Contains(links, any(angle)) {
@@ -202,10 +202,10 @@ func TestBrainNodeSetShow(t *testing.T) {
 	c := graphCore(t)
 	var evs []journalEvent
 	c.subscribeEvents(func(e journalEvent) { evs = append(evs, e) })
-	id := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Garage", "body": "Rendez-vous pris jeudi."})["id"].(string)
-	other := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Voiture"})["id"].(string)
-	mustBrainNodes(t, c, "node_set", map[string]any{"id": id, "title": "Garage du jeudi", "goal": "La voiture est réparée."})
-	if d, _ := c.nodes.Read(id, 0); d.Node.Meta.Title != "Garage du jeudi" || d.Node.Meta.Goal != "La voiture est réparée." {
+	id := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Garage", "body": "Rendez-vous pris jeudi."})["id"].(string)
+	other := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Voiture"})["id"].(string)
+	mustBrainNodes(t, c, "node_set", map[string]any{"id": id, "title": "Garage du jeudi", "description": "La voiture est réparée."})
+	if d, _ := c.nodes.Read(id, 0); d.Node.Meta.Title != "Garage du jeudi" || d.Node.Meta.Description != "La voiture est réparée." {
 		t.Fatalf("set: %+v", d.Node.Meta)
 	}
 	for range 2 {
@@ -281,7 +281,7 @@ func TestBrainNodeTaint(t *testing.T) {
 	if _, _, _, tainted := c.turn.snapshot(); len(tainted) == 0 {
 		t.Fatal("reading an external node did not taint the turn")
 	}
-	mine := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Réponse au mail"})["id"].(string)
+	mine := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Réponse au mail"})["id"].(string)
 	if sum, _ := c.nodes.Get(mine); !sum.External {
 		t.Error("a node opened in a tainted turn is not external")
 	}
@@ -295,7 +295,7 @@ func TestSubjectKeepsTheBrainsTitle(t *testing.T) {
 	c := graphCore(t)
 	seq, _ := c.store.addUserMessage("tu peux suivre et gérer mes journées ?", nil, "")
 	c.turn.start(int(seq), int(seq), 0)
-	clean := mustBrainNodes(t, c, "node_open", map[string]any{"title": "Ma journée", "goal": "Suivre et gérer ses journées"})
+	clean := mustBrainNodes(t, c, "node_open", map[string]any{"title": "Ma journée", "description": "Suivre et gérer ses journées"})
 	if clean["title_by"] != nil {
 		t.Errorf("code titled it: %v", clean)
 	}
@@ -303,7 +303,7 @@ func TestSubjectKeepsTheBrainsTitle(t *testing.T) {
 		t.Fatalf("opened in a clean turn: %+v", sum)
 	}
 	c.turn.taint("mcp__eriphe-mail__read") // a mail read in the turn
-	opened := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Mes rendez-vous", "body": "Trois rendez-vous."})
+	opened := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Mes rendez-vous", "body": "Trois rendez-vous."})
 	sum, _ := c.nodes.Get(opened["id"].(string))
 	if sum.Title != "Mes rendez-vous" || !sum.External || !sum.TitleExternal() {
 		t.Fatalf("opened after a read: %+v (title external %v)", sum, sum.TitleExternal())
@@ -318,7 +318,7 @@ func TestSubjectKeepsTheBrainsTitle(t *testing.T) {
 // node external, never its title (#666's rule, the prompt's order).
 func TestSubjectOpenedFirstKeepsItsTitle(t *testing.T) {
 	c := graphCore(t)
-	id := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Gérer ma journée", "body": "Ce qui t'attend aujourd'hui."})["id"].(string)
+	id := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Gérer ma journée", "body": "Ce qui t'attend aujourd'hui."})["id"].(string)
 	if sum, _ := c.nodes.Get(id); sum.External || sum.TitleExternal() {
 		t.Fatalf("opened in a clean turn: %+v", sum)
 	}
@@ -344,10 +344,10 @@ func TestSubjectOpenedFirstKeepsItsTitle(t *testing.T) {
 // and finds them with archived.
 func TestArchiveCascadesFindFinds(t *testing.T) {
 	c := graphCore(t)
-	top := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Déménagement"})["id"].(string)
-	kid := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Cartons du déménagement", "parent": top})["id"].(string)
-	grand := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Scotch du déménagement", "parent": kid})["id"].(string)
-	keep := mustBrainNodes(t, c, "node_open", map[string]any{"goal": "Un but.", "title": "Déménagement du bureau"})["id"].(string)
+	top := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Déménagement"})["id"].(string)
+	kid := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Cartons du déménagement", "parent": top})["id"].(string)
+	grand := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Scotch du déménagement", "parent": kid})["id"].(string)
+	keep := mustBrainNodes(t, c, "node_open", map[string]any{"description": "Un but.", "title": "Déménagement du bureau"})["id"].(string)
 	c.cardRaisedFor(nodeRef(kid), "card:1")
 	if err := c.archiveNode(context.Background(), top, byUser); err != nil {
 		t.Fatal(err)

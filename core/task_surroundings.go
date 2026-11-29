@@ -11,15 +11,15 @@ import (
 // A task's surroundings (#766): its node's place in the graph, which code adds
 // to the first prompt of every worker task with a node (startTask), a
 // skill's run in its home node too. Short and capped: its node (title,
-// goal), the chain of its ancestors (title, goal), and an index of its
-// children, links and backlinks (id, status, title, goal); for a task in a
+// description), the chain of its ancestors (title, description), and an index of its
+// children, links and backlinks (id, status, title, description); for a task in a
 // node of its own (the brain's), its parent's other children and links
 // too, the subject it works for (#767). Nothing else:
 // nothing about the user; the task reads more with node_read
 // and node_find when its work needs it (task_nodes.go).
 //
 // It quotes no one else's words: a title that may be (written after an
-// external read) is named, not quoted, and an external node's goal is
+// external read) is named, not quoted, and an external node's description is
 // left out, as node_find gives them (foundNode). The task reads them with
 // node_read, which taints it.
 
@@ -31,9 +31,9 @@ const (
 	aroundAncestors = 8
 	// aroundIndexMost is how many nodes of each index (children, links,
 	// backlinks) it looks at, at most.
-	aroundIndexMost = 100
-	aroundTitleMax  = 120
-	aroundGoalMax   = 160
+	aroundIndexMost      = 100
+	aroundTitleMax       = 120
+	aroundDescriptionMax = 160
 )
 
 // aroundSection is one of its indexes.
@@ -200,9 +200,9 @@ func (c *core) surroundings(id string, beside bool) string {
 // aroundMoreRoom is what a section keeps for its « … n more » line.
 const aroundMoreRoom = 80
 
-// aroundLine is a node in a line: id, status, title and goal. A title
+// aroundLine is a node in a line: id, status, title and description. A title
 // that may be someone else's words is named, not quoted; an external
-// node's goal is left out.
+// node's description is left out.
 func aroundLine(x nodestore.Summary, status string) string {
 	if status == "" {
 		status = nodeIdle
@@ -214,8 +214,8 @@ func aroundLine(x nodestore.Summary, status string) string {
 	switch {
 	case x.External:
 		line += " (it may hold someone else's words)"
-	case strings.TrimSpace(x.Goal) != "":
-		line += " — goal: " + truncate(packQuote(oneLine(x.Goal)), aroundGoalMax)
+	case strings.TrimSpace(x.Description) != "":
+		line += " — description: " + truncate(packQuote(oneLine(x.Description)), aroundDescriptionMax)
 	}
 	return line
 }
