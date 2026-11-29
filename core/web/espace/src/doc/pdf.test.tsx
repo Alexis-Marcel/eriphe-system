@@ -23,11 +23,11 @@ const shown = vi.fn(async (_data: ArrayBuffer, box: HTMLElement) => {
 const stopped = vi.fn();
 vi.mock("./pdf", () => ({ showPdf: (d: ArrayBuffer, b: HTMLElement) => shown(d, b) }));
 
-const pdfSrc = "/espace/media?u=media%3An1%2Fmed_1.pdf&s=x";
+const pdfSrc = "/espace/media?u=file%3Af1%2Fa.pdf&s=x";
 const page = {
   props: [
-    { key: "photo", value: "media:med_2.png", kind: "text", media: [{ src: "/espace/media?u=media%3An1%2Fmed_2.png&s=y", image: true }] },
-    { key: "recette", value: "media:med_1.pdf", kind: "text", media: [{ src: pdfSrc, image: false }] },
+    { key: "photo", value: "[[photo]]", kind: "text", media: [{ src: "/espace/media?u=file%3Af2%2Fb.png&s=y", image: true }] },
+    { key: "recette", value: "[[recette]]", kind: "text", media: [{ src: pdfSrc, image: false }] },
   ],
 } as unknown as NodePage;
 

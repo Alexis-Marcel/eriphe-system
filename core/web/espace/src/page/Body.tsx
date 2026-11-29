@@ -139,13 +139,23 @@ function Block({ b, after }: { b: MdBlock; after?: MdBlock[] }) {
       const date = b.when ? dayOf(b.when, ctx.year) : undefined;
       return <QuoteView text={<Lines text={b.text ?? ""} ln={b.line} />} from={b.from} date={date} written={date ? undefined : b.when} />;
     }
-    case "embed":
+    case "embed": {
+      // A node that carries an image shows it; any other embed (a node, a
+      // PDF, a recording) is a link to it until its file page.
+      const to = b.name ? ctx.wiki?.find(b.name) : undefined;
+      if (to?.file?.image && !to.archived)
+        return (
+          <p className="md-embed md-embed-image">
+            <img src={to.file.src} alt={to.title} loading="lazy" />
+          </p>
+        );
       return (
         <p className="md-embed">
-          <Icon name="note" />
+          <Icon name={to?.file ? "document" : "note"} />
           {inline(`[[${b.name}]]`, { newTab: ctx.newTab, wiki: ctx.wiki }, `e${b.line}`)}
         </p>
       );
+    }
     case "rule":
       return <hr className="a2-divider" />;
   }
