@@ -2372,6 +2372,23 @@ mail with `when: monitor.new key=mails` and tells arrivals from departures by `k
 `calendar://invitations` is the same for the invitations waiting for the user's answer
 (`path: invitations`, `id: id`; its title, start, organizer and event id in the item).
 
+**Told by its server** (`monitors_told.go`, `pool_follow.go`): a monitor on a resource does not
+only poll. While it is on, eriphe-core subscribes to its resource (`resources/subscribe`), and
+when the server says it was updated (`notifications/resources/updated`) the monitor looks at once
+instead of at its next poll. The look is the poll's: the same comparisons, the same second look
+half a minute later for `changed` and `cross`, the same checks before it and the same failure
+count; only when it looks changes. The poll stays, at `every` after the last look, for what a
+lost notification would miss. Bursts give one look: what the servers said between two passes of
+the loop is one look per monitor, and a monitor looks, told, once every 10 s at most
+(`monitorToldEvery`); told again within it, it looks when the 10 s are up. Told while a change
+waits for its second look, it does not look: that look keeps its half minute and reads the
+latest anyway. The pool keeps, per server, the resources followed (recomputed at each pass of
+the loop: paused, deleted or reading another resource, a monitor's is unsubscribed) and
+subscribes to them again on each new session. A server that does not offer subscriptions
+(`capabilities.resources.subscribe` false), or refuses one, is polled, with no event. A tool is
+never told: it cannot push. The mail server tells, so a monitor on its mail received sees a mail
+within seconds.
+
 - **Keyed by its name**, so a skill follows it with `when: monitor.changed key=getout-prod`. Its
   events are external unless its server is trusted, so the run they start is tainted.
 - **Reads only, approved by its yes**: the tool must be read-only by its own annotation, in the

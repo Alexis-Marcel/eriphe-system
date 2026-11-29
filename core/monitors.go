@@ -29,7 +29,9 @@ import (
 // A monitor that polls (way poll) has eriphe-core call one read-only tool
 // of the catalog itself, with fixed arguments, or read one of a catalog
 // server's resources (the mail server's mail://events), every 1 minute
-// to 1 day, without a model, and compare what it extracts with what it saw:
+// to 1 day, without a model, and compare what it extracts with what it saw
+// (a resource is also looked at as soon as its server says it changed,
+// when it can: monitors_told.go):
 //
 //   - new: the items of a list whose id was not seen give one monitor.new
 //     each;
@@ -347,33 +349,55 @@ func (c *core) pollWhy(s monitorSpec, ahead bool) string {
 	return ""
 }
 
-// runMonitors is the monitors' loop.
+// runMonitors is the monitors' loop. It wakes at its tick, when a server
+// says a resource changed, and when a told monitor may look again.
 func (c *core) runMonitors(ctx context.Context) {
 	tick := time.NewTicker(monitorsTickEvery)
 	defer tick.Stop()
+	wake := c.told.wakeup()
 	for {
 		now := c.notifyTime()
-		c.tickMonitors(ctx, now)
+		var later <-chan time.Time
+		if wait := c.tickMonitors(ctx, now); wait > 0 {
+			later = time.After(wait)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case <-wake:
+		case <-later:
 		}
 	}
 }
 
-// tickMonitors looks for each monitor whose time has come.
-func (c *core) tickMonitors(ctx context.Context, now time.Time) {
+// tickMonitors looks for each monitor whose time has come, or whose server
+// said its resource changed (monitors_told.go). It gives how long until a
+// told monitor may look, 0 when none waits.
+func (c *core) tickMonitors(ctx context.Context, now time.Time) time.Duration {
 	ms, err := c.monitors()
 	if err != nil {
 		log.Printf("monitors: %v", err)
-		return
+		return 0
 	}
+	c.told.take(ms)
+	c.followMonitorResources(ms)
+	var soonest time.Duration
 	for _, m := range ms {
-		if m.State == monitorOn && m.Spec.Way == wayPoll && !m.NextAt.After(now) {
-			c.lookMonitor(ctx, m, now)
+		if m.State != monitorOn || m.Spec.Way != wayPoll {
+			continue
 		}
+		told, left := c.told.due(m, now)
+		if left > 0 && (soonest == 0 || left < soonest) {
+			soonest = left
+		}
+		if !told && m.NextAt.After(now) {
+			continue
+		}
+		c.lookMonitor(ctx, m, now)
+		c.told.looked(m.ID, told, now)
 	}
+	return soonest
 }
 
 // lookMonitor calls a monitor's tool once and writes what changed.

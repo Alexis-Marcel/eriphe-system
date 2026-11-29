@@ -36,10 +36,38 @@ type fakeMonitor struct {
 	opened    []string         // message and letter: tool:id of each call
 	// moveFails: move answers with this error, moving nothing.
 	moveFails string
+	// subscribable: it offers resources/subscribe; subs are the URIs its
+	// last session subscribed to, srv that session's server.
+	subscribable bool
+	subs         map[string]bool
+	srv          *mcp.Server
 }
 
 func (m *fakeMonitor) server() *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "monitor", Version: "1"}, nil)
+	var opts *mcp.ServerOptions
+	m.mu.Lock()
+	if m.subscribable {
+		m.subs = map[string]bool{}
+		opts = &mcp.ServerOptions{
+			SubscribeHandler: func(_ context.Context, r *mcp.SubscribeRequest) error {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				m.subs[r.Params.URI] = true
+				return nil
+			},
+			UnsubscribeHandler: func(_ context.Context, r *mcp.UnsubscribeRequest) error {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				delete(m.subs, r.Params.URI)
+				return nil
+			},
+		}
+	}
+	m.mu.Unlock()
+	s := mcp.NewServer(&mcp.Implementation{Name: "monitor", Version: "1"}, opts)
+	m.mu.Lock()
+	m.srv = s
+	m.mu.Unlock()
 	mcp.AddTool(s, &mcp.Tool{Name: "status", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closedWorld}},
 		func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 			Service string `json:"service"`
@@ -236,6 +264,21 @@ func (m *fakeMonitor) server() *mcp.Server {
 			return nil, map[string]any{"text": "a page"}, nil
 		})
 	return s
+}
+
+// subscribed tells whether its last session subscribed to uri.
+func (m *fakeMonitor) subscribed(uri string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.subs[uri]
+}
+
+// updated says uri changed, to the sessions subscribed to it.
+func (m *fakeMonitor) updated(uri string) {
+	m.mu.Lock()
+	s := m.srv
+	m.mu.Unlock()
+	s.ResourceUpdated(context.Background(), &mcp.ResourceUpdatedNotificationParams{URI: uri})
 }
 
 // pollCore is a core with a brain lent the monitor server, a vault, and a
