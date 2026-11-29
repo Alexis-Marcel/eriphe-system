@@ -198,7 +198,8 @@ Search finds, and `node_read` reads, a node's content by passages, each at its a
 
 A heading matches whatever its case, accents or runs of spaces, as a link's name does. A heading
 met twice in a page is told apart by the nearest heading above it that differs, as Obsidian
-writes it: `#Section 3#Détail`; `#Détail` names the first. Reading a section reads the sections
+writes it: `#Section 3#Détail`; `#Détail` names the first; when no heading above tells it apart,
+it is at its line, `#l=12`. Reading a section reads the sections
 under it too. A heading inside a callout or a fenced block starts no section. An anchor `#l=N`
 also reads, in a page, the section that holds line N.
 

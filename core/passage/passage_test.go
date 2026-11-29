@@ -54,6 +54,18 @@ func TestMarkdownSections(t *testing.T) {
 	}
 }
 
+// Two headings of a name that no heading above tells apart: the second is
+// at its line, and read there.
+func TestMarkdownSameHeadings(t *testing.T) {
+	ps := Markdown("## Notes\nun\n\n## Notes\ndeux\n")
+	if len(ps) != 2 || ps[0].Anchor != "#Notes" || ps[1].Anchor != "#l=4" {
+		t.Fatalf("anchors = %+v", Outline(ps))
+	}
+	if text, _, _, ok := At(ps, ps[1].Anchor); !ok || text != "## Notes\ndeux\n" {
+		t.Errorf("At(#l=4) = %q", text)
+	}
+}
+
 func TestAt(t *testing.T) {
 	ps := Markdown(page)
 	for _, c := range []struct {

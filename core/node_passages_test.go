@@ -100,6 +100,14 @@ func TestNodeReadOutline(t *testing.T) {
 	if sum, _ := c.nodes.Get(short); !slices.Contains(sum.Links, id) {
 		t.Errorf("[[Carnet#Jour 2]] does not link Carnet: %v", sum.Links)
 	}
+	// Its page resolves it as written: the workspace opens Carnet.
+	p, err := (&web{c: c}).nodePageOf(short, 0, "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := p.Refs["Carnet#Jour 2"]; !ok || r.ID != id {
+		t.Errorf("page refs: %+v", p.Refs)
+	}
 }
 
 // An external node's passages say where they are, not its words, unless
