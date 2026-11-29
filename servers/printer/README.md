@@ -45,6 +45,10 @@ names the file (`media:<node id>/<name>`), and eriphe-core sends its bytes as a 
 server takes a PDF, a JPEG or a PNG, recognised by its bytes, 8 MiB at most (a node's file is 5 MiB at most); over HTTP a call's body may weigh 12 MiB. It refuses anything
 else, or a `document` that is not a `data:` URI.
 
+A printer asleep is woken by the request itself: its network stays awake. A printer that is off
+answers nothing; after 10 seconds the tools say it cannot be reached (« it is off, or no longer at
+this address »). Nothing can switch it on over the network.
+
 `print` refuses before sending anything when the printer is stopped (with its own message, such as
 « plus de papier »), when it does not print the sides asked, or when it reads none of the formats
 this server sends. `print` also carries `eriphe/says`, the sentence of its card

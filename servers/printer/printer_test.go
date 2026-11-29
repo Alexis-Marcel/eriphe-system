@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -139,6 +140,20 @@ func TestStatus(t *testing.T) {
 	}
 	if f.path != "/ipp/print" {
 		t.Errorf("asked at %q", f.path)
+	}
+}
+
+// A printer that is off is said to be unreachable, in seconds.
+func TestPrinterOff(t *testing.T) {
+	f := newFakePrinter(t, laserAttrs()...)
+	f.srv.Close() // nothing listens at its address any more
+	start := time.Now()
+	_, err := printers(t, nil, f).Status(context.Background(), "")
+	if err == nil || !strings.Contains(err.Error(), "cannot be reached: it is off") {
+		t.Fatalf("err %v", err)
+	}
+	if time.Since(start) > dialTimeout {
+		t.Errorf("took %v", time.Since(start))
 	}
 }
 

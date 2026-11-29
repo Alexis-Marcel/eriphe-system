@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -332,6 +333,10 @@ type ippClient struct {
 	http     *http.Client
 }
 
+// dialTimeout bounds reaching a printer: one on the network answers at once,
+// even asleep (its network stays awake and a job wakes it).
+var dialTimeout = 10 * time.Second
+
 // newIPPClient checks a printer's address: ipp:// (HTTP, port 631 by
 // default) or ipps:// (TLS). Printers on a home network carry a
 // certificate they made themselves: it is not checked.
@@ -361,6 +366,9 @@ func newIPPClient(raw string, timeout time.Duration) (*ippClient, error) {
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = nil
+	// a printer that is off answers nothing: say so in seconds, not after
+	// the whole exchange's time
+	tr.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
 	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // a printer's own certificate
 	c := &ippClient{uri: u.String(), endpoint: endpoint.String(), http: &http.Client{Transport: tr, Timeout: timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
@@ -382,6 +390,10 @@ func (c *ippClient) do(ctx context.Context, r request, doc []byte) (response, er
 	req.Header.Set("Content-Type", "application/ipp")
 	res, err := c.http.Do(req)
 	if err != nil {
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return response{}, fmt.Errorf("the printer at %s cannot be reached: it is off, or no longer at this address (%v)", req.URL.Host, op.Err)
+		}
 		return response{}, fmt.Errorf("the printer does not answer: %w", err)
 	}
 	defer res.Body.Close()
