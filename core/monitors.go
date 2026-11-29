@@ -28,7 +28,7 @@ import (
 //
 // A monitor that polls (way poll) has eriphe-core call one read-only tool
 // of the catalog itself, with fixed arguments, or read one of a catalog
-// server's resources (the mail server's mail://received), every 1 minute
+// server's resources (the mail server's mail://events), every 1 minute
 // to 1 day, without a model, and compare what it extracts with what it saw:
 //
 //   - new: the items of a list whose id was not seen give one monitor.new
