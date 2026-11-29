@@ -453,3 +453,28 @@ func TestBackupRefusesACorruptFile(t *testing.T) {
 		t.Error("the corrupt copy is in the mirror")
 	}
 }
+
+// FileExt tells the extension a file is stored under from its bytes,
+// and from its name where they do not tell.
+func TestFileExt(t *testing.T) {
+	for _, c := range []struct {
+		name, head, want string
+	}{
+		{"a.txt", "\x89PNG\r\n\x1a\nrest", "png"},
+		{"notes.md", "# Notes", "md"},
+		{"notes.MARKDOWN", "# Notes", "md"},
+		{"data.csv", "a,b\n", "txt"},
+		{"voice.m4a", "\x00\x00\x00\x20ftypisom", "m4a"},
+		{"voice", "\x00\x00\x00\x20ftypM4A ", "m4a"},
+		{"clip.MOV", "\x00\x00\x00\x14ftypisom", "mov"},
+		{"clip", "\x00\x00\x00\x14ftypqt  ", "mov"},
+		{"clip", "\x00\x00\x00\x18ftypisom", "mp4"},
+		{"logo.svg", `<svg xmlns="http://www.w3.org/2000/svg"></svg>`, ""},
+		{"empty.txt", "", ""},
+	} {
+		got, err := FileExt([]byte(c.head), c.name)
+		if got != c.want || (c.want == "") != (err != nil) {
+			t.Errorf("%s: %q %v, want %q", c.name, got, err, c.want)
+		}
+	}
+}

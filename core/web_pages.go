@@ -276,15 +276,22 @@ func (w *web) handleSend(rw http.ResponseWriter, r *http.Request, s *session) {
 		http.Error(rw, "message too long", http.StatusRequestEntityTooLarge)
 		return
 	}
-	atts, err := w.c.store.saveAttachments(files)
+	in, err := checkMessageFiles(files)
 	if err != nil {
 		w.sendError(rw, r, err)
 		return
 	}
-	// Said to a node, it belongs to it (node_turn.go).
-	seq, err := w.c.store.addUserMessage(text, atts, w.c.nodeSaid(r.PostFormValue("node")))
+	// Said to a node, it belongs to it (node_turn.go), and so do its
+	// files, each a file node on arrival (message_files.go): the user's own.
+	node := w.c.nodeSaid(r.PostFormValue("node"))
+	kept, err := w.c.keepMessageFiles(in, node, false)
 	if err != nil {
-		w.c.store.removeAttachments(atts)
+		w.sendError(rw, r, err)
+		return
+	}
+	seq, err := w.c.store.addUserMessage(text, kept, node)
+	if err != nil {
+		w.c.archiveMessageFiles(kept)
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
 	}

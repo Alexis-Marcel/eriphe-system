@@ -15,9 +15,10 @@ import (
 // idle hands it everything that waits, in one turn (deliverConversation,
 // brain.go). Until then it is the user's still: the workspace's bar shows
 // each above it, with a clock (orbEvent's waiting), and the user may
-// withdraw one. A message withdrawn is deleted, its attachments with it:
-// the brain never reads it, and the conversation it sees keeps no trace of
-// it; the log keeps a line.
+// withdraw one. A message withdrawn is deleted: the brain never reads it,
+// and the conversation it sees keeps no trace of it; the log keeps a
+// line. Its files' nodes are archived, the user's gesture (a node is never
+// deleted).
 //
 // Withdrawing races the delivery: both hold c.delivering, so a message is
 // either in the turn the brain is given or withdrawn, never both. A
@@ -35,7 +36,7 @@ var (
 const waitingFresh = 2 * time.Second
 
 // waitingLine is a message of the user's that waits for Eriphe, as the
-// bar shows it: its seq, its text, the names of its attachments, and the
+// bar shows it: its seq, its text, the names of its files, and the
 // node it was said to, with that node's title.
 type waitingLine struct {
 	Seq   int      `json:"seq"`
@@ -65,8 +66,8 @@ func (c *core) waiting(thinking bool) []waitingLine {
 			continue
 		}
 		l := waitingLine{Seq: m.Seq, Text: truncate(m.Text, askedMax), Node: m.Node}
-		for _, a := range m.Attachments {
-			l.Files = append(l.Files, a.Name)
+		for _, f := range m.Files {
+			l.Files = append(l.Files, f.Name)
 		}
 		if m.Node != "" {
 			l.Title = c.shownNodeTitle(m.Node)
@@ -106,19 +107,18 @@ func (c *core) withdrawMessage(seq int) error {
 	if c.store.cardAnswer(seq) != "" {
 		return errMessageTaken // its yes or no decided a card already
 	}
-	atts, err := c.store.withdrawMessage(seq)
+	files, err := c.store.withdrawMessage(seq)
 	if err != nil {
 		return err
 	}
-	c.store.removeAttachments(atts)
+	c.archiveMessageFiles(files)
 	log.Printf("message #%d withdrawn by the user before Eriphe read it", seq)
 	return nil
 }
 
 // withdrawMessage deletes message seq, the user's and undelivered, with
-// its attachments' rows and its taint, at once: the attachments it had,
-// for their files.
-func (s *Store) withdrawMessage(seq int) ([]Attachment, error) {
+// its files' rows, at once: the files it had, for their nodes.
+func (s *Store) withdrawMessage(seq int) ([]MessageFile, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -133,27 +133,27 @@ func (s *Store) withdrawMessage(seq int) ([]Attachment, error) {
 	case delivered:
 		return nil, errMessageTaken
 	}
-	rows, err := tx.Query(`SELECT id, seq, name, type, size FROM attachments WHERE seq = ?`, seq)
+	rows, err := tx.Query(`SELECT seq, node, name, type, size FROM message_files WHERE seq = ?`, seq)
 	if err != nil {
 		return nil, err
 	}
-	var atts []Attachment
+	var files []MessageFile
 	for rows.Next() {
-		var a Attachment
-		if err := rows.Scan(&a.ID, &a.Seq, &a.Name, &a.Type, &a.Size); err != nil {
+		var f MessageFile
+		if err := rows.Scan(&f.Seq, &f.Node, &f.Name, &f.Type, &f.Size); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		atts = append(atts, a)
+		files = append(files, f)
 	}
 	rows.Close()
-	if _, err := tx.Exec(`DELETE FROM attachments WHERE seq = ?`, seq); err != nil {
+	if _, err := tx.Exec(`DELETE FROM message_files WHERE seq = ?`, seq); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`DELETE FROM messages WHERE seq = ? AND role = ? AND delivered = 0`, seq, roleUser); err != nil {
 		return nil, err
 	}
-	return atts, tx.Commit()
+	return files, tx.Commit()
 }
 
 // handleWithdraw is DELETE /messages/{seq}: the bar's ✕ on a message that

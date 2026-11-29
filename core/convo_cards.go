@@ -627,7 +627,7 @@ func (c *core) resolveByText(ctx context.Context, seq int) (convoCard, bool) {
 	if me.Seq != seq || me.Role != roleUser || brain.Role != roleBrain || c.fromUntrusted(me.Seq) {
 		return none, false
 	}
-	if len(me.Attachments) > 0 {
+	if len(me.Files) > 0 {
 		return none, false
 	}
 	yes, ok := plainAnswer(me.Text)

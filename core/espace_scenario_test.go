@@ -630,8 +630,18 @@ func (sc *scenario) brainTurn(task, turn string) {
 	sc.report(task, deviceReport{State: stateIdle, Events: sc.events(task, evs...)})
 }
 
-// attachmentRe is an attachment's id in a turn's [pièce jointe …] line.
-var attachmentRe = regexp.MustCompile(`att_[0-9a-f]{32}`)
+// fileRe is a file node's id in a turn's [fichier joint : nœud …] line.
+var fileRe = regexp.MustCompile(`\[fichier joint : nœud (\S+) `)
+
+// sentFile is the file node of the last turn's first file, "" for none.
+func (sc *scenario) sentFile() string {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if m := fileRe.FindStringSubmatch(sc.given[len(sc.given)-1]); m != nil {
+		return m[1]
+	}
+	return ""
+}
 
 // userLine is the user's last line of a turn, and the node it was said to.
 var userLineRe = regexp.MustCompile(`(?m)^\[Sam \d\d:\d\d #\d+([^\]]*)\] (.*)$`)
@@ -889,25 +899,25 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		}
 		return "Je garde un œil sur la consommation."
 	case strings.Contains(said, "garde-robe"):
-		// A photo sent with the message, kept with the node of what it
-		// shows: the page shows it (attach-node.spec.ts).
-		sc.mu.Lock()
-		att := attachmentRe.FindString(sc.given[len(sc.given)-1])
-		sc.mu.Unlock()
+		// A photo sent with the message, a file node already: put with
+		// the node of what it shows, linked from its property, the page
+		// shows it (attach-node.spec.ts).
+		file := sc.sentFile()
 		out := b.self("node_open", map[string]any{"description": "Un but.", "title": "Chemise bleue", "body": "Une chemise en lin."})
-		if id, _ := out["id"].(string); id != "" && att != "" {
-			b.self("node_set", map[string]any{"id": id, "props": map[string]any{"tags": []any{"vêtement"}, "couleur": "bleu", "photo": att}})
+		if id, _ := out["id"].(string); id != "" && file != "" {
+			b.self("node_set", map[string]any{"id": file, "parent": id})
+			b.self("node_set", map[string]any{"id": id, "props": map[string]any{"tags": []any{"vêtement"}, "couleur": "bleu", "photo": "[[chemise]]"}})
 		}
 		return "Je l'ajoute à ta garde-robe."
 	case strings.Contains(said, "Garde cette recette"):
-		// A PDF sent with the message, kept with its node: the page draws
-		// it (attach-pdf.spec.ts).
-		sc.mu.Lock()
-		att := attachmentRe.FindString(sc.given[len(sc.given)-1])
-		sc.mu.Unlock()
+		// A PDF sent with the message, a file node already: put with its
+		// node, linked from its property, the page draws it
+		// (attach-pdf.spec.ts).
+		file := sc.sentFile()
 		out := b.self("node_open", map[string]any{"description": "Un but.", "title": "Pain de campagne", "body": "La recette du pain."})
-		if id, _ := out["id"].(string); id != "" && att != "" {
-			b.self("node_set", map[string]any{"id": id, "props": map[string]any{"recette": att}})
+		if id, _ := out["id"].(string); id != "" && file != "" {
+			b.self("node_set", map[string]any{"id": file, "parent": id})
+			b.self("node_set", map[string]any{"id": id, "props": map[string]any{"recette": "[[pain]]"}})
 		}
 		return "Je la garde avec le pain."
 	case strings.Contains(said, "Écris-moi un article"):
@@ -1136,8 +1146,9 @@ func (sc *scenario) handleTurns(rw http.ResponseWriter, r *http.Request) {
 }
 
 // handleAttachments is GET /e2e/attachments: the files eriphe-core kept
-// with the user's last message that has some, each with its size on disk
-// and whether a turn of the brain was told of it (attach.spec.ts).
+// with the user's last message that has some, each with its file node's
+// size in the nodes' files and whether a turn of the brain was told of it
+// (attach.spec.ts).
 func (sc *scenario) handleAttachments(rw http.ResponseWriter, r *http.Request) {
 	type kept struct {
 		Name   string `json:"name"`
@@ -1146,7 +1157,7 @@ func (sc *scenario) handleAttachments(rw http.ResponseWriter, r *http.Request) {
 		Stored int64  `json:"stored"` // its file's size, -1 when there is none
 		Told   bool   `json:"told"`   // a turn of the brain had its line
 	}
-	rows, err := sc.c.store.db.Query(`SELECT id, name, type, size FROM attachments WHERE seq = (SELECT MAX(seq) FROM attachments) ORDER BY rowid`)
+	rows, err := sc.c.store.db.Query(`SELECT node, name, type, size FROM message_files WHERE seq = (SELECT MAX(seq) FROM message_files) ORDER BY rowid`)
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -1164,10 +1175,11 @@ func (sc *scenario) handleAttachments(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		k.Stored = -1
-		if fi, err := os.Stat(sc.c.store.attachmentPath(id)); err == nil {
-			k.Stored = fi.Size()
+		if f, m, err := sc.c.nodes.NodeFile(id); err == nil {
+			f.Close()
+			k.Stored = m.FileSize
 		}
-		k.Told = strings.Contains(given, "[pièce jointe "+id)
+		k.Told = strings.Contains(given, "[fichier joint : nœud "+id)
 		out = append(out, k)
 	}
 	writeJSON(rw, http.StatusOK, map[string]any{"files": out})

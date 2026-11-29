@@ -322,10 +322,11 @@ func (c *core) proxyCall(ctx context.Context, taskID string, grant []string, u *
 	}
 	// A node's file goes as its bytes, once the call is allowed with its
 	// reference (tool_files.go).
-	args, err := c.withNodeFiles(c.fileArgs(u, u.tool(tool)), args)
+	args, external, err := c.withNodeFiles(c.fileArgs(u, u.tool(tool)), args)
 	if err != nil {
 		return toolError(err.Error())
 	}
+	c.filesRead(taskID, external) // an external node's file: as reading it, before the call
 	brain := taskID == c.brainTaskID()
 	var took spent
 	if brain && !onlyReads(u.tool(tool), f) {

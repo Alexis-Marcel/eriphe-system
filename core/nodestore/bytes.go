@@ -180,6 +180,39 @@ func kindTakes(kind, ext string) bool {
 	return kind == ext
 }
 
+// FileExt is the extension a file is stored under (one of BytesExts),
+// from its first bytes (up to 512) and, where they do not tell, its name:
+// a text is md for a .md or .markdown name, else txt; an ISO media file
+// is m4a or mov by its name or its brand, else mp4. An error for what
+// the store does not take (PutBytes still checks the whole file).
+func FileExt(head []byte, name string) (string, error) {
+	kind, err := sniffBytes(head)
+	if err != nil {
+		return "", err
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	switch kind {
+	case kindText:
+		if ext == ".md" || ext == ".markdown" {
+			return "md", nil
+		}
+		return "txt", nil
+	case kindISO:
+		brand := ""
+		if len(head) >= 12 && string(head[4:8]) == "ftyp" {
+			brand = string(head[8:12])
+		}
+		switch {
+		case ext == ".m4a" || brand == "M4A ":
+			return "m4a", nil
+		case ext == ".mov" || brand == "qt  ":
+			return "mov", nil
+		}
+		return "mp4", nil
+	}
+	return kind, nil
+}
+
 // sniffBytes tells a file's kind from its first bytes (up to 512): an
 // error for an empty file, an SVG and any type not taken.
 func sniffBytes(h []byte) (string, error) {

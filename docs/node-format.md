@@ -101,8 +101,7 @@ not a property (a field of the table above, a name starting with `_`, a mapping 
 that is not one) stays in the page as text, nothing lost, and the check says so (`front-block`).
 A block the page already held before the write is not written by it: it stays as it is. A `---`
 rule followed by text that is not a YAML mapping, or by a line starting with `#` (a heading, a
-YAML comment), is the page's own. A value is written as `node_set` writes it, an attachment's id
-(`att_…`) as text.
+YAML comment), is the page's own. A value is written as `node_set` writes it.
 
 Any other field is kept with its value. While the front matter does not change, it keeps its bytes,
 comments included. When code writes it again (a new title, say), the known fields come first in the
@@ -124,10 +123,10 @@ every version of the file stays. Other notes link it as any node, `[[Title]]`, a
 property that links it (`photo: "[[Photo de la chemise]]"`) shows its image above the page. A PDF's
 pages, a text's blocks are searched as the node's passages (`#page=7`).
 
-Files come from code only: an attachment the user sends, kept with a node (`node_set` with its
-`att_…` id as a property's value: a file node is made, the property links it), an image a task
-captures (a file node under the task's node), and the media of format 4, converted. A tool that
-takes a file (`eriphe/files`) is given the id of the node that carries it.
+Files come from code only: a file the user sends with a message (a file node on arrival, a part
+of the node the message was said in), an image a task captures (a file node under the task's
+node), and the media of format 4, converted. A tool that takes a file (`eriphe/files`) is given the
+id of the node that carries it; an external node's file goes as reading that node would let it.
 
 ## Format version
 

@@ -198,6 +198,10 @@ func (c *core) decide(tool string, input map[string]any) (decision, reason strin
 func (c *core) decideTask(t *TaskRow, tool string, input map[string]any) (decision, reason string) {
 	f := c.pool.facts(tool, input)
 	f.unclean = t == nil || c.store.get(lentByUserKey(t.ID)) == ""
+	if ext := c.externalFiles(c.callFileArgs(tool), input); len(ext) > 0 && t != nil {
+		c.filesRead(t.ID, ext) // an external node's file passed: as reading it (tool_files.go)
+		f.unclean = true
+	}
 	if server, name, ok := splitToolName(tool); ok && t != nil {
 		if u := c.pool.get(server); u != nil {
 			if real := u.toolByClaudeName(name); real != nil {
@@ -214,6 +218,9 @@ func (c *core) decideTask(t *TaskRow, tool string, input map[string]any) (decisi
 // a clean turn only; pending are its page reads that have not run yet.
 func (c *core) decideBrainCall(tool string, input map[string]any, pending map[string]int) (decision, reason string) {
 	f := c.pool.facts(tool, input)
+	for _, id := range c.externalFiles(c.callFileArgs(tool), input) {
+		c.turn.taint(nodeRef(id)) // an external node's file passed: as reading it (tool_files.go)
+	}
 	f.unclean = len(c.turnTaintBut(pending)) > 0
 	return c.decideFacts(tool, input, f)
 }

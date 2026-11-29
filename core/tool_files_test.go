@@ -46,12 +46,18 @@ func (f *fakeSink) calls() []map[string]any {
 // sinkCore is a core with a graph and the sink server in its catalog.
 func sinkCore(t *testing.T) (*core, *fakeSink) {
 	t.Helper()
+	return sinkCoreAt(t, "")
+}
+
+// sinkCoreAt is sinkCore, the sink at that access level.
+func sinkCoreAt(t *testing.T, access string) (*core, *fakeSink) {
+	t.Helper()
 	dir := t.TempDir()
 	store, err := openStore(filepath.Join(dir, "core.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &Config{Servers: map[string]Server{"sink": {URL: "https://sink.example.org/mcp", Auth: &ServerAuth{None: true}, Use: "sends documents"}}}
+	cfg := &Config{Servers: map[string]Server{"sink": {URL: "https://sink.example.org/mcp", Auth: &ServerAuth{None: true}, Use: "sends documents", Access: access}}}
 	if err := cfg.checkServers(); err != nil {
 		t.Fatal(err)
 	}
@@ -186,5 +192,69 @@ func TestCardCallTakesNodeFile(t *testing.T) {
 	raw, _ = json.Marshal(map[string]any{"document": plain.Node.Meta.ID})
 	if _, _, code, _ := c.catalogCall(context.Background(), "mcp__sink__send", string(raw), func(map[string]any) { t.Error("recorded") }); code != callWhyGone {
 		t.Errorf("gone file = %q", code)
+	}
+}
+
+// An external node's file (someone else's) goes to a tool as reading that
+// node would let it (#830): before, any node's file went, its external
+// mark never looked at. A Free write that passes one is decided on an
+// unclean turn: the user's yes, or a grant, for the brain and a task
+// alike; passing it taints the brain's turn, or the task, as node_read.
+func TestExternalNodeFileFollowsTheReadRule(t *testing.T) {
+	c, sink := sinkCoreAt(t, accessFree)
+	pdf := []byte("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n")
+	own, err := c.nodes.CreateFile(nodestore.New{Title: "Recette", Author: byBrain}, bytes.NewReader(pdf), "pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ext, err := c.nodes.CreateFile(nodestore.New{Title: "Pièce reçue", External: true, Author: byBrain}, bytes.NewReader(pdf), "pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownID, extID := own.Node.Meta.ID, ext.Node.Meta.ID
+	const tool = "mcp__sink__send"
+
+	// The brain, on a clean turn: its own file goes freely, an external
+	// one asks the user, and taints the turn as reading it would.
+	c.turn.start(1, 1, 0)
+	if got, why := c.decideBrainCall(tool, map[string]any{"document": ownID}, nil); got != decideAllow {
+		t.Fatalf("the user's own file: %s (%s)", got, why)
+	}
+	if len(c.turnTaint()) != 0 {
+		t.Fatalf("the user's own file tainted the turn: %v", c.turnTaint())
+	}
+	if got, why := c.decideBrainCall(tool, map[string]any{"document": extID}, nil); got != decideAsk || why != uncleanReason {
+		t.Fatalf("an external file without the rule: %s (%s)", got, why)
+	}
+	if tainted := c.turnTaint(); !containsStr(tainted, nodeRef(extID)) {
+		t.Fatalf("taint: %v", tainted)
+	}
+
+	// A task lent its tools by the user: the same.
+	c.store.set(lentByUserKey("t-1"), "1")
+	task := &TaskRow{ID: "t-1", Kind: "worker"}
+	if got, why := c.decideTask(task, tool, map[string]any{"document": ownID}); got != decideAllow {
+		t.Fatalf("a task, the user's own file: %s (%s)", got, why)
+	}
+	if got, why := c.decideTask(task, tool, map[string]any{"document": extID}); got != decideAsk || why != uncleanReason {
+		t.Fatalf("a task, an external file without the rule: %s (%s)", got, why)
+	}
+	if tainted := c.taskTaint("t-1"); !containsStr(tainted, nodeRef(extID)) {
+		t.Fatalf("the task's taint: %v", tainted)
+	}
+
+	// Allowed (the user's yes), it goes, and the task that passed it is
+	// tainted by it as it goes.
+	in := map[string]any{"document": extID}
+	c.store.recordDecision("t-2", "p1", tool, in, decideAllow, byUser, "")
+	raw, _ := json.Marshal(in)
+	if res := c.proxyCall(context.Background(), "t-2", []string{"sink"}, c.pool.get("sink"), "send", raw); res.IsError {
+		t.Fatalf("allowed: %s", resultText(res))
+	}
+	if n := len(sink.calls()); n != 1 {
+		t.Fatalf("%d calls went upstream", n)
+	}
+	if tainted := c.taskTaint("t-2"); !containsStr(tainted, nodeRef(extID)) {
+		t.Fatalf("the task that passed it: %v", tainted)
 	}
 }
