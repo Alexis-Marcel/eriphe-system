@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+// eriphe-file: a task's files are nodes of Eriphe's graph. A task makes a
+// file (FFmpeg, a script, a page captured): eriphe-core keeps it as a file
+// node; a node carries a file: the task gets it to work on it.
+//
+//   eriphe-file put <path> --title T --description D [--tags a,b] [--parent <id>]
+//       a new node carrying the file, under a node where the task works
+//       (its own when --parent is left out); prints {"node", "title", …}
+//   eriphe-file put --replace <id> <path>
+//       new content for that node; the old one stays in its history
+//   eriphe-file get <id> [path] [--archived]
+//       writes the file node <id> carries at path (a folder, or left out:
+//       <id>.<ext> there); prints {"node", "path", "type", "size"}
+//
+// eriphe-capture gives the pages it captures with
+// `eriphe-file put --capture <url> [--parent <id>] <image>` (eriphe-core
+// names it from the page's address). The type is the file's extension
+// (png, jpg, gif, webp, pdf, txt, md, mp3, m4a, wav, ogg, mp4, webm, mov),
+// checked against its bytes by eriphe-core; 500 MiB at most. The bytes
+// go through the task's device (ERIPHE_FILES_URL, the task's secret: a
+// task with a node of its own, eriphe-nodes), streamed both ways, never
+// through the model. eriphe-core decides (core/task_files.go): a task
+// writes where it works, gets any node's file as node_read reads it, and
+// what it puts once it read someone else's content is marked external.
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { pipeline } = require('node:stream/promises');
+
+const IDLE = 10 * 60_000; // a connection silent this long is given up
+const ANSWER_MAX = 64 << 10;
+
+function fail(msg) {
+  process.stderr.write('eriphe-file: ' + msg + '\n');
+  process.exit(1);
+}
+
+function usage() {
+  fail('usage: eriphe-file put <path> --title T --description D [--tags a,b] [--parent <id>]\n' +
+    '       eriphe-file put --replace <id> <path>\n' +
+    '       eriphe-file get <id> [path] [--archived]');
+}
+
+// args splits argv into its flags (--name value, or --name alone for the
+// boolean ones) and the rest.
+function args(argv, valued, bools) {
+  const flags = {};
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-h' || a === '--help') usage();
+    let name = a.startsWith('--') ? a.slice(2) : null;
+    let value;
+    if (name && name.includes('=')) [name, value] = [name.slice(0, name.indexOf('=')), name.slice(name.indexOf('=') + 1)];
+    if (name && valued.includes(name)) {
+      if (value === undefined) {
+        if (i + 1 >= argv.length) fail('--' + name + ' needs a value');
+        value = argv[++i];
+      }
+      flags[name] = value;
+    } else if (name && bools.includes(name) && value === undefined) {
+      flags[name] = true;
+    } else if (name) {
+      fail('unknown option --' + name);
+    } else {
+      rest.push(a);
+    }
+  }
+  return { flags, rest };
+}
+
+function checkNode(id, what) {
+  if (!/^[a-z0-9]{1,40}$/.test(id || '')) fail(what + ': a node\'s id, as node_read or node_find gives it');
+}
+
+function endpoint() {
+  const where = process.env.ERIPHE_FILES_URL;
+  const secret = process.env.ERIPHE_TASK_SECRET;
+  if (!where || !secret) fail('this task has no node of its own (eriphe-nodes): it has no files on the graph');
+  return { url: new URL(where), secret };
+}
+
+// request opens a request to the device, at the files' address plus sub,
+// with query; it resolves with the response once its headers are there.
+function request(method, sub, query, headers, body) {
+  const { url, secret } = endpoint();
+  url.pathname = url.pathname.replace(/\/$/, '') + sub;
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') url.searchParams.set(k, v);
+  const mod = require(url.protocol === 'https:' ? 'node:https' : 'node:http');
+  return new Promise((resolve, reject) => {
+    const req = mod.request(url, { method, headers: { ...headers, Authorization: 'Bearer ' + secret } }, resolve);
+    req.setTimeout(IDLE, () => req.destroy(new Error('the device did not answer for ' + IDLE / 60_000 + ' minutes')));
+    req.on('error', reject);
+    if (body) pipeline(body, req).catch(reject);
+    else req.end();
+  });
+}
+
+async function text(res) {
+  let out = '';
+  res.setEncoding('utf8');
+  for await (const chunk of res) {
+    if (out.length < ANSWER_MAX) out += chunk;
+  }
+  return out;
+}
+
+async function answer(res, what) {
+  const body = await text(res);
+  if (res.statusCode !== 200) fail('eriphe-core refused ' + what + ' (' + res.statusCode + '): ' + body.trim());
+  return JSON.parse(body);
+}
+
+function extOf(file) {
+  const ext = path.extname(file).slice(1).toLowerCase();
+  if (!ext) fail(file + ': name the file with its type\'s extension (.mp4, .png, .pdf…)');
+  return ext === 'jpeg' ? 'jpg' : ext;
+}
+
+async function put(argv) {
+  const { flags, rest } = args(argv, ['title', 'description', 'tags', 'parent', 'replace', 'capture'], []);
+  if (rest.length !== 1) usage();
+  const file = rest[0];
+  let st;
+  try {
+    st = fs.statSync(file);
+  } catch {
+    fail('no file ' + file);
+  }
+  if (!st.isFile()) fail(file + ' is not a file');
+  const query = { ext: extOf(file) };
+  if (flags.replace !== undefined) {
+    checkNode(flags.replace, '--replace');
+    if (flags.title || flags.description || flags.tags || flags.parent || flags.capture) fail('--replace gives a node new content only: no title, description, tags or parent');
+    query.replace = flags.replace;
+  } else {
+    if (flags.parent !== undefined) checkNode(flags.parent, '--parent');
+    query.parent = flags.parent;
+    if (flags.capture !== undefined) {
+      query.capture = flags.capture;
+    } else {
+      if (!flags.title || !flags.description) fail('--title and --description are needed: what the file is, in one line');
+      Object.assign(query, { title: flags.title, description: flags.description, tags: flags.tags });
+    }
+  }
+  const res = await request('POST', '', query, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(st.size) }, fs.createReadStream(file));
+  const got = await answer(res, 'the file');
+  process.stdout.write(JSON.stringify({ ...got, file }) + '\n');
+}
+
+async function get(argv) {
+  const { flags, rest } = args(argv, [], ['archived']);
+  if (rest.length < 1 || rest.length > 2) usage();
+  const id = rest[0];
+  checkNode(id, 'get');
+  const res = await request('GET', '/' + id, { archived: flags.archived ? '1' : '' }, {});
+  if (res.statusCode !== 200) {
+    const body = await text(res);
+    fail('eriphe-core refused node ' + id + "'s file (" + res.statusCode + '): ' + body.trim());
+  }
+  // Its name from eriphe-core: <id>.<ext>, nothing else.
+  const m = /filename="([a-z0-9]+\.[a-z0-9]+)"/.exec(res.headers['content-disposition'] || '');
+  const name = m ? m[1] : id;
+  let out = rest[1] || name;
+  try {
+    if (fs.statSync(out).isDirectory()) out = path.join(out, name);
+  } catch {}
+  const tmp = path.join(path.dirname(out), '.' + path.basename(out) + '.' + process.pid + '.part');
+  try {
+    await pipeline(res, fs.createWriteStream(tmp, { mode: 0o644 }));
+    const want = Number(res.headers['content-length']);
+    const size = fs.statSync(tmp).size;
+    if (want && size !== want) throw new Error('cut short: ' + size + ' of ' + want + ' bytes');
+    fs.renameSync(tmp, out);
+    process.stdout.write(JSON.stringify({
+      node: id, path: out, type: res.headers['content-type'], size,
+      external: res.headers['eriphe-external'] === '1' || undefined,
+    }) + '\n');
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+async function main() {
+  const [cmd, ...argv] = process.argv.slice(2);
+  if (cmd === 'put') return put(argv);
+  if (cmd === 'get') return get(argv);
+  usage();
+}
+
+main().then(() => process.exit(0), (e) => fail(e.message));

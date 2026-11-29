@@ -16,11 +16,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && npm uninstall -g corepack && rm -rf /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-# eriphe-capture: a web page as an image for a task's own node.
-# The script only: the headless browser it drives (Debian's
-# chromium-headless-shell, about 290 MB unpacked) is installed on first use,
-# through apt and /cache, for the tasks that capture a page.
-COPY --chmod=755 eriphe-capture /usr/local/bin/eriphe-capture
+# eriphe-file: a task's files as nodes of the graph (put, get), streamed
+# through the device. eriphe-capture: a web page as an image, given with
+# eriphe-file. Scripts only: the headless browser eriphe-capture drives
+# (Debian's chromium-headless-shell, about 290 MB unpacked) is installed on
+# first use, through apt and /cache, for the tasks that capture a page.
+COPY --chmod=755 eriphe-file eriphe-capture /usr/local/bin/
 
 # eriphe-browser: the browser tool of a task (an MCP server over stdio, see
 # the script). Playwright MCP is baked in, pinned (about 19 MB, no browser:

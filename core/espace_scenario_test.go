@@ -1453,7 +1453,7 @@ func (sc *scenario) handleFiles(rw http.ResponseWriter, r *http.Request) {
 	for i := 1; i <= 8; i++ {
 		texts = append(texts, fmt.Sprintf("Article %d", i))
 	}
-	signed, err := c.nodes.SetFile(draft.Node.Meta.ID, draft.Version.Hash, byBrain, bytes.NewReader(tenPagePDF(texts)), "pdf")
+	signed, err := c.nodes.SetFile(draft.Node.Meta.ID, draft.Version.Hash, byBrain, bytes.NewReader(tenPagePDF(texts)), "pdf", false)
 	if err != nil {
 		fail(err)
 		return

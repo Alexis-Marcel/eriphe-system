@@ -52,6 +52,11 @@ func (s *Store) maxBytes() int64 {
 	return DefaultMaxBytes
 }
 
+// MaxFileBytes is the largest file the store takes (Options.MaxBytes,
+// DefaultMaxBytes when not set): a put said to be larger is refused
+// before its first byte.
+func (s *Store) MaxFileBytes() int64 { return s.maxBytes() }
+
 // PutBytes stores the stream r, a file of the type ext says (one of
 // BytesExts), and gives its name. The type is read from its first bytes
 // and must agree with ext (txt and md are both UTF-8 text; mp4, m4a and

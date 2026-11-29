@@ -139,7 +139,8 @@ func main() {
 	mux.Handle("POST /v1/device/tasks/{id}/ssh", c.taskSSHHandler())              // lent_ssh.go
 	mux.Handle("GET /v1/device/tasks/{id}/ssh/connect", c.taskSSHTunnelHandler()) // lent_ssh.go
 	mux.HandleFunc("GET /v1/device/tasks/{id}/skills/{sha}", c.handleTaskSkill)   // skills_tasks.go
-	mux.HandleFunc("POST /v1/device/tasks/{id}/media", c.handleTaskMedia)         // task_capture.go
+	mux.HandleFunc("POST /v1/device/tasks/{id}/files", c.handleTaskFilePut)       // task_files.go
+	mux.HandleFunc("GET /v1/device/tasks/{id}/files/{node}", c.handleTaskFileGet) // task_files.go
 	mux.HandleFunc("POST /v1/device/services/{name}/report", c.handleServiceReport)
 	mux.HandleFunc("POST /v1/device/certificate", c.handleDeviceCertificate)
 	mux.HandleFunc("GET /v1/device/sync/{peer}", c.handleDeviceSync) // sync_relay.go

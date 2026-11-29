@@ -360,10 +360,14 @@ start and every hour. A `work` event says what was done: `{commits, branch, push
 The only ports the device listens on are for its task containers, each with its own secret: the task
 listener (`-listen`, 8790), where a Claude Code task calls its permission endpoint `/perm/{id}/mcp`,
 its catalog servers at `/mcp/{server}`, a model behind a device at `/model/v1/{path}`, its
-credentials at `/v1/task/credential`, its toolchains at `/v1/task/toolchains` and, lent
-with a node of its own (`eriphe-nodes`), its images for it at `/v1/task/media?node=<id>` (`media.go`, named by
-`ERIPHE_MEDIA_URL`: 8 MiB at most, relayed to eriphe-core's `/v1/device/tasks/{id}/media` with the
-device's secret, see core/README.md, Captured pages), and the egress relay (`-egress-listen`, 8791, see
+credentials at `/v1/task/credential`, its toolchains at `/v1/task/toolchains` and, with a node of
+its own (`eriphe-nodes`), its files (`files.go`, named by `ERIPHE_FILES_URL`, used by `eriphe-file`
+and `eriphe-capture`): `POST /v1/task/files` puts one (a new node, a capture, or new content for a
+node: `ext`, `title`, `description`, `tags`, `parent`, `capture`, `replace`, the file as the body)
+and `GET /v1/task/files/{node}` gets the file a node carries (`archived`). Each is relayed to
+eriphe-core's `/v1/device/tasks/{id}/files` with the device's secret, those parameters only,
+streamed both ways (no size of its own: eriphe-core's store has the limit, 500 MiB; see
+core/README.md, A task's files), and the egress relay (`-egress-listen`, 8791, see
 Egress). It binds only the device's address on the task network: its interface there when
 the device is a container on it (the NAS), the network's gateway when the device runs on the Docker
 host (WSL), or else the loopback (Docker Desktop). `-listen 10.0.0.2:8790` forces an address,
