@@ -128,7 +128,7 @@ func TestUnknownFieldsKeptOnChange(t *testing.T) {
 	n.Meta.Title = "Sam: done"
 	out := string(mustBytes(t, n))
 	front, _, _ := strings.Cut(strings.TrimPrefix(out, "---\n"), "\n---\n")
-	want := `format: 4
+	want := `format: 5
 id: m4ilx7q2
 title: 'Sam: done'
 parent: k3v9q2m7
@@ -186,7 +186,7 @@ func TestWriterOutputParsesToSameBytes(t *testing.T) {
 	}
 	n.Meta.External = true
 	out := mustBytes(t, n)
-	want := "---\nid: abc\ntitle: Plan\nparent: k3v9q2m7\nlinks: [p8d2x4c1]\ngoal: A plan.\ncreated: 2026-11-17T09:00:00+01:00\nexternal: true\n---\n# Plan\n"
+	want := "---\nid: abc\ntitle: Plan\nparent: k3v9q2m7\nlinks: [p8d2x4c1]\ndescription: A plan.\ncreated: 2026-11-17T09:00:00+01:00\nexternal: true\n---\n# Plan\n"
 	if string(out) != want {
 		t.Fatalf("written:\n%s\nwant:\n%s", out, want)
 	}

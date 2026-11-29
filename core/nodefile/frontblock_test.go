@@ -184,7 +184,7 @@ func TestFrontBlockAlreadyThere(t *testing.T) {
 // fold, keeps its bytes but its format.
 func TestFormat3FoldsFrontBlock(t *testing.T) {
 	head := "---\nformat: 3\nid: n1\ntitle: Tarte\ncreated: 2026-11-27T09:00:00Z\nnote: 8\n---\n"
-	out, err := Upgrade([]byte(head+recipeBlock+recipeText), Conversions())
+	out, err := Upgrade([]byte(head+recipeBlock+recipeText), Conversions()[:3])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestFormat3FoldsFrontBlock(t *testing.T) {
 		t.Fatalf("format %d, props %v:\n%s", n.Meta.Format, got, out)
 	}
 	for _, body := range []string{recipeText, "---\ntitle: Autre\n---\n" + recipeText} {
-		out, err := Upgrade([]byte(head+body), Conversions())
+		out, err := Upgrade([]byte(head+body), Conversions()[:3])
 		if err != nil {
 			t.Fatal(err)
 		}
