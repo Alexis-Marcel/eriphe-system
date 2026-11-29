@@ -244,6 +244,38 @@ describe("a big graph", () => {
     el.remove();
     store.setState(empty(), true);
   });
+
+  it("counts the file nodes only when they are shown", async () => {
+    store.setState(empty(), true);
+    const notes = Array.from({ length: LOD.from - 20 }, (_, i) => node(`n${i}`, i % 10 ? `n${i - (i % 10)}` : undefined));
+    const files: GraphNode[] = Array.from({ length: 50 }, (_, i) => ({ ...node(`f${i}`, "n0"), file: "pdf" }));
+    step(store, applyNodes, { reset: true, nodes: [...notes, ...files] });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const root = createRoot(el);
+    await act(async () =>
+      root.render(
+        <WordsContext.Provider value={{ t: makeT(strings.fr), lang: "fr" }}>
+          <OrbProvider>
+            <Graph live />
+          </OrbProvider>
+        </WordsContext.Provider>,
+      ),
+    );
+    for (let i = 0; i < 5; i++) frame();
+    // Hidden, the notes alone: bubbles, no canvas.
+    expect(el.querySelector("canvas.gr-canvas")).toBeNull();
+    expect(el.querySelectorAll(".gr-node")).toHaveLength(notes.length);
+    // Shown, past LOD.from: the canvas, the file nodes pale dots on it.
+    await act(async () => step(store, setGraphFiles, true));
+    for (let i = 0; i < 5; i++) frame();
+    expect(el.querySelector("canvas.gr-canvas")).not.toBeNull();
+    expect(el.querySelectorAll(".gr-node").length).toBeLessThanOrEqual(LOD.cap);
+
+    act(() => root.unmount());
+    el.remove();
+    store.setState(empty(), true);
+  });
 });
 
 // A satellite orbits a bubble only while a skill maintains its node, as

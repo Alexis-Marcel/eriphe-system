@@ -282,9 +282,11 @@ export function Graph({ live }: { live: boolean }) {
   const litBy = (l: Link) => openIds.includes(l.a) || openIds.includes(l.b) || held === l.a || held === l.b;
   // A big graph's canvas: its scene (paint.ts), each node's family's
   // colour, worked out once per graph; its nodes are born already, as
-  // discs (a bubble come is not born again).
-  const famOf = useMemo(() => families(list.map((x) => ({ id: x.id, parent: parentOf(x) })), FAMILIES), [list]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rootOf = useMemo(() => (lod ? rootsOf(list.map((x) => ({ id: x.id, parent: parentOf(x) }))).rootOf : null), [lod, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  // discs (a bubble come is not born again). A file node is in no
+  // family: shown, it changes neither a family's colour nor its zone.
+  const famParent = (x: GraphNode) => (x.file ? undefined : parentOf(x));
+  const famOf = useMemo(() => families(list.map((x) => ({ id: x.id, parent: famParent(x) })), FAMILIES), [list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rootOf = useMemo(() => (lod ? rootsOf(list.map((x) => ({ id: x.id, parent: famParent(x) }))).rootOf : null), [lod, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const sceneOf: Scene | null = useMemo(() => {
     if (!lod) return null;
     return scene(

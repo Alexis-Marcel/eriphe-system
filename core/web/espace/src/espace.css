@@ -1164,11 +1164,13 @@ li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 .gr-node.file[data-file="image"] { --fk: #0d9488; }
 .gr-node.file[data-file="video"] { --fk: #7c3aed; }
 .gr-node.file[data-file="audio"] { --fk: #0891b2; }
-.gr-node.file .gr-core { border-radius: 3px; color: var(--fk); background: color-mix(in srgb, var(--fk) 14%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fk) 35%, transparent); opacity: 0.75 !important; }
+.gr-node.file .gr-core { border-radius: 3px; color: var(--fk); background: color-mix(in srgb, var(--fk) 14%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fk) 35%, transparent); opacity: 0.85 !important; }
 .gr-node.file:hover .gr-core { opacity: 1 !important; }
 .gr-file-glyph { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .gr-node.file .gr-label b { font-size: 11px; font-weight: 500; }
 .gr-link[data-file] { stroke-dasharray: 2 3; }
+/* dashed, a little more ink than a sleeping link's, to be seen at all */
+.gr-link[data-file][data-life]:not([data-lit]) { --la: 0.55; }
 .gr-breath { animation: zone-breath 6s ease-in-out infinite; }
 @keyframes zone-breath { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .gr-breath { animation: none; opacity: 0.6; } }

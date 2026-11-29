@@ -86,7 +86,9 @@ test("a page embedding a video shows its player and opens its page; a link opens
   await page.locator('button[aria-label="Réglages"]').click();
   await page.getByLabel("Montrer les fichiers").check();
   await page.locator('button[aria-label="Réglages"]').click();
-  await page.locator(`.gr-node[data-node="${pdf}"] .gr-core`).click();
+  // (by the keyboard: with the other specs' files shown, its bubble may be
+  // out of the camera, which frames the page open)
+  await page.locator(`.gr-node[data-node="${pdf}"] .gr-core`).press("Enter");
   await expect(fig).toHaveAttribute("data-state", "shown");
   await expect(fig.locator("canvas.pg-pdf-page")).toHaveCount(8);
   await expect(fig).toHaveAttribute("data-page", "1");
