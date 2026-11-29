@@ -114,6 +114,11 @@ type Options struct {
 	Snapshots nodefile.Snapshots
 	// MaxBytes is the largest file PutBytes takes; 0: DefaultMaxBytes.
 	MaxBytes int64
+	// FileDescription is the description of a file node a format-4
+	// node's media becomes at its conversion (media.go), in the user's
+	// language: kind is image or pdf, owner the node's title. nil: an
+	// English one.
+	FileDescription func(kind, owner string) string
 
 	// conversions are the file format's (nodefile.Conversions by
 	// default); a test gives its own.
@@ -192,6 +197,10 @@ type Report struct {
 	// Converted are the nodes whose file was of an older format,
 	// converted to today's in a version of their own (author Convert).
 	Converted []string
+	// Files say what the conversion to format 5 did with the media of
+	// format 4 (media.go), a line each: a media copied into the nodes'
+	// files, a file node made, a media left.
+	Files []string
 }
 
 // Version is one of a node's versions.
@@ -525,6 +534,9 @@ func (s *Store) keepPlace(fn func(*nodefile.Node) error) func(*nodefile.Node) er
 		m := n.Meta
 		if m.ID != was.ID || m.Parent != was.Parent || !m.Created.Equal(was.Created) || !m.Done.Equal(was.Done) || !m.Archived.Equal(was.Archived) {
 			return errors.New("a node's id, parent, creation, done and archived are not changed by a write")
+		}
+		if m.File != was.File || m.FileType != was.FileType || m.FileSize != was.FileSize {
+			return errors.New("a node's file is changed by SetFile only")
 		}
 		raw, err := n.Bytes()
 		if err != nil {
