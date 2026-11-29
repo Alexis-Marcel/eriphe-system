@@ -171,9 +171,8 @@ func newMCPServer(c *core) *mcp.Server {
 		})
 	registerIntentionTools(s, c)   // intend, intentions, update_intention (intentions_tools.go)
 	registerSkillTools(s, c)       // list_skills, read_skill
-	registerSkillWriteTool(s, c)   // write_skill (skill_write.go)
 	registerSkillRunsTool(s, c)    // skill_runs (skill_report.go)
-	registerMonitorTools(s, c)     // write_monitor, try_monitor, monitors (monitors.go)
+	registerMonitorTools(s, c)     // monitors (monitors.go); a task writes skills and monitors (skill_maker.go)
 	registerCardWithdrawTool(s, c) // withdraw_proposal (card_withdraw.go)
 	registerNodeTools(s, c)        // node_open, node_find, node_read, node_write, node_edit, node_set, node_show, turn_home, node_settle (node_tools.go)
 	registerPageFormat(s)          // page_format (page_format.go)

@@ -61,8 +61,9 @@ func mailSkill(instructions string) map[string]any {
 }
 
 // mailPage writes « Mes mails » as the brain does: the page at once, its
-// two mails, then the skill that maintains it, its monitor on the same
-// card. It gives the node and the skill's card, waiting.
+// two mails, then a task it launches proposes the skill that maintains
+// it, its monitor on the same card. It gives the node and the skill's
+// card, waiting in the node the task works for.
 func mailPage(t *testing.T, c *core, instructions string) (string, proposal) {
 	t.Helper()
 	out, isErr := callBrainTool(t, c, "node_open", map[string]any{"title": "Mes mails",
@@ -74,14 +75,13 @@ func mailPage(t *testing.T, c *core, instructions string) (string, proposal) {
 	node := out["id"].(string)
 	sk := mailSkill(instructions)
 	sk["node"] = node
-	if out, isErr := callBrainTool(t, c, "write_skill", sk); isErr {
-		t.Fatalf("write_skill: %v", out)
-	}
+	task := makerFor(t, c, node)
+	mustNodes(t, c, task, "write_skill", sk)
 	cards := cardsOf(c, cardSkill)
 	if len(cards) != 1 || len(cardsOf(c, cardMonitor)) != 0 {
 		t.Fatalf("cards %+v", c.pendingProposals())
 	}
-	if !cardWaitsOn(c, node) { // its card waits in the node of the turn that wrote it
+	if !cardWaitsOn(c, node) { // its card waits in the node its task works for
 		t.Fatal("the skill's card is not on its home")
 	}
 	return node, cards[0]
@@ -186,8 +186,8 @@ func cardsOf(c *core, kind string) []proposal {
 }
 
 // TestSkillCardWaitsWhereProposed: a skill's version waits in the node
-// of the turn or task that proposed it, like any card; never on the page
-// the skill maintains, nor where an earlier version of it waited (#784).
+// its task works for, where the user asked for it; never on the page the
+// skill maintains, nor where an earlier version of it waited (#784).
 func TestSkillCardWaitsWhereProposed(t *testing.T) {
 	c, _, _ := viewCore(t)
 	home, first := mailPage(t, c, "Note chaque mail.")
@@ -202,14 +202,13 @@ func TestSkillCardWaitsWhereProposed(t *testing.T) {
 	}
 	talk := out["id"].(string)
 	c.turn.about(talk) // the owner decides here
+	maker := makerFor(t, c, talk)
 	sk := mailSkill("Note chaque mail ; propose d'archiver ce qui ne compte pas.")
 	sk["node"] = home
 	delete(sk, "monitor") // on already
-	if out, isErr := callBrainTool(t, c, "write_skill", sk); isErr {
-		t.Fatalf("write_skill: %v", out)
-	}
-	if len(cardsOf(c, cardSkill)) != 1 || !cardWaitsOn(c, talk) || cardWaitsOn(c, home) {
-		t.Fatalf("waits in the discussion %v, on the page %v", cardWaitsOn(c, talk), cardWaitsOn(c, home))
+	mustNodes(t, c, maker, "write_skill", sk)
+	if len(cardsOf(c, cardSkill)) != 1 || !cardWaitsOn(c, talk) {
+		t.Fatalf("waits in the discussion %v", cardWaitsOn(c, talk))
 	}
 	if got := c.cardNodes(ref); !slices.Equal(got, []string{talk}) {
 		t.Fatalf("linked to %v, want only %s: not where the first version waited", got, talk)
@@ -227,11 +226,11 @@ func TestSkillCardWaitsWhereProposed(t *testing.T) {
 	}
 }
 
-// TestCardWaitsWhereItsAuthorWritesIt: the brain read « Mes mails »
-// before it wrote the skill's new version, so the card is that node's;
-// its card: line in the node where the owner asked for it takes the card
-// there, and only there, even once eriphe-core starts again. A task's
-// line never takes the brain's card, nor a line no reader sees.
+// TestCardWaitsWhereItsAuthorWritesIt: the task that proposed the skill's
+// new version raised its card, waiting in « Mes mails », which it works
+// for; its card: line in its own node takes the card there, and only
+// there, even once eriphe-core starts again. Another task's line never
+// takes it, nor a line no reader sees.
 func TestCardWaitsWhereItsAuthorWritesIt(t *testing.T) {
 	c, _, _ := viewCore(t)
 	home, first := mailPage(t, c, "Note chaque mail.")
@@ -239,58 +238,45 @@ func TestCardWaitsWhereItsAuthorWritesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := proposalRef(cardSkill, first.ID)
-	out, isErr := callBrainTool(t, c, "node_open", map[string]any{"title": "Améliorer Mes mails",
-		"description": "Décider avec l'utilisateur comment trier mieux ses mails.", "body": "Ce qu'on change dans le tri.\n"})
-	if isErr {
-		t.Fatalf("node_open: %v", out)
-	}
-	talk := out["id"].(string)
-	c.turn.about(home) // it reads « Mes mails » first
+	maker := makerFor(t, c, home)
 	sk := mailSkill("Note chaque mail ; propose d'archiver ce qui ne compte pas.")
 	sk["node"] = home
 	delete(sk, "monitor")
-	if out, isErr := callBrainTool(t, c, "write_skill", sk); isErr {
-		t.Fatalf("write_skill: %v", out)
-	}
+	mustNodes(t, c, maker, "write_skill", sk)
+	mine := c.taskNode(maker)
 	if got := c.cardNodes(ref); !slices.Equal(got, []string{home}) {
 		t.Fatalf("linked to %v before its line, want %s", got, home)
 	}
 
-	// A task working for the discussion writes the brain's card there: no.
-	task, _ := launched(t, c, map[string]any{"ask": "Résume le tri.", "node": talk})
-	mustNodes(t, c, task.ID, "node_append", map[string]any{"id": talk, "text": "[Oui](card:" + ref + ")"})
+	// Another task writes the card in its own node: no.
+	other, _ := launched(t, c, map[string]any{"ask": "Résume le tri.", "node": home})
+	mustNodes(t, c, other.ID, "node_append", map[string]any{"text": "[Oui](card:" + ref + ")"})
 	if got := c.cardNodes(ref); !slices.Equal(got, []string{home}) {
-		t.Fatalf("a task's line took the brain's card: linked to %v", got)
+		t.Fatalf("another task's line took the card: linked to %v", got)
 	}
-	// The brain's line in a folded callout: no one sees it there.
-	if out, isErr := callBrainTool(t, c, "node_edit", map[string]any{"id": talk, "old": "Ce qu'on change dans le tri.",
-		"new": "Ce qu'on change dans le tri.\n\n> [!note]- Plus tard\n> [La nouvelle version](card:" + ref + ")"}); isErr {
-		t.Fatalf("node_edit: %v", out)
-	}
+	// Its line in a folded callout: no one sees it there.
+	mustNodes(t, c, maker, "node_append", map[string]any{"text": "> [!note]- Plus tard\n> [La nouvelle version](card:" + ref + ")"})
 	if got := c.cardNodes(ref); !slices.Equal(got, []string{home}) {
 		t.Fatalf("a folded line took the card: linked to %v", got)
 	}
 
-	// The brain's line in the discussion: the card waits there only.
-	if out, isErr := callBrainTool(t, c, "node_edit", map[string]any{"id": talk, "old": "Ce qu'on change dans le tri.",
-		"new": "Ce qu'on change dans le tri.\n\n[La nouvelle version du tri](card:" + ref + ")"}); isErr {
-		t.Fatalf("node_edit: %v", out)
+	// Its line in its node: the card waits there only.
+	mustNodes(t, c, maker, "node_append", map[string]any{"text": "[La nouvelle version du tri](card:" + ref + ")"})
+	if got := c.cardNodes(ref); !slices.Equal(got, []string{mine}) {
+		t.Fatalf("linked to %v, want only its node %s", got, mine)
 	}
-	if got := c.cardNodes(ref); !slices.Equal(got, []string{talk}) {
-		t.Fatalf("linked to %v, want only the discussion %s", got, talk)
-	}
-	if !cardWaitsOn(c, talk) || cardWaitsOn(c, home) {
-		t.Errorf("waits in the discussion %v, in « Mes mails » %v", cardWaitsOn(c, talk), cardWaitsOn(c, home))
+	if !cardWaitsOn(c, mine) {
+		t.Error("it does not wait in its node")
 	}
 	w := &web{c: c}
-	if pg, _ := w.nodePageOf(talk, 0, "fr"); !slices.Contains(pg.Placed, ref) {
-		t.Errorf("the discussion places %v, want %s", pg.Placed, ref)
+	if pg, _ := w.nodePageOf(mine, 0, "fr"); !slices.Contains(pg.Placed, ref) {
+		t.Errorf("its node places %v, want %s", pg.Placed, ref)
 	}
 	if pg, _ := w.nodePageOf(home, 0, "fr"); slices.ContainsFunc(pg.Cards, func(v proposalView) bool { return v.Ref == ref }) {
 		t.Errorf("« Mes mails » still shows %s at its foot", ref)
 	}
 	c.syncCards() // eriphe-core starts again
-	if got := c.cardNodes(ref); !slices.Equal(got, []string{talk}) {
+	if got := c.cardNodes(ref); !slices.Equal(got, []string{mine}) {
 		t.Fatalf("after a start, linked to %v", got)
 	}
 }
@@ -354,7 +340,7 @@ func TestSkillMonitorAllOrNothing(t *testing.T) {
 	node := page["id"].(string)
 	skill := map[string]any{"name": "prod", "description": "La prod.", "when": "monitor.crossed key=cpu", "instructions": "Regarde la prod.", "node": node,
 		"monitor": map[string]any{"name": "cpu", "server": "monitor", "tool": "status", "args": map[string]any{"service": "web"}, "cond": "cross", "path": "data.cpu", "above": 90}}
-	if out, isErr := callBrainTool(t, c, "write_skill", skill); isErr {
+	if out, isErr := callMaker(t, c, makerTask, makerGrant, "write_skill", skill); isErr {
 		t.Fatal(out)
 	}
 	card := cardsOf(c, cardSkill)[0]
@@ -390,7 +376,7 @@ func TestSkillMonitorAllOrNothing(t *testing.T) {
 	// No: neither.
 	skill["name"], skill["when"] = "prod2", "monitor.crossed key=cpu2"
 	skill["monitor"].(map[string]any)["name"] = "cpu2"
-	if out, isErr := callBrainTool(t, c, "write_skill", skill); isErr {
+	if out, isErr := callMaker(t, c, makerTask, makerGrant, "write_skill", skill); isErr {
 		t.Fatal(out)
 	}
 	card = cardsOf(c, cardSkill)[0]
@@ -410,11 +396,11 @@ func TestSkillMonitorAllOrNothing(t *testing.T) {
 	again["name"], again["when"] = "prod3", "monitor.crossed key=cpu3"
 	again["monitor"] = maps.Clone(skill["monitor"].(map[string]any))
 	again["monitor"].(map[string]any)["name"] = "cpu3"
-	if out, isErr := callBrainTool(t, c, "write_skill", again); isErr {
+	if out, isErr := callMaker(t, c, makerTask, makerGrant, "write_skill", again); isErr {
 		t.Fatal(out)
 	}
 	delete(again, "monitor")
-	if out, isErr := callBrainTool(t, c, "write_skill", again); isErr {
+	if out, isErr := callMaker(t, c, makerTask, makerGrant, "write_skill", again); isErr {
 		t.Fatal(out)
 	}
 	card = cardsOf(c, cardSkill)[0]
@@ -425,7 +411,6 @@ func TestSkillMonitorAllOrNothing(t *testing.T) {
 		t.Fatal("a monitor the last write left out was made")
 	}
 
-	srv := connectServer(t, newMCPServer(c))
 	for _, tc := range []struct{ tool, want string }{
 		// A monitor the skill does not key on, one that exists, a home gone.
 		{"write_skill", "when keys on it"},
@@ -442,7 +427,7 @@ func TestSkillMonitorAllOrNothing(t *testing.T) {
 		case "node:":
 			in["node"], in["monitor"] = "nowhere1", nil
 		}
-		if _, msg := callOn(t, srv, tc.tool, in); !strings.Contains(msg, tc.want) {
+		if msg := makerRefusal(t, c, tc.tool, in); !strings.Contains(msg, tc.want) {
 			t.Errorf("%s: %q, want %q", tc.want, msg, tc.want)
 		}
 	}
@@ -455,7 +440,7 @@ func TestSkillMonitorCardWords(t *testing.T) {
 	c, _, _ := viewCore(t)
 	w := originWeb(t, c)
 	d, _ := c.nodes.Create(nodestore.New{Title: "La prod", Author: "user"})
-	if _, msg := callOn(t, connectServer(t, newMCPServer(c)), "write_skill", map[string]any{
+	if msg := makerRefusal(t, c, "write_skill", map[string]any{
 		"name": "prod", "description": "La prod.", "when": "monitor.crossed key=cpu", "repos": []string{"example/infra"}, "instructions": "Regarde la prod.", "node": d.Node.Meta.ID,
 		"monitor": map[string]any{"name": "cpu", "server": "monitor", "tool": "status", "args": map[string]any{"service": "web"}, "cond": "cross", "path": "data.cpu", "above": 90},
 	}); msg != "" {

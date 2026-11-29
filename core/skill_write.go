@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -9,20 +8,19 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// write_skill: the brain writes a skill, or a new version of one, when the
-// user asks for a behaviour ("when I get a mail with an appointment, …").
-// Nothing runs before the user approves it: the version waits, and a card
-// of the conversation shows it (kind skill), with its trigger in words and
-// its instructions; Settings → Skills shows its diff. Written on a tainted
-// turn, the card says so.
+// write_skill: a task writes a skill, or a new version of one, when the
+// user asks for a behaviour ("when I get a mail with an appointment, …"):
+// the brain launches it with make_skills (skill_maker.go), as writing a
+// skill is work, never a gesture of the brain's. Nothing runs before the
+// user approves it: the version waits, and a card shows it (kind skill),
+// with its trigger in words and its instructions; Settings → Skills shows
+// its diff. Written by a tainted task, the card says so.
 
 const (
 	cardSkill       = "skill"
-	skillFromEriphe = "eriphe" // a skills row's source: written by the brain
+	skillFromEriphe = "eriphe" // a skills row's source: written by Eriphe (a task)
 	skillBodyMax    = 20000
 )
 
@@ -38,13 +36,6 @@ type writeSkillIn struct {
 	Repos        []string        `json:"repos,omitempty" jsonschema:"repositories (list_repos): run_task lends one, runs' steps borrow them"`
 	Node         string          `json:"node,omitempty" jsonschema:"with when: its home, the node it maintains: its runs work in it; empty: each in a node of its own"`
 	Monitor      *writeMonitorIn `json:"monitor,omitempty" jsonschema:"write_monitor's fields: a new monitor its when keys on, made by the same yes"`
-}
-
-func registerSkillWriteTool(s *mcp.Server, c *core) {
-	tool(s, "write_skill", "Write one of the user's skills, or a new version: know-how followed when asked, or, with when, run by itself as a task in the background, on events or at times, in a node of its own or in its home node, which it maintains. Nothing runs before the user's yes on its card. Its runs never talk here: a run's last message notifies only when its receipt weighs it (attention, 1 to 5), and its actions wait on cards.",
-		func(ctx context.Context, in writeSkillIn) (map[string]any, error) {
-			return c.writeSkill(in, c.turnTaint())
-		})
 }
 
 // writtenSkillMD writes a SKILL.md from the tool's input.
@@ -80,7 +71,7 @@ func writtenSkillMD(in writeSkillIn) string {
 	return b.String()
 }
 
-// checkSkill checks a skill the brain writes, and gives its SKILL.md.
+// checkSkill checks a skill a task writes, and gives its SKILL.md.
 func (c *core) checkSkill(in writeSkillIn) (string, skillManifest, error) {
 	if strings.TrimSpace(in.Instructions) == "" {
 		return "", skillManifest{}, fmt.Errorf("instructions are needed")
@@ -114,7 +105,9 @@ func skillErrText(err error) error {
 	return err
 }
 
-func (c *core) writeSkill(in writeSkillIn, tainted []string) (map[string]any, error) {
+// writeSkill proposes a skill's version: raise puts its card where it
+// waits (taskRaise) and gives its ref.
+func (c *core) writeSkill(in writeSkillIn, tainted []string, raise func(kind string, id int64) string) (map[string]any, error) {
 	md, m, err := c.checkSkill(in)
 	if err != nil {
 		return nil, err
@@ -140,7 +133,7 @@ func (c *core) writeSkill(in writeSkillIn, tainted []string) (map[string]any, er
 		}
 		return map[string]any{"result": "the same as the version already approved: nothing to approve"}, nil
 	}
-	card := c.cardProposed(cardSkill, c.skillRowID(k.Name))
+	card := raise(cardSkill, c.skillRowID(k.Name))
 	out := map[string]any{"result": "written; it waits for the user's approval on its card, then runs as it says",
 		"skill": k.Name, "card": card, "see": "/settings/skills/" + k.Name}
 	if mon != nil {
@@ -149,8 +142,8 @@ func (c *core) writeSkill(in writeSkillIn, tainted []string) (map[string]any, er
 	return out, nil
 }
 
-// proposeSkillVersion adds a version written by Eriphe, the brain's
-// (write_skill) or a task's (skill_propose, skill_propose.go): it waits
+// proposeSkillVersion adds a version written by Eriphe, a task's
+// (write_skill, or skill_propose, skill_propose.go): it waits
 // for the user's yes on its card (kind skill), marked when its writer
 // was tainted, with the monitor it brings (nil: none). changed is false
 // when it is the version approved already: nothing waits.
@@ -272,7 +265,7 @@ func (c *core) skillRowID(name string) int64 {
 	return id
 }
 
-// skillProposal is the card of a skill the brain wrote: pending while its
+// skillProposal is the card of a skill Eriphe wrote: pending while its
 // version written by Eriphe waits.
 func (c *core) skillProposal(p proposal) proposal {
 	var name, pending, approved, source string

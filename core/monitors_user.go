@@ -147,11 +147,21 @@ func (c *core) tryLook(ctx context.Context, s monitorSpec) (tried, error) {
 	return t, nil
 }
 
-// tryMonitorSaid is the brain's try: a monitor of the user's (by name), or
-// a draft spec, called once with nothing kept nor written. For a monitor
-// that has looked, it also says whether a look now would find a change. A
-// server not trusted taints the turn, as a call of its tool would.
-func (c *core) tryMonitorSaid(ctx context.Context, name string, s monitorSpec) (map[string]any, error) {
+// triedLent tells whether a grant lends what a poll reads: its tool, or
+// its server for a resource.
+func triedLent(grant []string, s monitorSpec) bool {
+	if s.Tool != "" {
+		return grantAllows(grant, s.Server, s.Tool)
+	}
+	return slices.Contains(grantServers(grant), s.Server)
+}
+
+// tryMonitorSaid is a task's try (skill_maker.go): a monitor of the
+// user's (by name), or a draft spec, called once with nothing kept nor
+// written. For a monitor that has looked, it also says whether a look now
+// would find a change. It reads only what the task is lent (grant), and a
+// server not trusted taints the task, as a call of its tool would.
+func (c *core) tryMonitorSaid(ctx context.Context, task string, grant []string, name string, s monitorSpec) (map[string]any, error) {
 	var m *monitor
 	if name != "" && s.Server == "" {
 		var err error
@@ -160,6 +170,9 @@ func (c *core) tryMonitorSaid(ctx context.Context, name string, s monitorSpec) (
 		}
 		s = m.Spec
 	}
+	if s.Way == wayPoll && !triedLent(grant, s) {
+		return map[string]any{"works": false, "error": fmt.Sprintf("%s is not lent to you: you try only what you are lent; propose it with write_monitor, the user's yes on its card turns it on", s.source())}, nil
+	}
 	if s.Way == wayPoll && s.Tool != "" && (m == nil || m.State == monitorProposed) && c.monitorWhy(s) == "" {
 		// A try is a call before any yes. A read on approval waits for the
 		// user's on its card; a draft that reads the open web with arguments
@@ -167,12 +180,12 @@ func (c *core) tryMonitorSaid(ctx context.Context, name string, s monitorSpec) (
 		if !c.freeCall(claudeToolName(s.Server, s.Tool), s.Args) {
 			return map[string]any{"works": false, "error": fmt.Sprintf("%s.%s is a read on approval: it is not tried before the user's yes, propose it with write_monitor, the user's yes on its card turns it on", s.Server, s.Tool)}, nil
 		}
-		if c.sourceWhy(s) != "" && (len(c.turnTaint()) > 0 || (m != nil && m.Tainted != "")) {
-			return map[string]any{"works": false, "error": fmt.Sprintf("%s.%s reads the open web and this turn read outside content: it is not tried, propose it with write_monitor, the user's yes on its card turns it on", s.Server, s.Tool)}, nil
+		if c.sourceWhy(s) != "" && (len(c.taskTaint(task)) > 0 || (m != nil && m.Tainted != "")) {
+			return map[string]any{"works": false, "error": fmt.Sprintf("%s.%s reads the open web and you read outside content: it is not tried, propose it with write_monitor, the user's yes on its card turns it on", s.Server, s.Tool)}, nil
 		}
 	}
 	if s.Way == wayPoll && c.monitorWhy(s) == "" && !c.trustsServer(s.Server) {
-		c.turn.taint(s.source())
+		c.taskRead(task, s.source())
 	}
 	t, err := c.tryLook(ctx, s)
 	if err != nil {

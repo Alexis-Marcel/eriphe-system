@@ -297,7 +297,6 @@ func TestSharedShapesCheckedWhole(t *testing.T) {
 		"run_task ": {"title": "T", "ask": "p", "contract": map[string]any{
 			"objective": "o", "chekcs": []any{}}},
 		"node_settle": {"id": "n", "outcome": "replan", "steps": []any{map[string]any{"name": "a", "promt": "p"}}},
-		"write_skill": {"name": "x", "description": "d", "instructions": "i", "monitor": map[string]any{"name": "m", "evrey": "1h"}},
 	} {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: strings.TrimSpace(name), Arguments: args})
 		if err == nil && !res.IsError {
@@ -312,5 +311,15 @@ func TestSharedShapesCheckedWhole(t *testing.T) {
 		if !strings.Contains(msg, "invalid arguments") {
 			t.Errorf("%s: refused for another reason: %s", name, msg)
 		}
+	}
+}
+
+// write_skill's monitor, a shape write_monitor's schema says, is checked
+// whole too, on the task's tool.
+func TestSkillMonitorShapeCheckedWhole(t *testing.T) {
+	c := newCatalogCore(t)
+	msg := makerRefusal(t, c, "write_skill", map[string]any{"name": "x", "description": "d", "instructions": "i", "monitor": map[string]any{"name": "m", "evrey": "1h"}})
+	if !strings.Contains(msg, "invalid arguments") {
+		t.Errorf("a misspelt field of its monitor: %q", msg)
 	}
 }

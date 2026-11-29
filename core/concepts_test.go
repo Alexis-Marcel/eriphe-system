@@ -130,8 +130,8 @@ func TestScheduleHintNamesTimedSkill(t *testing.T) {
 		"intend": intendCall("Tous les matins, donner la météo", "reminder", ""),
 	} {
 		_, err := call(c, seq)
-		if err == nil || !strings.Contains(err.Error(), "write_skill") || !strings.Contains(err.Error(), "when: time") {
-			t.Errorf("%s: got %v, want a hint naming write_skill with when: time", name, err)
+		if err == nil || !strings.Contains(err.Error(), "make_skills") || !strings.Contains(err.Error(), "when: time") {
+			t.Errorf("%s: got %v, want a hint naming make_skills with when: time", name, err)
 		}
 	}
 	for _, when := range []string{"time daily 07:00", "time weekdays 08:00"} {

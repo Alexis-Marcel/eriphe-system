@@ -43,8 +43,10 @@ import (
 //     it (tellRun); no entry tells nothing. Then its task stops.
 //   - Limits: runsPerDay a skill, one task open per skill and key.
 //
-// A triggered task gets no tool to write a skill: only the brain has
-// write_skill (skill_write.go), and only the user approves a skill.
+// A triggered task gets no tool to write a skill: only a task the brain
+// launches with make_skills has write_skill (skill_maker.go), and only the
+// user approves a skill; a run proposes only its own skill's next version
+// (skill_propose.go).
 
 const skillRunsSchema = `CREATE TABLE IF NOT EXISTS skill_queue (
   id INTEGER PRIMARY KEY AUTOINCREMENT, skill TEXT NOT NULL, event INTEGER NOT NULL, key TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);

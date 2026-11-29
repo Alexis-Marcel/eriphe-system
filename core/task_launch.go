@@ -29,6 +29,9 @@ type launchRequest struct {
 	Resources []ResourceRef `json:"resources,omitempty" jsonschema:"what it is lent, as node_open's steps' resources: only what it needs, the least access; given, they replace the skill's"`
 	Agent     string        `json:"agent,omitempty" jsonschema:"from list_agents; empty for the skill's model, else the default"`
 	Device    string        `json:"device,omitempty" jsonschema:"empty: the scheduler chooses"`
+	// MakeSkills: the task writes the user's skills and monitors
+	// (skill_maker.go).
+	MakeSkills bool `json:"make_skills,omitempty" jsonschema:"true for a task that creates or changes the user's skills or monitors: it gets their tools (read them and their runs, try a monitor, propose them on cards); never otherwise"`
 	// Contract: what must be true at the end, for a task that changes
 	// something (contract.go); none for a search or a read.
 	Contract *taskContract `json:"contract,omitempty" jsonschema:"for a task that changes something, as node_open's steps' contract; none for a read. Approval is never in it"`
@@ -48,7 +51,7 @@ func (c *core) launchOf(in launchRequest) (runRequest, error) {
 		return runRequest{}, fmt.Errorf("an ask of %d characters: %d at most. Say what to do in a sentence or two; the task reads its node and the graph, and a skill gives the method", runeLen(ask), launchAskMax)
 	}
 	r := runRequest{Title: in.Title, Prompt: ask, Resources: in.Resources, Agent: in.Agent, Device: in.Device,
-		Node: in.Node, Contract: in.Contract}
+		Node: in.Node, Contract: in.Contract, makeSkills: in.MakeSkills}
 	name := strings.TrimSpace(in.Skill)
 	if name == "" {
 		return r, nil

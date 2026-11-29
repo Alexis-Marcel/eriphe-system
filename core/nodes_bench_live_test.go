@@ -260,7 +260,7 @@ func (x liveCall) taintOrStale() bool {
 }
 
 // benchWrites are the calls whose refusal is a refused write.
-var benchWrites = []string{"node_open", "node_write", "node_edit", "node_set", "write_skill", "node_settle"}
+var benchWrites = []string{"node_open", "node_write", "node_edit", "node_set", "node_settle"}
 
 // playNodesBench plays the scenario once, on a core of its own.
 func playNodesBench(t *testing.T, cli, model, record string) *benchScore {
@@ -967,7 +967,7 @@ func (b *bench) scoreShownFirst(what, sentence string) {
 				firstAt = x.endAt.Sub(b.saidAt)
 			}
 		}
-		if x.tool == "write_skill" && x.err == "" {
+		if x.tool == "run_task" && x.err == "" && x.args["make_skills"] == true { // the task that proposes its skill
 			proposed = true
 			if node, _ := x.args["node"].(string); node != "" {
 				_, err := b.sc.c.nodes.Get(node)

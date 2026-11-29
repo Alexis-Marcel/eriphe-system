@@ -58,7 +58,7 @@ func TestMonitorsPage(t *testing.T) {
 	}
 
 	// A proposal of the brain's, answered here.
-	c.writeMonitor("etat", monitorSpec{Server: "monitor", Tool: "status", Args: map[string]any{"service": "web"}}, nil)
+	c.proposeMonitor("etat", monitorSpec{Server: "monitor", Tool: "status", Args: map[string]any{"service": "web"}}, nil)
 	if _, body, _ := tw.do("GET", "/settings/monitors/etat", nil, nil); !strings.Contains(body, "Approuver") {
 		t.Fatal("no approval on a proposed monitor's page")
 	}

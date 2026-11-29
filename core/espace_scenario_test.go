@@ -856,10 +856,9 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		out := b.self("node_open", map[string]any{"title": "Mes mails", "description": "Toutes les boîtes ; ce qui demande une réponse ; prévenu au brief, jamais la nuit",
 			"body": "Les mails qui demandent une réponse.\n"})
 		page, _ := out["id"].(string)
-		b.self("write_skill", map[string]any{"name": "mails-trier", "description": "Trie chaque mail reçu et prépare une réponse à ceux qui en demandent une.",
-			"when": "monitor.new key=mails-recus", "every": "15m", "model": "small", "tools": []string{"mail"}, "node": page,
-			"monitor":      map[string]any{"name": "mails-recus", "server": "mail", "tool": "recus", "cond": "new", "path": "messages", "id": "id", "every": "5m"},
-			"instructions": "# Trier les mails\n\nPour **chaque** mail reçu :\n\n1. Note-le dans la page.\n2. S'il demande une réponse, ouvre un node « Répondre à … » avec un brouillon.\n\nN'envoie rien : l'envoi attend le `oui`.\n"})
+		// Its skill is a task's to write (skill_maker.go): the one it
+		// launches proposes it, its card at the page's foot.
+		b.self("run_task", map[string]any{"title": "Écrire le tri des mails", "ask": "Propose le skill qui tient cette page à jour.", "node": page, "make_skills": true})
 		return "Voici la page : dis oui sur sa carte et elle se tient à jour."
 	case strings.Contains(said, "page de l'agenda"):
 		// Asked at the home for a page: written at once, opened with the bar
@@ -1048,6 +1047,8 @@ func workerRole(t *TaskRow) string {
 		return "research"
 	case strings.Contains(t.Title, "Documentation"):
 		return "docs"
+	case strings.Contains(t.Title, "tri des mails"):
+		return "skill"
 	}
 	return "check"
 }
@@ -1075,6 +1076,22 @@ func (sc *scenario) work(id, role string) {
 		sc.waitFinish("docs")
 		sc.call(id, nodesServer, "node_append", map[string]any{"text": articleSummary})
 		sc.done(id, "Trois études lues et résumées.")
+	case "skill":
+		// The skill that maintains « Mes mails », proposed with the monitor
+		// it reacts to: one card in the page it works for.
+		mine, err := sc.call(id, nodesServer, "node_read", map[string]any{})
+		if err != nil {
+			log.Printf("scenario: node_read: %v", err)
+		}
+		home, _ := mine["parent"].(string) // « Mes mails », the node it works for
+		_, err = sc.call(id, nodesServer, "write_skill", map[string]any{"name": "mails-trier", "description": "Trie chaque mail reçu et prépare une réponse à ceux qui en demandent une.",
+			"when": "monitor.new key=mails-recus", "every": "15m", "model": "small", "tools": []string{"mail"}, "node": home,
+			"monitor":      map[string]any{"name": "mails-recus", "server": "mail", "tool": "recus", "cond": "new", "path": "messages", "id": "id", "every": "5m"},
+			"instructions": "# Trier les mails\n\nPour **chaque** mail reçu :\n\n1. Note-le dans la page.\n2. S'il demande une réponse, ouvre un node « Répondre à … » avec un brouillon.\n\nN'envoie rien : l'envoi attend le `oui`.\n"})
+		if err != nil {
+			log.Printf("scenario: write_skill: %v", err)
+		}
+		sc.done(id, "Le skill du tri est proposé sur sa carte.")
 	default:
 		sc.done(id, "Vérifié.")
 	}
