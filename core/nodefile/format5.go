@@ -206,18 +206,8 @@ func toFile(raw []byte) ([]byte, error) {
 		return nil, err
 	}
 	changed := false
-	keys := map[string]bool{}
-	for i := 0; i+1 < len(top.Content); i += 2 {
-		keys[strings.ToLower(top.Content[i].Value)] = true
-	}
-	for i := 0; i+1 < len(top.Content); i += 2 {
-		k := top.Content[i]
-		for _, t := range takenKeys {
-			if strings.EqualFold(k.Value, t) {
-				k.Value = asideKey(k.Value, keys)
-				changed = true
-			}
-		}
+	if len(keepAside(top)) > 0 {
+		changed = true
 	}
 	for i := 0; i+1 < len(top.Content); i += 2 {
 		k, v := top.Content[i], top.Content[i+1]
@@ -263,6 +253,43 @@ func toFile(raw []byte) ([]byte, error) {
 		front = append(append([]byte("---\n"), b.Bytes()...), "---\n"...)
 	}
 	return append(append([]byte{}, front...), newBody...), nil
+}
+
+// keepAside renames in a front matter's mapping each property whose name
+// format 5 takes, and gives the renames, old name: new name.
+func keepAside(top *yaml.Node) [][2]string {
+	keys := map[string]bool{}
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		keys[strings.ToLower(top.Content[i].Value)] = true
+	}
+	var out [][2]string
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		k := top.Content[i]
+		for _, t := range takenKeys {
+			if strings.EqualFold(k.Value, t) {
+				was := k.Value
+				k.Value = asideKey(k.Value, keys)
+				out = append(out, [2]string{was, k.Value})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// KeptAside are the properties of a format-4 file the conversion to
+// format 5 keeps under another name, each old name and new name: what the
+// store reports.
+func KeptAside(raw []byte) [][2]string {
+	_, yml, _, err := splitFront(raw)
+	if err != nil {
+		return nil
+	}
+	top, err := frontMapping(yml)
+	if err != nil {
+		return nil
+	}
+	return keepAside(top)
 }
 
 // frontDoc reads a front matter's YAML: its document and its mapping.

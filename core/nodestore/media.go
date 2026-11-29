@@ -24,7 +24,8 @@ import (
 //  2. becomes a file node, unless one of its id is there already: its id
 //     and title from nodefile.OldMediaOf (the same at every start), a
 //     provisional description (« photo de Chemise »), the old node as its
-//     origin (opened_by's node), external and archived as the old node is;
+//     origin (opened_by's node), external and archived as the old node is
+//     (an external one's title not trusted: its words may be the page's);
 //     its front matter names the copy.
 //
 // The file nodes are committed first, in a commit of their own (author
@@ -84,6 +85,9 @@ func (s *Store) mediaNodes(om nodefile.Meta, raw4 []byte, exists func(id string)
 	var made []indexed
 	var changes []change
 	var lines []string
+	for _, kv := range nodefile.KeptAside(raw4) {
+		lines = append(lines, fmt.Sprintf("%s: its property %s is kept as %s (format 5 takes its name)", om.ID, kv[0], kv[1]))
+	}
 	for _, m := range media {
 		at := oldMediaDir(om.ID) + "/" + m.Name
 		if m.Named {
@@ -111,7 +115,7 @@ func (s *Store) mediaNodes(om nodefile.Meta, raw4 []byte, exists func(id string)
 		n, err := nodefile.New(nodefile.Meta{
 			Format: s.format(), ID: m.ID, Title: m.Title, Description: s.fileDescription(m.Kind, om.Title),
 			File: stored, FileType: kind, FileSize: size, Created: now.Truncate(time.Second), Archived: om.Archived,
-			External: om.External, TitleTrusted: om.External && om.TitleTrusted, OpenedBy: origin,
+			External: om.External, OpenedBy: origin, // an external node's words may make its title: not trusted
 		}, "")
 		if err != nil {
 			return fmt.Errorf("%s: its file node: %w", at, err)

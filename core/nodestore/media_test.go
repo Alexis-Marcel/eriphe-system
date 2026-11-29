@@ -24,12 +24,12 @@ var (
 	oldJPG = []byte("\xff\xd8\xff\xe0orphelin")
 )
 
-// oldGraph writes a graph of format 4 by hand, as an older Eriphe left it:
+// oldGraph commits a graph of format 4, as an older Eriphe left it:
 // a node naming its media in a property, a list and its page, with one
 // more in its folder it does not name; an archived external node with a
 // photo; a node whose media is not what its name says; a folder whose
 // node is no more.
-func oldGraph(t *testing.T, s *Store, dir string) map[string][]byte {
+func oldGraph(t *testing.T, s *Store) map[string][]byte {
 	t.Helper()
 	files := map[string][]byte{
 		"chemise-c1.md": []byte("---\nformat: 4\nid: c1\ntitle: Chemise bleue\ngoal: La chemise, pour la retrouver.\ncreated: 2026-11-01T09:00:00Z\n" +
@@ -52,16 +52,14 @@ func oldGraph(t *testing.T, s *Store, dir string) map[string][]byte {
 			}
 		}
 	}
+	// The nodes, each its first version, the index not told: it is behind
+	// the repository at the next start, as after a stop.
 	for name, data := range files {
-		if strings.HasPrefix(name, "files/") {
-			continue
-		}
-		path := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, data, 0o600); err != nil {
-			t.Fatal(err)
+		if !strings.HasPrefix(name, "files/") {
+			id := strings.TrimSuffix(name[strings.LastIndexByte(name, '-')+1:], ".md")
+			if _, err := s.commit("create "+id, "brain", s.opts.Now(), []change{{path: name, data: data}}, []stamp{{id, 1}}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return files
@@ -73,10 +71,23 @@ func oldGraph(t *testing.T, s *Store, dir string) map[string][]byte {
 // unconverted and reported; started again, nothing changes; a stop after
 // the file nodes were committed converts the old node alone.
 func TestMediaBecomeFileNodes(t *testing.T) {
+	for _, rebuilt := range []bool{false, true} {
+		t.Run(map[bool]string{false: "index-behind", true: "index-rebuilt"}[rebuilt], func(t *testing.T) { mediaBecomeFileNodes(t, rebuilt) })
+	}
+}
+
+// mediaBecomeFileNodes converts a format 4 graph; rebuilt: its index made
+// again from the files at that start, as a new schema does.
+func mediaBecomeFileNodes(t *testing.T, rebuilt bool) {
 	e := newEnv(t)
 	s, _ := e.open(t)
-	old := oldGraph(t, s, e.dir)
+	old := oldGraph(t, s)
 	s.Close()
+	if rebuilt {
+		if err := os.Remove(e.index); err != nil {
+			t.Fatal(err)
+		}
+	}
 	e.opts.FileDescription = func(kind, owner string) string { return kind + " de " + owner }
 	s, rep := e.open(t)
 	if !slices.Equal(rep.Converted, []string{"c1", "c2"}) {
@@ -86,7 +97,7 @@ func TestMediaBecomeFileNodes(t *testing.T) {
 		t.Fatalf("broken %v", rep.Broken)
 	}
 	log := strings.Join(rep.Files, "\n")
-	for _, w := range []string{"c1: media:" + oldPhoto + " becomes [[La chemise de face]]", "files/zz/" + oldOrphan + ": no node zz; copied", "file node"} {
+	for _, w := range []string{"c1: media:" + oldPhoto + " becomes [[La chemise de face]]", "files/zz/" + oldOrphan + ": no node zz; copied", "file node", "c2: its property file is kept as file_old"} {
 		if !strings.Contains(log, w) {
 			t.Errorf("the report lacks %q:\n%s", w, log)
 		}
@@ -95,7 +106,7 @@ func TestMediaBecomeFileNodes(t *testing.T) {
 	// The old node: goal renamed, its media linked.
 	c1 := mustRead(t, s, "c1")
 	m := c1.Node.Meta
-	if m.Format != 5 || m.Description != "La chemise, pour la retrouver." || c1.Version.Author != Convert {
+	if m.Format != 5 || m.Description != "La chemise, pour la retrouver." || c1.Version.Author != Convert || c1.Version.N != 2 {
 		t.Fatalf("c1 %+v by %s", m, c1.Version.Author)
 	}
 	for _, w := range []string{"photo: \"[[La chemise de face]]\"", "![[La chemise de face]]", "[[ticket|ticket]]"} {
@@ -132,7 +143,7 @@ func TestMediaBecomeFileNodes(t *testing.T) {
 		if x.owner == "c1" && (fm.Description != map[string]string{"image/png": "image", "application/pdf": "pdf"}[x.kind]+" de Chemise bleue" || fm.OpenedBy.By != "user" || fm.OpenedBy.Msg != 4) {
 			t.Errorf("%s: description %q, origin %+v", id, fm.Description, fm.OpenedBy)
 		}
-		if x.owner == "c2" && (!fm.External || fm.Archived.IsZero()) {
+		if x.owner == "c2" && (!fm.External || fm.TitleTrusted || fm.Archived.IsZero()) {
 			t.Errorf("%s is not external and archived as its node: %+v", id, fm)
 		}
 	}

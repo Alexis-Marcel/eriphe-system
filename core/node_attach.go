@@ -127,7 +127,7 @@ func (c *core) nodeAttach(id string, meta nodefile.Meta, props map[string]any) (
 			return nil, nil, fmt.Errorf("%s: the attachment's file is gone", s)
 		}
 		d, err := c.nodes.CreateFile(nodestore.New{Title: title, Description: desc, External: tainted || meta.External,
-			TitleTrusted: !tainted, OpenedBy: origin, Author: byBrain}, r, f.ext)
+			TitleTrusted: !tainted && !(meta.External && !meta.TitleTrusted), OpenedBy: origin, Author: byBrain}, r, f.ext)
 		r.Close()
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s (%q): %w", s, f.att.Name, err)

@@ -192,9 +192,10 @@ func (c *core) handleTaskMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := c.nodes.FreeTitle(truncate(fmt.Sprintf(tr(lang, "capture.title"), oneLine(parent.Title)), nodefile.TitleMax-4))
-	// The image is a web page's: someone else's words; its title is code's.
+	// The image is a web page's: someone else's words; its title is code's,
+	// from its node's, trusted as that one is.
 	d, err := c.nodes.CreateFile(nodestore.New{Title: title, Parent: node, Description: fmt.Sprintf(tr(lang, "file.description.image"), parent.Title),
-		External: true, TitleTrusted: true, OpenedBy: c.taskOrigin(t.ID, node), Author: c.taskAuthor(t.ID)}, bytes.NewReader(data), ext)
+		External: true, TitleTrusted: !parent.TitleExternal(), OpenedBy: c.taskOrigin(t.ID, node), Author: c.taskAuthor(t.ID)}, bytes.NewReader(data), ext)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return

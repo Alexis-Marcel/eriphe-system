@@ -4228,8 +4228,7 @@ only), which relays it here with its own secret and the task's id:
   node, gets 403; an unknown or finished task 404.
 - **What is kept.** A PNG or a JPEG, sniffed from its bytes (anything else 415), 20 MiB at most
   (413): a file node under the task's node (`nodestore.CreateFile`, by the task's author), titled
-  « Capture · *node title* » (« 2 », « 3 » when taken), external (a web page's image) with a title
-  trusted (code's). The answer is `{"node", "title", "type", "size"}`: the task shows it in its page
+  « Capture · *node title* » (« 2 », « 3 » when taken), external (a web page's image), its title trusted as its node's is. The answer is `{"node", "title", "type", "size"}`: the task shows it in its page
   with `![[title]]`. The bytes never go through a model.
 - **Shown.** `nodeFileSrc` signs `file:<node>/<sha256>.<ext>` for the node that carries it, and
   `GET /espace/media` streams it from the nodes' files while the node still carries that file

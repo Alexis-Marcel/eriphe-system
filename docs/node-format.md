@@ -189,7 +189,10 @@ unread.
   `archived` as the old node is. The file nodes are committed first, in a commit of their own by
   `convert`, then the old nodes converted: a stop between the two converts the old nodes alone at
   the next start. A media the nodes' files refuse (its bytes are not the type its name says) leaves
-  its node unconverted and reported, readable, until the file is mended. The folder of a node that
+  its node unconverted in its file and reported at each start, readable (converted in memory);
+  its next write writes it in format 5, the media still named `media:<name>`. A property named
+  `description`, `file`, `file_type` or `file_size` kept aside is logged too. An external node's
+  file nodes have titles not trusted (its words may make them). The folder of a node that
   is no more is copied too and reported, no file node made. Every step is written in the log
   (`nodes: files: …`). Limit: two old nodes with the same title and media named the same way give
   file nodes of the same title, and a link opens the oldest of them.
