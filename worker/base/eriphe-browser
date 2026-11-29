@@ -10,8 +10,8 @@
 # goes through the task's egress relay, whose credentials Playwright takes
 # in --proxy-server; localhost and the device stay direct (NO_PROXY).
 # Screenshots without a file name go to /tmp/eriphe-browser; a named one is
-# written in the task's workspace (eriphe-capture --file puts it in the
-# task's node). Arguments are passed on to Playwright MCP.
+# written in the task's workspace (eriphe-file put makes it a node of the
+# graph). Arguments are passed on to Playwright MCP.
 set -eu
 set -- --headless --isolated --no-sandbox --browser chromium \
   --executable-path /usr/local/bin/eriphe-chromium \

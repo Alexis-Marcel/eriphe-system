@@ -1285,14 +1285,14 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
   whole blobs in memory and the bundle copies the whole repository. `PutBytes(r, ext)` streams `r`
   into a temporary file of that folder while hashing it, reads the type from the first bytes (PNG,
   JPEG, GIF, WebP, PDF, UTF-8 text as `txt` or `md`, MP3, M4A, WAV, OGG, MP4, WebM, MOV; never SVG)
-  and refuses one that does not match `ext`, refuses past `Options.MaxBytes` (500 MiB by default),
+  and refuses one that does not match `ext`, refuses past `Options.MaxBytes` (500 MiB by default, `MaxFileBytes()`),
   then renames it to its address, unless that address holds a file already (the same bytes: the
   same name, the file untouched). A refused put leaves no temporary file. `OpenBytes(name)` opens a
   file by its name (checked against the pattern: no path) as a stream that seeks, for ranges. A file
   is immutable and never deleted: there is no removal.
 - **A node that carries a file** (`file.go`, format 5): `CreateFile(New, r, ext)` stores `r` then
-  makes the node, its front matter naming the file (`file`, `file_type`, `file_size`, code's only:
-  `Change` refuses a write that changes them); `SetFile(id, expect, author, r, ext)` replaces it, a
+  makes the node (`New.Tags` its tags, as for any node), its front matter naming the file (`file`, `file_type`, `file_size`, code's only:
+  `Change` refuses a write that changes them); `SetFile(id, expect, author, r, ext, external)` replaces it (external marks the node so), a
   new version naming the new bytes, the old ones kept; `NodeFile(id)` opens the file a node carries
   (`ErrNoFile`, `ErrFileMissing`: reported, never a crash); `FreeTitle(base)` is a title no node
   has (« base 2 »…), for a file node a link names. Its passages (a PDF's pages: `FilePassages`,
@@ -4272,20 +4272,45 @@ A node that carries a file (format 5) is shown through eriphe-core only, never f
   its link. A page's `refs` give each linked node's file (`pageRef.file`); a property that links
   a node carrying an image or a PDF shows it above the page (`pageProp.media`).
 
-### Captured pages (`task_capture.go`)
+### A task's files (`task_files.go`)
 
-Most sites refuse being framed, and the page never loads an address from outside: to show a page, a
-task with a node of its own captures it in its container (`eriphe-capture`, worker/base) and posts
-the image to its device (`ERIPHE_MEDIA_URL`, the task's secret, for a task with `eriphe-nodes`
-only), which relays it here with its own secret and the task's id:
-`POST /v1/device/tasks/{id}/media?node=<id>`, the image as body.
+Tasks transform files (FFmpeg, a script, a page captured); eriphe-core only keeps them, as file
+nodes. A worker task with a node of its own (`eriphe-nodes`) makes and reads them in its container
+with `eriphe-file` (and `eriphe-capture`, worker/base), which ask its device (`ERIPHE_FILES_URL`,
+the task's secret); the device relays here with its own secret and the task's id:
 
-- **Its own node only.** The node must be the task's (`task_nodes`): another, or a task with no
-  node, gets 403; an unknown or finished task 404.
-- **What is kept.** A PNG or a JPEG, sniffed from its bytes (anything else 415), 20 MiB at most
-  (413): a file node under the task's node (`nodestore.CreateFile`, by the task's author), titled
-  « Capture · *node title* » (« 2 », « 3 » when taken), external (a web page's image), its title trusted as its node's is. The answer is `{"node", "title", "type", "size"}`: the task shows it in its page
-  with `![[title]]`. The bytes never go through a model.
+- `POST /v1/device/tasks/{id}/files?ext=&title=&description=&tags=&parent=`: a new file node;
+- `POST /v1/device/tasks/{id}/files?ext=&capture=<url>[&parent=]`: a page the task captured;
+- `POST /v1/device/tasks/{id}/files?ext=&replace=<node>`: new content for a node;
+- `GET /v1/device/tasks/{id}/files/{node}[?archived=1]`: the file a node carries.
+
+The file is the body, both ways, **streamed**: put straight into the nodes' files
+(`nodestore.CreateFile`, `SetFile`) and served from them (`http.ServeContent`, ranges too), never
+whole in memory, never through a model nor the MCP SDK and its request limit; past the store's limit
+(`MaxFileBytes`, 500 MiB) it is refused (413, before the first byte when its length says so).
+
+- **Who.** A running task of the asking device with a node of its own: an unknown or finished task
+  gets 404, a task with no node 403.
+- **Checked before a byte is stored** (the nodes' files are never deleted): the type, from `ext`
+  (one of the store's, else 415), then checked against the bytes (400); the node it goes under or
+  replaces, one where the task works (`writable`, as `node_open` and `node_write`: else 403); a
+  title and a description (400), the tags, and the node as `Check` sees it.
+- **A new node** goes under `parent`, the task's own node when none is named, by the task's author,
+  opened by it (`taskOrigin`); its title is the one asked, or « 2 », « 3 » when taken (a link names
+  a node by its title). The answer is `{"node", "title", "parent", "type", "size", "external"}`:
+  the task shows it in a page with `![[title]]`.
+- **New content** is a new version of the node naming the new file (`SetFile` on its last
+  version); the old one stays in the nodes' files, named by its history. The answer is
+  `{"node", "title", "version", "type", "size", "external"}`.
+- **External.** What a task tainted now puts (`writeTaint`, the one taint rule) is external, new
+  or replaced. A capture always is (a web page's image, whoever asked for it): a PNG or a JPEG,
+  titled « Capture · *example.org/docs* » from its address when it is short and plain (host without
+  `www.` and path, no query, 60 characters at most; its title trusted when the task is not tainted),
+  else « Capture · *node title* » (trusted as that node's title is); its description names the page.
+- **Get** is `node_read`'s rule for a task: any node, an archived one only when asked (or the
+  task's own); an unknown node, or one that carries no file, 404. An external node taints the task
+  before its first byte (`taskRead`, `node:<id>`), and says so (`Eriphe-External: 1`). The file
+  comes with its media type, `nosniff`, and its name `<id>.<ext>`.
 - **Shown.** As any node's file ([A node's file, served and shown](#a-nodes-file-served-and-shown-web_node_filesgo)).
 
 ### A message's files are file nodes (`message_files.go`)
@@ -4361,7 +4386,7 @@ which checks the brain prompt's examples too).
 - **Who has it.** The brain, on its own tools (`/mcp`), and every worker task with a node, beside
   its node's tools on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)),
   allowed in advance: it only reads what code holds, so it is never lent and taints nothing.
-  A task's captured pages go to its own node ([Captured pages](#captured-pages-task_capturego)).
+  A task makes and reads file nodes in its shell ([A task's files](#a-tasks-files-task_filesgo)).
 
 ### Signing in
 

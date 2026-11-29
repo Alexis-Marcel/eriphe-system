@@ -63,9 +63,10 @@ func (s *Store) CreateFile(nw New, r io.Reader, ext string) (*Doc, error) {
 
 // SetFile replaces the file node id carries (or gives it one) with r, of
 // the type ext says, on its version expect: a new version whose front
-// matter names the new file. The file it carried stays in the nodes'
-// files, named by the versions before.
-func (s *Store) SetFile(id, expect, author string, r io.Reader, ext string) (*Doc, error) {
+// matter names the new file, marked external when external (the new
+// content may be someone else's; never unmarked). The file it carried
+// stays in the nodes' files, named by the versions before.
+func (s *Store) SetFile(id, expect, author string, r io.Reader, ext string, external bool) (*Doc, error) {
 	name, kind, size, err := s.storeFile(r, ext)
 	if err != nil {
 		return nil, err
@@ -74,6 +75,9 @@ func (s *Store) SetFile(id, expect, author string, r io.Reader, ext string) (*Do
 	defer s.mu.Unlock()
 	return s.change(id, expect, author, "file", func(n *nodefile.Node) error {
 		carry(&n.Meta, name, kind, size)
+		if external {
+			n.Meta.External = true
+		}
 		return nil
 	})
 }

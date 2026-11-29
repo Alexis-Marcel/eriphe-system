@@ -383,8 +383,9 @@ type New struct {
 	Parent      string
 	Links       []string
 	Description string
-	Body        string // the author's: text and blocks, short forms accepted
-	External    bool   // code's: it holds someone else's words, and so do its blocks
+	Tags        []string // its tags, # left out (nodefile.TagsKey)
+	Body        string   // the author's: text and blocks, short forms accepted
+	External    bool     // code's: it holds someone else's words, and so do its blocks
 	// TitleTrusted: its maker stands for its title even when External
 	// (the user approved it on a card that showed it).
 	TitleTrusted bool
@@ -456,6 +457,11 @@ func (s *Store) prepare(nw New) (*nodefile.Node, error) {
 	}, "")
 	if err != nil {
 		return nil, err
+	}
+	if len(nw.Tags) > 0 {
+		if err := n.Meta.SetProp(nodefile.TagsKey, nw.Tags); err != nil {
+			return nil, err
+		}
 	}
 	if err := n.AuthorBody(nw.Body); err != nil {
 		return nil, err

@@ -1,20 +1,22 @@
 #!/usr/bin/env node
-// eriphe-capture: takes a picture of a web page for the task's own node,
-// and gives it to eriphe-core, which keeps it as a file node under it
-// (core/task_capture.go).
+// eriphe-capture: takes a picture of a web page and gives it to
+// eriphe-core, which keeps it as a file node (core/task_files.go).
 //
-//   eriphe-capture <url> <node-id> [out.png]   capture the page, then give it
-//   eriphe-capture --file <image> <node-id>    give a PNG or a JPEG already made
+//   eriphe-capture <url> [out.png] [--parent <id>]
 //
-// The node's id is the task's own (node_read gives it). It prints
-// {"node": "<id>", "title": "Capture · …", …}: a node of its own under the
-// task's, which the task shows in its page with ![[title]]. The page is opened in a headless Chromium (Debian's
-// chromium-headless-shell, installed on first use through apt and the
-// machine's cache), with a fixed window (1280×800), a time limit, a profile
-// of its own thrown away after (no cookie, no sign-in), downloads refused,
-// no dialog answered, http(s) only, through the task's egress relay. Only
-// the image goes to eriphe-core, through the device (ERIPHE_MEDIA_URL), with
-// the task's secret: never the page itself.
+// The node goes under the task's own node, or under --parent, one where
+// the task works. It prints {"node": "<id>", "title": "Capture · example.org/docs", …}:
+// a node of its own, external (a web page's image), which the task shows
+// in its page with ![[title]]; eriphe-core names it from the page's address
+// when it is short and plain, else from the node it goes under. An image
+// already made goes to the graph with eriphe-file put. The page is opened
+// in a headless Chromium (Debian's chromium-headless-shell, installed on
+// first use through apt and the machine's cache), with a fixed window
+// (1280×800), a time limit, a profile of its own thrown away after (no
+// cookie, no sign-in), downloads refused, no dialog answered, http(s) only,
+// through the task's egress relay. Only the image goes to eriphe-core,
+// through eriphe-file and the device (ERIPHE_FILES_URL), with the task's
+// secret: never the page itself.
 'use strict';
 
 const { spawn, spawnSync } = require('node:child_process');
@@ -36,11 +38,7 @@ function fail(msg) {
 }
 
 function usage() {
-  fail('usage: eriphe-capture <url> <node-id> [out.png]  |  eriphe-capture --file <image> <node-id>');
-}
-
-function checkNode(id) {
-  if (!/^[a-z0-9]{1,40}$/.test(id || '')) fail("the node is the task's own: its id, as node_read gives it");
+  fail('usage: eriphe-capture <url> [out.png] [--parent <id>]');
 }
 
 function checkURL(raw) {
@@ -201,40 +199,32 @@ async function capture(url, out) {
   }
 }
 
-async function give(file, node) {
-  const where = process.env.ERIPHE_MEDIA_URL;
-  const secret = process.env.ERIPHE_TASK_SECRET;
-  if (!where || !secret) fail('this task has no node of its own (eriphe-nodes): the image stays in ' + file);
-  const data = fs.readFileSync(file);
-  const isPNG = data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  const isJPEG = data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
-  if (!isPNG && !isJPEG) fail('a PNG or a JPEG only');
-  const res = await fetch(where + '?node=' + encodeURIComponent(node), {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + secret, 'Content-Type': isPNG ? 'image/png' : 'image/jpeg' },
-    body: data,
-    signal: AbortSignal.timeout(60_000),
-  });
-  const text = await res.text();
-  if (!res.ok) fail('eriphe-core refused the image (' + res.status + '): ' + text.trim());
-  return JSON.parse(text);
+// give hands the image to eriphe-core as the page's capture, through
+// eriphe-file, and gives its answer.
+function give(file, url, parent) {
+  if (!process.env.ERIPHE_FILES_URL) fail('this task has no node of its own (eriphe-nodes): the image stays in ' + file);
+  const argv = ['put', '--capture', url];
+  if (parent) argv.push('--parent', parent);
+  argv.push(file);
+  const r = spawnSync('eriphe-file', argv, { stdio: ['ignore', 'pipe', 2], encoding: 'utf8', timeout: INSTALL });
+  if (r.status !== 0) fail('the image stays in ' + file);
+  return JSON.parse(r.stdout);
 }
 
 async function main() {
   const argv = process.argv.slice(2);
-  if (argv[0] === '--file') {
-    if (argv.length !== 3) usage();
-    checkNode(argv[2]);
-    const got = await give(argv[1], argv[2]);
-    process.stdout.write(JSON.stringify({ ...got, file: argv[1] }) + '\n');
-    return;
+  let parent;
+  const i = argv.indexOf('--parent');
+  if (i >= 0) {
+    parent = argv[i + 1];
+    if (!/^[a-z0-9]{1,40}$/.test(parent || '')) fail("--parent: a node's id, as node_read gives it");
+    argv.splice(i, 2);
   }
-  if (argv.length < 2 || argv.length > 3) usage();
+  if (argv.length < 1 || argv.length > 2 || argv.some((a) => a.startsWith('--'))) usage();
   const url = checkURL(argv[0]);
-  checkNode(argv[1]);
-  const out = argv[2] || path.join(os.tmpdir(), 'eriphe-capture-' + Date.now() + '.png');
+  const out = argv[1] || path.join(os.tmpdir(), 'eriphe-capture-' + Date.now() + '.png');
   await capture(url, out);
-  const got = await give(out, argv[1]);
+  const got = give(out, url, parent);
   process.stdout.write(JSON.stringify({ ...got, url, file: out }) + '\n');
 }
 
