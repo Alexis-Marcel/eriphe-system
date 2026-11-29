@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setReads, type GraphNode } from "../data/api";
-import { applyNodes, empty, openPage, step, store } from "../data/store";
+import { applyNodes, empty, openPage, setGraphFiles, step, store } from "../data/store";
 import { makeT, WordsContext } from "../i18n";
 import { OrbProvider } from "../orb/useOrb";
 import strings from "../strings.json";
@@ -140,6 +140,60 @@ describe("a small graph's life", () => {
   });
 });
 
+// The nodes that carry a file (files.ts): fifty invoices under a note do
+// not crowd the graph: hidden by default, the notes as they were; shown
+// with the settings' switch, small, pale, an icon of their kind, their
+// links dashed and faint, the note under them unchanged; one opened while
+// hidden is on the graph while its page is open.
+describe("the file nodes", () => {
+  it("are hidden by default, and shown small and pale with the switch", async () => {
+    store.setState(empty(), true);
+    const kinds = ["pdf", "image", "video", "audio", "text"] as const;
+    const invoices: GraphNode[] = Array.from({ length: 50 }, (_, i) => ({ ...node(`f${i}`, "n"), title: `Facture ${i}`, file: kinds[i % 5] }));
+    step(store, applyNodes, { reset: true, nodes: [node("n"), node("m", undefined, ["n"]), ...invoices] });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const root = createRoot(el);
+    await act(async () =>
+      root.render(
+        <WordsContext.Provider value={{ t: makeT(strings.fr), lang: "fr" }}>
+          <OrbProvider>
+            <Graph live />
+          </OrbProvider>
+        </WordsContext.Provider>,
+      ),
+    );
+    for (let i = 0; i < 5; i++) frame();
+    const bubble = (id: string) => el.querySelector<HTMLElement>(`.gr-node[data-node="${id}"]`);
+    const size = (id: string) => parseFloat(bubble(id)!.querySelector<HTMLElement>(".gr-core")!.style.width);
+    expect(el.querySelectorAll(".gr-node")).toHaveLength(2);
+    expect(el.querySelectorAll("line.gr-link")).toHaveLength(1);
+    const noteWas = size("n");
+
+    await act(async () => step(store, setGraphFiles, true));
+    for (let i = 0; i < 5; i++) frame();
+    expect(el.querySelectorAll(".gr-node")).toHaveLength(52);
+    expect(el.querySelectorAll(".gr-node.file.sleeps")).toHaveLength(50);
+    expect(el.querySelectorAll('.gr-node.file[data-file="pdf"] .gr-file-glyph')).toHaveLength(10);
+    expect(size("f0")).toBeLessThan(size("m"));
+    expect(size("n")).toBe(noteWas);
+    expect(bubble("f0")!.querySelector("button.gr-core")!.getAttribute("aria-label")).toBe("Facture 0, PDF");
+    expect(el.querySelectorAll("line.gr-link[data-file]")).toHaveLength(50);
+    expect(el.querySelectorAll("line.gr-link:not([data-file])")).toHaveLength(1);
+
+    // Hidden again, one opened (a note's link) is there with its page.
+    await act(async () => step(store, setGraphFiles, false));
+    await act(async () => step(store, openPage, "f3", false));
+    frame();
+    expect(el.querySelectorAll(".gr-node")).toHaveLength(3);
+    expect(bubble("f3")).not.toBeNull();
+
+    act(() => root.unmount());
+    el.remove();
+    store.setState(empty(), true);
+  });
+});
+
 // A big graph paints its nodes on a canvas and draws as bubbles only
 // those big on the screen, and no line of its links in the page: framed
 // whole, a few; zoomed in, those the camera sees, the cap at most; the
@@ -185,6 +239,38 @@ describe("a big graph", () => {
     for (let i = 0; i < 10; i++) frame();
     expect(drawn()).toBeGreaterThan(0);
     for (const b of el.querySelectorAll<HTMLElement>(".gr-node")) expect(b.style.transform).toMatch(/^translate\(/);
+
+    act(() => root.unmount());
+    el.remove();
+    store.setState(empty(), true);
+  });
+
+  it("counts the file nodes only when they are shown", async () => {
+    store.setState(empty(), true);
+    const notes = Array.from({ length: LOD.from - 20 }, (_, i) => node(`n${i}`, i % 10 ? `n${i - (i % 10)}` : undefined));
+    const files: GraphNode[] = Array.from({ length: 50 }, (_, i) => ({ ...node(`f${i}`, "n0"), file: "pdf" }));
+    step(store, applyNodes, { reset: true, nodes: [...notes, ...files] });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const root = createRoot(el);
+    await act(async () =>
+      root.render(
+        <WordsContext.Provider value={{ t: makeT(strings.fr), lang: "fr" }}>
+          <OrbProvider>
+            <Graph live />
+          </OrbProvider>
+        </WordsContext.Provider>,
+      ),
+    );
+    for (let i = 0; i < 5; i++) frame();
+    // Hidden, the notes alone: bubbles, no canvas.
+    expect(el.querySelector("canvas.gr-canvas")).toBeNull();
+    expect(el.querySelectorAll(".gr-node")).toHaveLength(notes.length);
+    // Shown, past LOD.from: the canvas, the file nodes pale dots on it.
+    await act(async () => step(store, setGraphFiles, true));
+    for (let i = 0; i < 5; i++) frame();
+    expect(el.querySelector("canvas.gr-canvas")).not.toBeNull();
+    expect(el.querySelectorAll(".gr-node").length).toBeLessThanOrEqual(LOD.cap);
 
     act(() => root.unmount());
     el.remove();

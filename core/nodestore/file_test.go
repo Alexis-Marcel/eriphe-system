@@ -63,6 +63,41 @@ func TestNodeCarriesFile(t *testing.T) {
 	}
 }
 
+// The index knows a node that carries a file by its media type, kept
+// after a rebuild from the files; the last changed nodes leave those out
+// unless asked.
+func TestIndexKnowsFileNodes(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.open(t)
+	note := mustCreate(t, s, New{Title: "Note", Body: "x"})
+	d, err := s.CreateFile(New{Title: "Facture", Author: "brain"}, bytes.NewReader([]byte("%PDF-1.4\n")), "pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := d.Node.Meta.ID
+	check := func(s *Store) {
+		t.Helper()
+		if x, _ := s.Get(id); x.FileType != "application/pdf" {
+			t.Errorf("file node's type %q", x.FileType)
+		}
+		if x, _ := s.Get(note.Node.Meta.ID); x.FileType != "" {
+			t.Errorf("note's type %q", x.FileType)
+		}
+		if got, _ := s.Recent(false, false, 0); len(got) != 1 || got[0].ID != note.Node.Meta.ID {
+			t.Errorf("recent, notes only: %+v", got)
+		}
+		if got, _ := s.Recent(false, true, 0); len(got) != 2 {
+			t.Errorf("recent, files too: %+v", got)
+		}
+	}
+	check(s)
+	s.Close()
+	setSchema(t, e.index, schemaVersion-1)
+	s, _ = e.open(t)
+	defer s.Close()
+	check(s)
+}
+
 // A file written by hand naming bytes the nodes' files do not hold: the
 // store opens, the node reads, its file is reported missing.
 func TestNodeFileMissing(t *testing.T) {

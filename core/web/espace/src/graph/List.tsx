@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { closePage, depthOf, openPage, step, store, talkTo, useGraph } from "../data/store";
 import { useWords } from "../i18n";
 import { Page } from "../page/Page";
+import { shownNodes } from "./files";
 import { listOrder, waits } from "./model";
 import { MaintainedMark, NodeTitle, UnaskedMark } from "./Title";
 
@@ -31,7 +32,10 @@ export function List({ live }: { live: boolean }) {
   const nodes = useGraph((s) => s.nodes);
   const open = useGraph((s) => s.open);
   const talk = useGraph((s) => s.talk);
-  const rows = useMemo(() => listOrder(nodes), [nodes]);
+  // The nodes that carry a file as on the graph (files.ts): there is no
+  // switch on a phone, the user's choice on a larger screen holds.
+  const files = useGraph((s) => s.files);
+  const rows = useMemo(() => listOrder(shownNodes(nodes, files, open)), [nodes, files, open]);
   const external = t("espace.external");
   // One page at a time: the last one opened (one Eriphe shows from a page
   // takes the screen; closed, the one under it comes back), and the bar

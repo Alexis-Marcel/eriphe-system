@@ -93,7 +93,7 @@ func TestNetFilesInTheNodeTalkedTo(t *testing.T) {
 	if !strings.HasPrefix(got.Node.Text(), "Voici le comparatif") || !strings.Contains(string(trace), "Voici le comparatif") {
 		t.Fatalf("doc %q, trace %q", got.Node.Text(), trace)
 	}
-	if all, _ := c.nodes.Recent(true, 10); len(all) != 1 {
+	if all, _ := c.nodes.Recent(true, true, 10); len(all) != 1 {
 		t.Errorf("%d nodes", len(all))
 	}
 }
@@ -113,7 +113,7 @@ func TestNetLeavesFiledAndShortAnswers(t *testing.T) {
 		t.Errorf("a short answer filed: %+v", m)
 	}
 	for _, x := range []*core{c, c2} {
-		if all, _ := x.nodes.Recent(true, 10); len(all) != 0 {
+		if all, _ := x.nodes.Recent(true, true, 10); len(all) != 0 {
 			t.Errorf("a node opened: %+v", all)
 		}
 	}
@@ -254,7 +254,7 @@ func TestNetFilesNothingWithoutATurn(t *testing.T) {
 		report("t-brain", deviceReport{State: stateIdle, Events: []EventRow{
 			{Seq: 3, Time: time.Now(), Type: "text", Data: map[string]any{"text": longAnswer}},
 			{Seq: 4, Time: time.Now(), Type: "turn_end", Data: map[string]any{"subtype": "success", "result": longAnswer}}}})
-		if all, _ := c.nodes.Recent(true, 10); len(all) != 0 {
+		if all, _ := c.nodes.Recent(true, true, 10); len(all) != 0 {
 			t.Errorf("kept %q: a node opened: %+v", kept, all)
 		}
 		if n := len(unfiledBrain(t, c)); n != 12 {
@@ -289,7 +289,7 @@ func TestNetFilesOnlyTheTurnsAnswer(t *testing.T) {
 	c.store.addNodeMessage(roleBrain, longAnswer, "", "", true) // written past the turn's end
 	report("t-brain", deviceReport{State: stateIdle, Events: []EventRow{
 		{Seq: 3, Time: time.Now(), Type: "turn_end", Data: map[string]any{"subtype": "success"}}}})
-	if all, _ := c.nodes.Recent(true, 10); len(all) != 1 {
+	if all, _ := c.nodes.Recent(true, true, 10); len(all) != 1 {
 		t.Errorf("%d nodes after an end with no turn", len(all))
 	}
 }

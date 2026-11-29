@@ -77,11 +77,18 @@ test("a page embedding a video shows its player and opens its page; a link opens
   await expect(fig.locator("canvas.pg-pdf-page")).toHaveCount(1);
   await expect(contract.locator(".pg-fversions button").last()).toHaveAttribute("aria-current", "true");
 
-  // Closed and opened again from its bubble, it starts at its first page:
-  // the link's anchor was spent.
+  // Closed and opened again from its bubble (the files shown: hidden, a
+  // file node is on the graph only while its page is open), it starts at
+  // its first page: the link's anchor was spent.
   await contract.locator(".pg-x").click();
   await expect(contract).toHaveCount(0);
-  await page.locator(`.gr-node[data-node="${pdf}"] .gr-core`).click();
+  await expect(page.locator(`.gr-node[data-node="${pdf}"]`)).toHaveCount(0);
+  await page.locator('button[aria-label="Réglages"]').click();
+  await page.getByLabel("Montrer chaque fichier").check();
+  await page.locator('button[aria-label="Réglages"]').click();
+  // (by the keyboard: with the other specs' files shown, its bubble may be
+  // out of the camera, which frames the page open)
+  await page.locator(`.gr-node[data-node="${pdf}"] .gr-core`).press("Enter");
   await expect(fig).toHaveAttribute("data-state", "shown");
   await expect(fig.locator("canvas.pg-pdf-page")).toHaveCount(8);
   await expect(fig).toHaveAttribute("data-page", "1");

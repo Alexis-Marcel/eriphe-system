@@ -116,10 +116,10 @@ func TestRecent(t *testing.T) {
 	if err := s.Archive("n3", "user"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Recent(false, 0); len(got) != 2 {
+	if got, _ := s.Recent(false, true, 0); len(got) != 2 {
 		t.Fatalf("recent: %+v", got)
 	}
-	if got, _ := s.Recent(true, 0); len(got) != 3 || got[0].ID != "n3" {
+	if got, _ := s.Recent(true, true, 0); len(got) != 3 || got[0].ID != "n3" {
 		t.Fatalf("recent, archived too: %+v", got)
 	}
 	ids, _ := s.Below("n1")

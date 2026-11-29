@@ -3,6 +3,7 @@ package nodestore
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Alexis-Marcel/eriphe-system/core/nodefile"
@@ -39,16 +40,24 @@ func (s *Store) SetDone(id string, done bool, author string) (bool, error) {
 }
 
 // Recent are the last changed nodes; archived ones only when asked, then
-// with the others.
-func (s *Store) Recent(archived bool, limit int) ([]Summary, error) {
+// with the others; the nodes that carry a file only when files is set
+// (they may be many: the attachments, the invoices).
+func (s *Store) Recent(archived, files bool, limit int) ([]Summary, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	cond := `WHERE n.archived = 0`
-	if archived {
-		cond = ``
+	var conds []string
+	if !archived {
+		conds = append(conds, `n.archived = 0`)
 	}
-	return s.summaries(cond+` ORDER BY n.updated DESC, n.id LIMIT ?`, limit)
+	if !files {
+		conds = append(conds, `n.file_type = ''`)
+	}
+	where := ``
+	if len(conds) > 0 {
+		where = `WHERE ` + strings.Join(conds, ` AND `)
+	}
+	return s.summaries(where+` ORDER BY n.updated DESC, n.id LIMIT ?`, limit)
 }
 
 // Below are a node and every node under it, each once, the node first.

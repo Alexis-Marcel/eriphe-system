@@ -25,7 +25,7 @@ import (
 // schemaVersion is the schema nodes.db is at; meta.schema_version says
 // it. A file at an older version is made again from the files and the
 // log (openIndex); one at a newer version is refused, never changed.
-const schemaVersion = 11
+const schemaVersion = 12
 
 // refsSchema holds the [[links]] of the nodes' text: each name a node's
 // text links (its LinkKey) and the node it was resolved to, ” while no
@@ -44,6 +44,7 @@ const schema = `CREATE TABLE nodes (
 	  file TEXT NOT NULL UNIQUE,         -- <slug>-<id>.md, frozen at creation
 	  title TEXT NOT NULL,
 	  description TEXT NOT NULL DEFAULT '', -- what it is about, one line (its front matter's description)
+	  file_type TEXT NOT NULL DEFAULT '', -- the media type of the file it carries (its front matter's file_type), '' for a note
 	  parent TEXT NOT NULL DEFAULT '',
 	  created INTEGER NOT NULL,
 	  updated INTEGER NOT NULL,
@@ -252,13 +253,13 @@ func (s *Store) indexNode(tx querier, n *nodefile.Node, file string, raw []byte,
 	if fts, err = res.LastInsertId(); err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO nodes (id, file, title, description, parent, created, updated, done, archived, external, title_trusted, opened_by, version, blob, title_key, fts, content_external)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET file = excluded.file, title = excluded.title, description = excluded.description, parent = excluded.parent,
+	_, err = tx.Exec(`INSERT INTO nodes (id, file, title, description, file_type, parent, created, updated, done, archived, external, title_trusted, opened_by, version, blob, title_key, fts, content_external)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET file = excluded.file, title = excluded.title, description = excluded.description, file_type = excluded.file_type, parent = excluded.parent,
 		  updated = excluded.updated, done = excluded.done, archived = excluded.archived,
 		  external = excluded.external, title_trusted = excluded.title_trusted, opened_by = excluded.opened_by, version = excluded.version, blob = excluded.blob,
 		  title_key = excluded.title_key, fts = excluded.fts, content_external = excluded.content_external`,
-		m.ID, file, m.Title, m.Description, m.Parent, m.Created.Unix(), updated.Unix(),
+		m.ID, file, m.Title, m.Description, m.FileType, m.Parent, m.Created.Unix(), updated.Unix(),
 		unixOr0(m.Done), unixOr0(m.Archived), m.External, m.External && m.TitleTrusted, by, version, blobHash(raw), nodefile.LinkKey(m.Title), fts,
 		m.External || n.CalloutExternal())
 	if err != nil {

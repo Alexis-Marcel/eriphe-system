@@ -335,8 +335,8 @@ func (w *web) handleArchives(rw http.ResponseWriter, r *http.Request, _ *session
 // espaceView is the workspace as the user left it: the pages open, the one
 // the bar talked to, the last of Eriphe's shows it took (so that a page
 // the user closed does not open again with the next visit) and the display
-// settings (the theme, the graph's forces and whether the open node is its
-// centre); and what the user closed of the orb's, that no screen shows it
+// settings (the theme, the graph's forces, whether the open node is its
+// centre and whether it shows the files); and what the user closed of the orb's, that no screen shows it
 // again.
 type espaceView struct {
 	Open  []string        `json:"open"`
@@ -350,6 +350,9 @@ type espaceView struct {
 	// (absent, it is).
 	Forces   map[string]float64 `json:"forces,omitempty"`
 	Centring *bool              `json:"centring,omitempty"`
+	// FileNodes: the graph shows the nodes that carry a file (absent, it
+	// hides them: they may be many).
+	FileNodes bool `json:"fileNodes,omitempty"`
 }
 
 // espaceForceRanges are the bounds of each of the graph's forces, as the

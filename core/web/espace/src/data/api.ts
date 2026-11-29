@@ -33,7 +33,7 @@ import type { Lang } from "../i18n";
 // that the open node is not the graph's centre (hud/Settings.tsx).
 export type Theme = "" | "light" | "dark";
 export type OrbClosed = { answer: number; seen: number; failed: number };
-export type View = { open: string[]; talk?: string; shown?: number; theme?: Theme; orb?: OrbClosed; forces?: Record<string, number>; centring?: boolean };
+export type View = { open: string[]; talk?: string; shown?: number; theme?: Theme; orb?: OrbClosed; forces?: Record<string, number>; centring?: boolean; fileNodes?: boolean };
 
 export type Boot = {
   lang: Lang;
@@ -160,7 +160,13 @@ export type GraphNode = {
   // glance: a figure of one of its sources, shown as a tile while it is
   // past its threshold and not seen (node_glance.go, graph/glance.ts)
   glance?: Glance;
+  // file: what the file it carries is (nodefile.FileKind); none for a
+  // note. The graph draws it small and pale, hidden unless the user shows
+  // the files (graph/files.ts).
+  file?: FileKind;
 };
+
+export type FileKind = "pdf" | "image" | "video" | "audio" | "text";
 
 // Glance is a node's glance as eriphe-core reads it (graphGlance,
 // node_glance.go): its label (the author's words; labelExternal when its

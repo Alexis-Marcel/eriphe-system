@@ -168,7 +168,7 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, quoted bool, err err
 		xs, hits = c.withHits(sel)
 	default:
 		xs = c.activeNodes(limit)
-		more, err := c.nodes.Recent(in.Archived, limit)
+		more, err := c.nodes.Recent(in.Archived, false, limit)
 		if err != nil {
 			return nil, false, err
 		}

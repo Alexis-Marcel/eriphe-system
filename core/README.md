@@ -765,7 +765,7 @@ whatever address it dials) and one client certificate per device.
 | `node_settle` | decide on an exception of a work cut in steps, when woken by `[nœud <id> « title »]`: on a step `accept`, `retry` (with what to fix), `drop` or `replan` (with the `steps` that replace it); on the work, no step, `accept` (more time, or done after a final check that fails), `retry` (the final check again), `replan` (with `steps` to add) or `drop` ([Work in steps](#work-in-steps-node_stepsgo)) |
 | `page_format` | how a node's page is written, in French: the Markdown page and its conventions ([The page format tool](#the-page-format-tool-page_formatgo)) |
 | `node_open` | open a work node, for a new subject the brain's first call, before any read (a short title, a one-line « En cours : … » body, filled as the work goes): `title`, `parent` (a child of that node), `description` (required: one line, what it is for, which guides what is written in it; `node_find` and the brain's node list give it), `body` (a Markdown page), `steps` and `budget_minutes` ([Work in steps](#work-in-steps-node_stepsgo)), `aside` (opened in the background: not shown, the bar stays); its `title` a short name of what it is about, never the user's sentence; written in a tainted turn, the node is external and its title marked; asked for a page, the brain opens it here, no card, and launches the task that composes it (a skill may then maintain it: [Live pages](#live-pages-node_homego)); its text held to 800 runes in a brain turn ([The brain's budget](#the-brains-budget-brain_budgetgo)); the same `openNode` as a task's `node_open`; by default it opens in front of the user (from the home, the bar moves into it) ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
-| `node_find` | find nodes by words of their title, description, tags or content (any word of three letters or more is enough, the nodes that hold the most first), each with its `status`, found by words its `rank` (higher is better) and its best `passages` (3 at most, so that one node does not flood the list: `anchor`, `label`, `snippet`, the words found in `**`; [passages](../docs/node-format.md#passages)), a node whose content may be someone else's words (external, or a callout an event wrote in) giving its passages `withheld` (no excerpt, no heading; a page's or lines' anchor kept) unless `include_external`, `description` (one line; an external node's only with `include_external`, as its columns) and `maintained` (the skills that maintain it); and/or by their `tags` (each, or one below it) and properties (`where`: `{key, op, value}`, `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing`; a number compares as a number, a date as a date, a text without case; `=` on a list holds when one value is equal), sorted (`sort` a property, `title`, `created` or `changed`; `desc`), the properties asked (`columns`) written beside each node's fields, `limit` (30, 200 at most); with neither words nor filters, those running or waiting, the heaviest first ([weight](#the-graph-workspace-the-home-page-)), then the last changed; `archived` the archived ones too; a title that may be someone else's words (an external node's, not `title_trusted`) says `title_external`, and is quoted only with `include_external`, which taints the turn (as `node_read` of such a node does); an external node's columns are `withheld` the same way. A task calls the same on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)), which taints the task instead. |
+| `node_find` | find nodes by words of their title, description, tags or content (any word of three letters or more is enough, the nodes that hold the most first), each with its `status`, found by words its `rank` (higher is better) and its best `passages` (3 at most, so that one node does not flood the list: `anchor`, `label`, `snippet`, the words found in `**`; [passages](../docs/node-format.md#passages)), a node whose content may be someone else's words (external, or a callout an event wrote in) giving its passages `withheld` (no excerpt, no heading; a page's or lines' anchor kept) unless `include_external`, `description` (one line; an external node's only with `include_external`, as its columns) and `maintained` (the skills that maintain it); and/or by their `tags` (each, or one below it) and properties (`where`: `{key, op, value}`, `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing`; a number compares as a number, a date as a date, a text without case; `=` on a list holds when one value is equal), sorted (`sort` a property, `title`, `created` or `changed`; `desc`), the properties asked (`columns`) written beside each node's fields, `limit` (30, 200 at most); with neither words nor filters, those running or waiting, the heaviest first ([weight](#the-graph-workspace-the-home-page-)), then the last changed, the nodes that carry a file left out (many: words, tags or properties find them); `archived` the archived ones too; a title that may be someone else's words (an external node's, not `title_trusted`) says `title_external`, and is quoted only with `include_external`, which taints the turn (as `node_read` of such a node does); an external node's columns are `withheld` the same way. A task calls the same on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)), which taints the task instead. |
 | `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), description, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end, `file` (`type`, `kind`, `size`) for a node that carries one; for the brain, an image file is given as an image after the JSON, a scanned PDF whole when its agent reads PDFs ([A message's files](#a-messages-files-are-file-nodes-message_filesgo)); an external node taints the turn |
 | `node_write`, `node_edit` | replace a node's body on the version read (`expect`); or, with no version, replace a line or a piece of text found once (`old`, `new`) or move an item with its detail (`move`, `after`), refused once the line is gone ([the page](../docs/node-format.md#the-page)); each write answers what is wrong in the page (`problems`, nodefile's check: references, callouts, dates, `do:` links); `node_open`, `node_write` and `node_edit` list the `[[links]]` of the text that name no node yet (`links_waiting`): a stale write is refused, so is one on an archived node and one that changes code's fields (`external`: [node-format](../docs/node-format.md#codes-fields)); a `[its words](card:<ref>)` line places one of the node's cards ([the brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
 | `node_set` | change a node's `title` or `description`, its properties and tags (`props`: `{"tags": ["cuisine/recette"], "temps": 15, "source": null}`, `null` removes one; set in a tainted turn, they mark the node external: [node-format](../docs/node-format.md#front-matter); a file node's `[[title]]` as a value shows its image or PDF in the page: [A message's files](#a-messages-files-are-file-nodes-message_filesgo)), move it under another node (`parent`, `""` for the top; never under itself or a node below it, never a step: `nodestore.SetParent`), or set it `done` (a decision memory `source_ref` `node:<id>`, once; the event `node.done`) or not; a node a skill maintains is not set done |
@@ -1230,10 +1230,10 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
   creation: a new title changes the front matter, never the file's name.
 - **Index:** `nodes.db` next to it, outside the repository: a pure index, made again from the files
   and the log when it is deleted, nothing lost: a node's status is not kept, it is computed
-  (`node_status.go`). SQLite, its schema version in `meta` (9); a file at an older version is
+  (`node_status.go`). SQLite, its schema version in `meta` (12); a file at an older version is
   never migrated: at start it is deleted (`nodes.db`, its `-wal` and `-shm`, nothing else) and
   made again from the files and the log, and the log says so (`nodes: index at schema 8, an older
-  one: made again from the files`); a file at a newer version is refused, left as it is. Tables: `nodes` (file, title, description, parent,
+  one: made again from the files`); a file at a newer version is refused, left as it is. Tables: `nodes` (file, title, description, the media type of the file it carries (`file_type`, empty for a note), parent,
   times, external, last version, the file's git hash, the title's link key, its words' row in
   `node_fts`, so a write replaces them without a scan, and `content_external`: external, or a
   callout an event wrote in), `node_links` (the front
@@ -3741,8 +3741,9 @@ with no AI to work for it, is told above the bar: the boot's `setup` (`noai`, wi
   « Tu ne l'as pas demandé : un skill ou un événement l'a ouvert. »; the user's own
   nodes, and those whose origin is not known, have none), `parent`, `links`,
   `maintained` (the skills approved and on that maintain it, computed, absent for none), `status` (`running`, `waits`, `done` or `idle`, computed: above), `created`,
-  `updated`, `done`, `external`, `version`, `weight` (below) and, while it runs (not archived), `line`: its task's
-  last word of where it is.
+  `updated`, `done`, `external`, `version`, `weight` (below), `file` (on a node that carries a file, what it is:
+  `pdf`, `image`, `video`, `audio` or `text`, `nodefile.FileKind` of the index's `file_type`) and, while it runs (not
+  archived), `line`: its task's last word of where it is.
 
 **A node's weight** (`node_weight.go`). Computed once, by code, never chosen by a model, from its
 links (its depth under its parents, from the list itself, a loop or a parent out of it ending the
@@ -3754,7 +3755,8 @@ the hundredth (a fresh subject 0.95, a hub of ten 1.35, a subject that waits 1.3
 1.7). The graph's row carries it (the whole graph's counted from its list, `nodeIncoming`; one row
 from the index, `Store.Incoming`), the bubble's size and light are drawn from it (`model.ts`), and
 the brain sees the nodes running or waiting in its order (`activeNodes`: the pack, `node_find`
-without words). When a node is written, moved or archived, the store also tells the nodes it
+without words, `where_now`, the topics), those that carry a file left out (many; `node_find` by words,
+tags or properties finds them). When a node is written, moved or archived, the store also tells the nodes it
 linked to or sat under, before and after (`nodestore.ChangedLinked`), and their rows are sent again
 with their new weight. Computed when a row is sent: a node that ages shows it with its next row.
 
@@ -3811,13 +3813,14 @@ token in `X-CSRF-Token`:
 - `POST /api/nodes/{id}/archive` and `.../reopen`: the user's alone (`archiveNode`: what runs
   below it stops, and the cascade leaves the graph; `reopenNode`: back with what was archived with
   it and the archived parents it needs, in one commit).
-- `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring}`: the pages open, the one the bar talks
+- `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, fileNodes}`: the pages open, the one the bar talks
   to, the last of Eriphe's shows the page took (a page the user closed does not open again on the
   next visit), the theme (`""` follows the system, `light`, `dark`), and what the user closed of
   the orb's (`orb`: `{answer, seen, failed}`, seqs that only grow); the graph's
   forces the user changed (`forces`: `{centre, repulsion, link, distance}`, each brought within its
   range, `espaceForceRanges`, a name that is not a force dropped; absent, the defaults) and
-  `centring: false` when the open node is not the graph's centre (absent, it is); in the kv `espace_view`. The boot gives
+  `centring: false` when the open node is not the graph's centre (absent, it is), `fileNodes: true` when the graph
+  shows the nodes that carry a file (absent, it hides them); in the kv `espace_view`. The boot gives
   them back (`view`), on any of the user's screens; where the bubbles are is not kept, and the shell carries the theme
   (`data-theme`) before the app draws.
 
@@ -3874,7 +3877,13 @@ token in `X-CSRF-Token`:
   drag of the background or the wheel moves it by hand, ⌘ or Ctrl with the wheel zooms, a double
   click gives it back. The forces and the centring are set under the corner's gear
   (`hud/Settings.tsx`, `graph/Forces.tsx`: four sliders and « Par défaut »), applied at once
-  (`setForces` warms the graph) and kept by eriphe-core with the view (`forces`, `centring`). A bubble's size and light come from what the node is (`model.ts`): a subject is
+  (`setForces` warms the graph) and kept by eriphe-core with the view (`forces`, `centring`). The nodes that carry
+  a file (`graph/files.ts`) are hidden by default, behind « Montrer chaque fichier » under the same gear (`fileNodes`,
+  kept with the view; the phone's list follows it): many (attachments, invoices), they must not crowd the graph;
+  hidden, one opened from a note's link is on the graph while its page is open. Shown, each is small and pale
+  (always asleep, whatever its weight), a page rather than a ball with the icon of its kind (`FileGlyph.tsx`:
+  PDF, image, video, audio, text) in its kind's colour, its kind in its core's words, its links dashed and faint;
+  it counts in no note's links nor makes a root, so showing them changes nothing of the notes. A bubble's size and light come from what the node is (`model.ts`): a subject is
   bigger, what waits for the user brighter, what runs a little, what is done or old quieter. Under
   760 px wide the graph is a list (`graph/List.tsx`, `listOrder`): each subject, then its bubbles
   under it, depth first, in the order they were made, one that waits for the user said by its

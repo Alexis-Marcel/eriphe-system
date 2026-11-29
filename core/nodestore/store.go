@@ -226,6 +226,7 @@ type Summary struct {
 	File        string
 	Title       string
 	Description string // what it is about, one line (nodefile's Meta.Description)
+	FileType    string // the media type of the file it carries (format 5's file_type), "" for a note
 	Parent      string
 	Created     time.Time
 	Updated     time.Time
@@ -865,7 +866,7 @@ func (s *Store) summary(id string) (Summary, error) {
 }
 
 func (s *Store) summaries(where string, args ...any) ([]Summary, error) {
-	rows, err := s.db.Query(`SELECT n.id, n.file, n.title, n.description, n.parent, n.created, n.updated,
+	rows, err := s.db.Query(`SELECT n.id, n.file, n.title, n.description, n.file_type, n.parent, n.created, n.updated,
 		n.done, n.archived, n.external, n.title_trusted, n.opened_by, n.version,
 		(SELECT group_concat(t, ' ') FROM (SELECT l.target AS t FROM node_links l WHERE l.id = n.id
 		  UNION SELECT r.target FROM node_refs r WHERE r.id = n.id AND r.target != '' AND r.target != n.id)) FROM nodes n `+where, args...)
@@ -878,7 +879,7 @@ func (s *Store) summaries(where string, args ...any) ([]Summary, error) {
 		var x Summary
 		var created, updated, done, archived int64
 		var links sql.NullString
-		if err := rows.Scan(&x.ID, &x.File, &x.Title, &x.Description, &x.Parent, &created, &updated,
+		if err := rows.Scan(&x.ID, &x.File, &x.Title, &x.Description, &x.FileType, &x.Parent, &created, &updated,
 			&done, &archived, &x.External, &x.TitleTrusted, &x.OpenedBy, &x.Version, &links); err != nil {
 			return nil, err
 		}
