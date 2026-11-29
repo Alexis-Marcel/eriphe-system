@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Alexis-Marcel/eriphe-system/core/nodefile"
+	"github.com/Alexis-Marcel/eriphe-system/core/passage"
 )
 
 // The index, nodes.db: what must be fast, kept from the files. It is
@@ -23,14 +24,16 @@ import (
 // schemaVersion is the schema nodes.db is at; meta.schema_version says
 // it. A file at an older version is made again from the files and the
 // log (openIndex); one at a newer version is refused, never changed.
-const schemaVersion = 9
+const schemaVersion = 10
 
 // refsSchema holds the [[links]] of the nodes' text: each name a node's
 // text links (its LinkKey) and the node it was resolved to, ” while no
 // node has that title. A link keeps the node it was resolved to when that
-// node's title changes.
+// node's title changes. A link with an anchor ([[Title#Heading]]) keeps
+// its title's key in part: it resolves by its whole name first (a title
+// may hold a #), then by its title.
 const refsSchema = `
-	CREATE TABLE node_refs (id TEXT NOT NULL, key TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, key));
+	CREATE TABLE node_refs (id TEXT NOT NULL, key TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', part TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, key));
 	CREATE INDEX node_refs_key ON node_refs (key, target);
 	CREATE INDEX node_refs_target ON node_refs (target);
 	CREATE INDEX nodes_title_key ON nodes (title_key);`
@@ -51,7 +54,8 @@ const schema = `CREATE TABLE nodes (
 	  version INTEGER NOT NULL,          -- the last version's n
 	  blob TEXT NOT NULL,                -- the file's git hash, to tell a change made outside
 	  title_key TEXT NOT NULL DEFAULT '', -- its title as a [[link]] matches it (nodefile.LinkKey)
-	  fts INTEGER NOT NULL DEFAULT 0);   -- its words' row in node_fts (rowid), so they are replaced without a scan
+	  fts INTEGER NOT NULL DEFAULT 0,    -- its words' row in node_fts (rowid), so they are replaced without a scan
+	  content_external INTEGER NOT NULL DEFAULT 0); -- its content may hold someone else's words: external, or a callout an event wrote in
 	CREATE INDEX nodes_parent ON nodes (parent);
 	CREATE TABLE node_links (id TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (id, target));
 	CREATE INDEX node_links_target ON node_links (target);` + refsSchema + `
@@ -80,6 +84,16 @@ const schema = `CREATE TABLE nodes (
 	CREATE INDEX node_props_fold ON node_props (key, fold);
 	CREATE INDEX node_props_num ON node_props (key, num);
 	CREATE VIRTUAL TABLE node_fts USING fts5(id UNINDEXED, title, body,
+	  tokenize='unicode61 remove_diacritics 2');
+	CREATE TABLE node_passages (
+	  id TEXT NOT NULL, seq INTEGER NOT NULL, -- its place in the node's content
+	  anchor TEXT NOT NULL,              -- #Heading, #page=7, #l=120, # (package passage)
+	  label TEXT NOT NULL DEFAULT '',    -- its heading, page 7, lines 120-199
+	  level INTEGER NOT NULL DEFAULT 0,  -- a heading's level, 0 for a passage that is no section
+	  fts INTEGER NOT NULL,              -- its words' row in passage_fts (rowid)
+	  PRIMARY KEY (id, seq));
+	CREATE INDEX node_passages_fts ON node_passages (fts);
+	CREATE VIRTUAL TABLE passage_fts USING fts5(heading, body,
 	  tokenize='unicode61 remove_diacritics 2');`
 
 // openIndex opens nodes.db; fresh tells whether it was made now (and must
@@ -230,22 +244,26 @@ func indexNode(tx querier, n *nodefile.Node, file string, raw []byte, version in
 			return err
 		}
 	}
-	res, err := tx.Exec(`INSERT INTO node_fts (rowid, id, title, body) VALUES (NULLIF(?, 0), ?, ?, ?)`, fts, m.ID, m.Title, searchText(n))
+	res, err := tx.Exec(`INSERT INTO node_fts (rowid, id, title, body) VALUES (NULLIF(?, 0), ?, ?, ?)`, fts, m.ID, m.Title, nodeWords(m))
 	if err != nil {
 		return err
 	}
 	if fts, err = res.LastInsertId(); err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO nodes (id, file, title, goal, parent, created, updated, done, archived, external, title_trusted, opened_by, version, blob, title_key, fts)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err = tx.Exec(`INSERT INTO nodes (id, file, title, goal, parent, created, updated, done, archived, external, title_trusted, opened_by, version, blob, title_key, fts, content_external)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET file = excluded.file, title = excluded.title, goal = excluded.goal, parent = excluded.parent,
 		  updated = excluded.updated, done = excluded.done, archived = excluded.archived,
 		  external = excluded.external, title_trusted = excluded.title_trusted, opened_by = excluded.opened_by, version = excluded.version, blob = excluded.blob,
-		  title_key = excluded.title_key, fts = excluded.fts`,
+		  title_key = excluded.title_key, fts = excluded.fts, content_external = excluded.content_external`,
 		m.ID, file, m.Title, m.Goal, m.Parent, m.Created.Unix(), updated.Unix(),
-		unixOr0(m.Done), unixOr0(m.Archived), m.External, m.External && m.TitleTrusted, by, version, blobHash(raw), nodefile.LinkKey(m.Title), fts)
+		unixOr0(m.Done), unixOr0(m.Archived), m.External, m.External && m.TitleTrusted, by, version, blobHash(raw), nodefile.LinkKey(m.Title), fts,
+		m.External || n.CalloutExternal())
 	if err != nil {
+		return err
+	}
+	if err := indexPassages(tx, m.ID, passagesOf(n)); err != nil {
 		return err
 	}
 	if err := indexRefs(tx, n); err != nil {
@@ -277,6 +295,7 @@ func indexNode(tx querier, n *nodefile.Node, file string, raw []byte, version in
 func forget(tx execer, id string) error {
 	// Its words first, by their row, while its row says which.
 	for _, q := range []string{`DELETE FROM node_fts WHERE rowid = (SELECT fts FROM nodes WHERE id = ?)`,
+		`DELETE FROM passage_fts WHERE rowid IN (SELECT fts FROM node_passages WHERE id = ?)`, `DELETE FROM node_passages WHERE id = ?`,
 		`DELETE FROM nodes WHERE id = ?`, `DELETE FROM node_links WHERE id = ?`,
 		`DELETE FROM node_listens WHERE id = ?`, `DELETE FROM node_pending WHERE id = ?`,
 		`DELETE FROM node_refs WHERE id = ?`, `DELETE FROM node_props WHERE id = ?`, `UPDATE node_refs SET target = '' WHERE target = ?`} {
@@ -301,9 +320,54 @@ func timeOr0(sec int64) time.Time {
 	return time.Unix(sec, 0)
 }
 
-// searchText is what a node is found by beside its title: its goal and
-// its page.
-func searchText(n *nodefile.Node) string { return n.Meta.Goal + "\n" + n.Text() }
+// nodeWords are what a node is found by beside its title and its
+// passages: its goal (its description) and its tags.
+func nodeWords(m nodefile.Meta) string {
+	words := []string{m.Goal}
+	for _, p := range m.Props() {
+		if strings.EqualFold(p.Key, nodefile.TagsKey) {
+			for _, v := range p.Values {
+				words = append(words, strings.ReplaceAll(strings.TrimPrefix(strings.TrimSpace(v.Text), "#"), "/", " "))
+			}
+		}
+	}
+	return strings.Join(words, "\n")
+}
+
+// passagesOf are the passages of a node's content, which search finds:
+// its page's sections. The file a node may carry (#826) adds its own
+// after them (passage.ForFile).
+func passagesOf(n *nodefile.Node) []passage.Passage { return passage.Markdown(n.Text()) }
+
+// indexPassages writes a node's passages again: each a row of
+// node_passages (where it is) and its words in passage_fts, replaced by
+// their rows, without a scan. A section's heading is searched as such; a
+// page's or a block's label is no one's words.
+func indexPassages(tx querier, id string, ps []passage.Passage) error {
+	for _, q := range []string{`DELETE FROM passage_fts WHERE rowid IN (SELECT fts FROM node_passages WHERE id = ?)`, `DELETE FROM node_passages WHERE id = ?`} {
+		if _, err := tx.Exec(q, id); err != nil {
+			return err
+		}
+	}
+	for i, p := range ps {
+		heading := ""
+		if p.Heading() {
+			heading = p.Label
+		}
+		res, err := tx.Exec(`INSERT INTO passage_fts (heading, body) VALUES (?, ?)`, heading, p.Text)
+		if err != nil {
+			return err
+		}
+		row, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO node_passages (id, seq, anchor, label, level, fts) VALUES (?, ?, ?, ?, ?, ?)`, id, i, p.Anchor, p.Label, p.Level, row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // ftsQuery turns free text into an FTS5 query: its words of three letters
 // or more, each a prefix (the shorter ones only when there is no other),

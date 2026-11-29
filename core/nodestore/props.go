@@ -1,6 +1,7 @@
 package nodestore
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -75,24 +76,31 @@ type Query struct {
 // Ops a Cond knows.
 var condOps = []string{"=", "!=", "<", "<=", ">", ">=", "exists", "missing"}
 
-// Select finds the nodes a query names, sorted, at most its limit.
-func (s *Store) Select(q Query) ([]Summary, error) {
+// Select finds the nodes a query names, sorted, at most its limit. Found
+// by words, each says how well (Rank) and where (Passages, wordHits).
+func (s *Store) Select(q Query) ([]Found, error) {
 	if q.Limit <= 0 {
 		q.Limit = 20
 	}
 	var where []string
 	var args []any
-	join := ""
 	order := "n.updated DESC"
+	var hits map[string]*wordHit
+	match := ""
 	if w := strings.TrimSpace(q.Words); w != "" {
-		match := ftsQuery(w)
-		if match == "" {
+		if match = ftsQuery(w); match == "" {
 			return nil, nil
 		}
-		join = `JOIN node_fts f ON f.id = n.id `
-		where = append(where, `node_fts MATCH ?`)
-		args = append(args, match)
-		order = `bm25(node_fts, 0, 2.0, 1.0)`
+		var err error
+		if hits, err = s.wordHits(match); err != nil || len(hits) == 0 {
+			return nil, err
+		}
+		ids := make([]string, 0, len(hits))
+		for id := range hits {
+			ids = append(ids, id)
+		}
+		where = append(where, `n.id IN (SELECT value FROM json_each(?))`)
+		args = append(args, jsonList(ids))
 	}
 	if !q.Archived {
 		where = append(where, `n.archived = 0`)
@@ -129,9 +137,30 @@ func (s *Store) Select(q Query) ([]Summary, error) {
 	if len(where) > 0 {
 		tail = `WHERE ` + strings.Join(where, ` AND `)
 	}
-	args = append(args, orderArgs...)
-	args = append(args, q.Limit)
-	return s.summaries(join+tail+` ORDER BY `+order+`, n.id LIMIT ?`, args...)
+	var sums []Summary
+	var err error
+	if hits != nil && strings.TrimSpace(q.Sort) == "" {
+		// The best for the words: the nodes that hold, ranked here.
+		var ids []string
+		if ids, err = s.ids(`SELECT n.id FROM nodes n `+tail, args...); err != nil {
+			return nil, err
+		}
+		slices.SortFunc(ids, func(a, b string) int {
+			if c := cmp.Compare(hits[a].score(), hits[b].score()); c != 0 {
+				return c
+			}
+			return cmp.Compare(a, b)
+		})
+		sums, err = s.summariesOf(ids[:min(len(ids), q.Limit)])
+	} else {
+		args = append(args, orderArgs...)
+		args = append(args, q.Limit)
+		sums, err = s.summaries(tail+` ORDER BY `+order+`, n.id LIMIT ?`, args...)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.found(sums, match, hits)
 }
 
 // condSQL is a condition as SQL on the node n.

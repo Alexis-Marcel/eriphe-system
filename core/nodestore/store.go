@@ -823,21 +823,13 @@ func (s *Store) children(id string) ([]Summary, error) {
 	return s.summaries(`WHERE parent = ? ORDER BY created, id`, id)
 }
 
-// Find finds nodes by words of their title, goal or text, the
-// best first; archived ones only when asked.
-func (s *Store) Find(query string, archived bool, limit int) ([]Summary, error) {
-	match := ftsQuery(query)
-	if match == "" {
+// Find finds nodes by words of their title, goal, tags or content, the
+// best first, each with its best passages; archived ones only when asked.
+func (s *Store) Find(query string, archived bool, limit int) ([]Found, error) {
+	if strings.TrimSpace(query) == "" {
 		return nil, nil
 	}
-	if limit <= 0 {
-		limit = 20
-	}
-	cond := `AND n.archived = 0`
-	if archived {
-		cond = ``
-	}
-	return s.summaries(`JOIN node_fts f ON f.id = n.id WHERE node_fts MATCH ? `+cond+` ORDER BY bm25(node_fts, 0, 2.0, 1.0) LIMIT ?`, match, limit)
+	return s.Select(Query{Words: query, Archived: archived, Limit: limit})
 }
 
 // Get is what the index holds of a node.

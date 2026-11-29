@@ -183,6 +183,41 @@ written with a title since changed then waits.
 A node's links, the graph's edges, are its text's links (resolved) and its front matter's `links`
 (code's), together.
 
+### Links to a passage
+
+A link may name a passage of the node it opens, after a `#`: `[[Plan#Budget]]` (a section, by its
+heading), `[[Facture#page=7]]` (a page of a PDF the node carries), `[[Journal#l=120]]` (the block of
+lines that holds line 120). It links the node of its title, as `[[Plan]]` does, and the page shows
+it as « Plan › Budget ». A title may hold a `#` itself (« Issue #12 »): a link is resolved by its
+whole name first, then by what comes before its `#`. `node_read` with `at` reads the passage, and
+its `refs` give each link's node and anchor.
+
+## Passages
+
+Search finds, and `node_read` reads, a node's content by passages, each at its anchor:
+
+| Content | Passage | Anchor |
+|---|---|---|
+| the page | a section: from a heading to the next, whatever its level | `#Heading` |
+| the page | its text before the first heading | `#` |
+| a PDF the node carries | a page | `#page=7` |
+| a text file the node carries | a block of about 80 lines | `#l=120` |
+
+A heading matches whatever its case, accents or runs of spaces, as a link's name does. A heading
+met twice in a page is told apart by the nearest heading above it that differs, as Obsidian
+writes it: `#Section 3#Détail`; `#Détail` names the first; when no heading above tells it apart,
+it is at its line, `#l=12`. Reading a section reads the sections
+under it too. A heading inside a callout or a fenced block starts no section. An anchor `#l=N`
+also reads, in a page, the section that holds line N.
+
+The index (`nodes.db`) keeps a row per passage, made again from the files with the rest
+(`node_passages`, `passage_fts`); the node's title, goal and tags are searched at the node
+(`node_fts`). `node_find` ranks a node by its best row of each, and gives its three best passages,
+each with its anchor and an excerpt. A page longer than 12,000 characters is not given whole by
+`node_read` without `at`: its outline is, each passage with its anchor and length; `at: "all"`
+gives it whole. The files a node carries (#826) are read by `core/passage`'s extractors (PDF, text,
+Markdown).
+
 ## The page
 
 A node's body is a **Markdown page**: everything the page shows is written in the file, so that a
