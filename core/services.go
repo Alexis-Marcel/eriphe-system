@@ -362,11 +362,18 @@ func (c *core) placeServices() {
 		avoid := c.avoided(r.Name)
 		if r.Device != "" {
 			n, known := byName[r.Device]
+			fits := r.Spec.placement().fits(n)
 			switch {
-			case n.Online && (parseInfo(n).AlwaysOn || !movable(r.Spec) || !steadyOnline(devices, r.Spec.placement(), avoid)):
+			case n.Online && fits && (parseInfo(n).AlwaysOn || !movable(r.Spec) || !steadyOnline(devices, r.Spec.placement(), avoid)):
 				continue
-			case n.Online:
+			case n.Online && fits:
 				// A tool on a machine that sleeps, now that one that does not can take it.
+			case n.Online && !movable(r.Spec):
+				continue // it waits for its device to run services again
+			case n.Online:
+				// Its device cannot run it now (its container engine does not
+				// answer): it goes elsewhere meanwhile, and comes back once the
+				// device can again, if that one is always on. Nothing is avoided.
 			case !known:
 				// The device was forgotten: its services, volumes or not, go elsewhere.
 			case n.Suspended && r.Spec.Device == "" && !r.Spec.Volume:
@@ -506,7 +513,9 @@ func (c *core) handleServiceReport(w http.ResponseWriter, r *http.Request) {
 // moveFailed takes a service that keeps failing on a device (an image the
 // machine cannot pull, say) to another one. The device stays avoided until
 // the service's spec changes or eriphe-core restarts, so that it does not
-// come back to fail again.
+// come back to fail again. Only the service's own failures count: a device
+// whose container engine does not answer counts none (device/service.go),
+// it is unavailable and its services wait elsewhere (placeServices).
 func (c *core) moveFailed(name, device string, restarts int) {
 	log.Printf("service %s failed %d times on %s, trying another device", name, restarts, device)
 	c.failedOn.Store(name, device)
