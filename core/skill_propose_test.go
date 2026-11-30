@@ -55,7 +55,7 @@ func TestSkillUsesWithoutWhen(t *testing.T) {
 		t.Fatalf("launch %+v", r)
 	}
 	// Its card says them before the yes.
-	if _, err := c.writeSkill(writeSkillIn{Name: "revue", Description: "Relit une PR.", Instructions: "Relis.", Model: "kimi",
+	if _, err := c.proposeSkill(writeSkillIn{Name: "revue", Description: "Relit une PR.", Instructions: "Relis.", Model: "kimi",
 		Tools: []string{"notes"}, Repos: []string{"example/app"}}, nil); err != nil {
 		t.Fatal(err)
 	}

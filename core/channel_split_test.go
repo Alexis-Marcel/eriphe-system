@@ -187,7 +187,7 @@ func TestChannelCardWhole(t *testing.T) {
 	c, _, _ := pollCore(t)
 	query := strings.Repeat("is:unresolved project:site ", 20)
 	spec := monitorSpec{Server: "monitor", Tool: "status", Args: map[string]any{"service": query}, Every: 5}
-	if _, err := c.writeMonitor("etat", spec, nil); err != nil {
+	if _, err := c.proposeMonitor("etat", spec, nil); err != nil {
 		t.Fatal(err)
 	}
 	m, _ := c.monitorNamed("etat")

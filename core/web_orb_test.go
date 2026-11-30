@@ -147,7 +147,7 @@ func TestOrbAnswersWithACard(t *testing.T) {
 		t.Fatal(err)
 	}
 	draft := opened["id"].(string) // the card waits on the page it will maintain
-	if _, err := c.writeSkill(writeSkillIn{Name: "mails", Description: "Les mails.", Instructions: "Tiens la page.", When: "time daily 08:00", Node: draft}, nil); err != nil {
+	if _, err := c.turnSkill(writeSkillIn{Name: "mails", Description: "Les mails.", Instructions: "Tiens la page.", When: "time daily 08:00", Node: draft}); err != nil {
 		t.Fatal(err)
 	}
 	w := &web{c: c}

@@ -97,7 +97,7 @@ func refusedFor(t *testing.T, why string) {
 }
 
 // The budget of one turn: reads never count; a whole page, a series of
-// node writes, a second skill and too many changes are
+// node writes and too many changes are
 // refused, each with the hint; what routes and launches always passes.
 func TestTurnBudget(t *testing.T) {
 	page := strings.Repeat("Une ligne de la page, ses titres et ses listes.\n", 20)
@@ -129,13 +129,9 @@ func TestTurnBudget(t *testing.T) {
 	}
 	refusedFor(t, refusal(b.charge("node_edit", line)))
 
-	// One skill a turn; a monitor tried and written are changes.
+	// Six changes a turn.
 	b = newTurnBudget(1)
-	if why := refusal(b.charge("write_skill", map[string]any{"name": "mails"})); why != "" {
-		t.Fatalf("a skill refused: %s", why)
-	}
-	refusedFor(t, refusal(b.charge("write_skill", map[string]any{"name": "jour"})))
-	for _, name := range []string{"try_monitor", "write_monitor", "intend", "node_set", "notify"} {
+	for _, name := range []string{"intend", "node_set", "notify", "rule", "update_intention", "setting"} {
 		if why := refusal(b.charge(name, nil)); why != "" {
 			t.Fatalf("%s refused: %s", name, why)
 		}

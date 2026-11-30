@@ -165,10 +165,10 @@ func TestAlertEvents(t *testing.T) {
 	if _, _, err := c.newListenMonitor("etat", false, ""); err == nil {
 		t.Fatal("an address took a polling monitor's name")
 	}
-	if _, err := c.writeMonitor("getout", monitorSpec{Server: "monitor", Tool: "status"}, nil); err == nil {
+	if _, err := c.proposeMonitor("getout", monitorSpec{Server: "monitor", Tool: "status"}, nil); err == nil {
 		t.Fatal("the brain changed an address")
 	}
-	if _, err := c.writeMonitor("x", monitorSpec{Way: wayListen}, nil); err == nil {
+	if _, err := c.proposeMonitor("x", monitorSpec{Way: wayListen}, nil); err == nil {
 		t.Fatal("the brain made an address")
 	}
 	// An address is never looked at by the poll loop.

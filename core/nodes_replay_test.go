@@ -46,7 +46,7 @@ import (
 // monitor on the same card (edited by hand too, from the views they were).
 
 // replayTools are the calls recorded: those that write a node, or propose
-// the skill that maintains one.
+// the skill that maintains one (now a task's, played by one).
 var replayTools = []string{"node_open", "node_write", "node_edit", "node_set", "write_skill"}
 
 // replayCall is one recorded call.
@@ -204,6 +204,9 @@ func TestNodesReplay(t *testing.T) {
 	}
 	names := newReplayNames(seed)
 	sess := connectServer(t, newMCPServer(c))
+	// The skill is a task's to write (skill_maker.go): the task the brain
+	// would launch stands in for it, tainted as the turn was.
+	maker := connectServer(t, makerServer(c, makerTask, nil))
 	ran, refused := 0, 0
 	for i, call := range calls {
 		if strings.Contains(string(call.Args), "$x") || call.About == "$x" {
@@ -227,7 +230,14 @@ func TestNodesReplay(t *testing.T) {
 		if call.Tainted {
 			c.turn.taint("replay")
 		}
-		out, msg := callReplay(t, sess, call.Tool, args)
+		on := sess
+		if call.Tool == "write_skill" {
+			on = maker
+			if call.Tainted {
+				c.taskRead(makerTask, "replay")
+			}
+		}
+		out, msg := callReplay(t, on, call.Tool, args)
 		ran++
 		if msg != "" {
 			refused++

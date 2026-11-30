@@ -425,7 +425,7 @@ func TestSkillRunRefused(t *testing.T) {
 // approves it, then it runs; a tainted turn's card says so.
 func TestWriteSkill(t *testing.T) {
 	c, now := skillCore(t, withGraph(t))
-	out, err := c.writeSkill(writeSkillIn{Name: "mails-rdv", Description: "Les rendez-vous des mails",
+	out, err := c.proposeSkill(writeSkillIn{Name: "mails-rdv", Description: "Les rendez-vous des mails",
 		Instructions: "Repère les rendez-vous et propose de les ajouter.", When: "monitor.new", Every: "15m", Tools: []string{"monitor"}},
 		[]string{"mail.read_message"})
 	if err != nil {
@@ -455,24 +455,24 @@ func TestWriteSkill(t *testing.T) {
 	if k, _ := c.store.skill("mails-rdv"); !k.Active() {
 		t.Fatalf("not approved: %+v", k)
 	}
-	if _, err := c.writeSkill(writeSkillIn{Name: "x", Description: "y", Instructions: "z", Tools: []string{"nowhere"}}, nil); err == nil {
+	if _, err := c.proposeSkill(writeSkillIn{Name: "x", Description: "y", Instructions: "z", Tools: []string{"nowhere"}}, nil); err == nil {
 		t.Fatal("a tool out of the catalog accepted")
 	}
-	if _, err := c.writeSkill(writeSkillIn{Name: "x", Description: "y", Instructions: "z", When: "Mail"}, nil); err == nil {
+	if _, err := c.proposeSkill(writeSkillIn{Name: "x", Description: "y", Instructions: "z", When: "Mail"}, nil); err == nil {
 		t.Fatal("a bad trigger accepted")
 	}
 	// The repositories its steps borrow and the node it maintains: on its
 	// card, approved with it. Its home is a node of the graph.
-	if _, err := c.writeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Node: "k3x9m2p7qa"}, nil); err == nil {
+	if _, err := c.proposeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Node: "k3x9m2p7qa"}, nil); err == nil {
 		t.Fatal("a home node not in the graph accepted")
 	}
 	if _, err := c.nodes.Create(nodestore.New{ID: "k3x9m2p7qa", Title: "Mes mails", Author: "user"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.writeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Node: "nowhere1"}, nil); err == nil {
+	if _, err := c.proposeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Node: "nowhere1"}, nil); err == nil {
 		t.Fatal("a home node gone accepted")
 	}
-	if _, err := c.writeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Tools: []string{"monitor"},
+	if _, err := c.proposeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Tools: []string{"monitor"},
 		Repos: []string{"example/infra"}, Node: "k3x9m2p7qa"}, nil); err != nil {
 		t.Fatal(err)
 	}

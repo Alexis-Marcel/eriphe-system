@@ -64,8 +64,8 @@ func TestHomeSubjectTakesTheExchange(t *testing.T) {
 	c.turn.start(int(seq), int(seq), 0)
 	c.turn.answersIn(subject)
 	c.nodesDelivered([]Message{{Seq: int(seq), Role: roleUser, Node: subject}})
-	res, err := c.writeSkill(writeSkillIn{Name: "mails", Description: "Les mails qui demandent une réponse.", Instructions: "Tiens la page à jour.",
-		When: "time daily 08:00", Node: subject}, nil)
+	res, err := c.turnSkill(writeSkillIn{Name: "mails", Description: "Les mails qui demandent une réponse.", Instructions: "Tiens la page à jour.",
+		When: "time daily 08:00", Node: subject})
 	if err != nil {
 		t.Fatal(err)
 	}

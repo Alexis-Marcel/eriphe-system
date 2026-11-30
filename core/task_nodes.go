@@ -56,8 +56,10 @@ const (
 
 // nodesTools are its tools, in order.
 // skill_propose is only a task's that follows a skill (skill_propose.go),
-// since only a skill's run's (since.go).
-var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "progress", "page_format", "skill_propose", "since"}
+// since only a skill's run's (since.go), the skills' and monitors' tools
+// only a task's that makes skills (skill_maker.go).
+var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "progress", "page_format", "skill_propose", "since",
+	"list_skills", "read_skill", "skill_runs", "monitors", "write_skill", "write_monitor", "try_monitor"}
 
 // taskNodesTools are its tools as the task's agent names them: allowed in
 // advance, they ask nothing.
@@ -261,6 +263,9 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 			func(ctx context.Context, in skillProposeIn) (map[string]any, error) {
 				return c.proposeTaskSkill(t.ID, in)
 			})
+	}
+	if c.taskMakesSkills(t.ID) && c.runOfTask(t.ID) == nil {
+		registerSkillMakerTools(s, c, t.ID, w.grant, t.Resources) // skill_maker.go
 	}
 	if r := c.runOfTask(t.ID); r != nil {
 		tool(s, "since", "What happened since a time, oldest first: tasks, Eriphe's notifications (sent, held for later, dropped), intentions, messages, the event journal. t: an RFC3339 time, YYYY-MM-DD or YYYY-MM-DDTHH:MM, away (since the user left) or last_run (since this skill's previous run). What someone else wrote is listed, not quoted. Use it for a brief: what waits for the user is there.",

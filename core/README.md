@@ -752,7 +752,7 @@ whatever address it dials) and one client certificate per device.
 | `list_agents` | agents, when to use each, and whether a device can run them now |
 | `list_tools` | the tool catalog: servers, status, `use`, tools, which need the user to connect them |
 | `list_devices` | machines, online or not, what each reports (CPUs, memory, labels, runtimes, volumes, images), active tasks |
-| `run_task` | start a task with a node, a skill and a short ask (`task_launch.go`): `ask` (one or two sentences, 1,000 characters at most: the user's request as said, or « move this node forward »; the brain never copies the node into it), `skill` (optional: one of the user's active skills, its method given to the task, its tools, repository and model the defaults; [skills](#skills)), title (what the user reads; else its contract's objective, else the ask's first line), [resources](#resources) (a repository, the user's folders, catalog tools; given, they replace the skill's), agent (or the skill's model, or the default), device (or let the scheduler choose), an optional [contract](#contracts-contractgo), `node` (its own node is a child of that node, else of the turn's node, else at the top). Code builds the task's first prompt: the ask, the skill's method, [its surroundings](#a-tasks-node-task_nodego-task_nodesgo), then the start card of its node; the standing worker instructions are its system prompt. The task's kept prompt is the ask; with a skill, the result says what is lent (`lent`) |
+| `run_task` | start a task with a node, a skill and a short ask (`task_launch.go`): `ask` (one or two sentences, 1,000 characters at most: the user's request as said, or « move this node forward »; the brain never copies the node into it), `skill` (optional: one of the user's active skills, its method given to the task, its tools, repository and model the defaults; [skills](#skills)), title (what the user reads; else its contract's objective, else the ask's first line), [resources](#resources) (a repository, the user's folders, catalog tools; given, they replace the skill's), agent (or the skill's model, or the default), device (or let the scheduler choose), an optional [contract](#contracts-contractgo), `make_skills` (a task that creates or changes the user's skills and monitors gets their tools, [Making skills](#making-skills-skill_makergo)), `node` (its own node is a child of that node, else of the turn's node, else at the top). Code builds the task's first prompt: the ask, the skill's method, [its surroundings](#a-tasks-node-task_nodego-task_nodesgo), then the start card of its node; the standing worker instructions are its system prompt. The task's kept prompt is the ask; with a skill, the result says what is lent (`lent`) |
 | `list_repos` | the GitHub repositories the app's connections reach: `repo`, its `cases` (`read`, `change`, `delete`, `send`: `free`, `approval` or `never`) and `own_rules` when it has cases of its own (listed first); a task is lent only one of these |
 | `list_folders` | the user's folders: name, machine (online or not), access (`read` or `write`, as shared on its machine), `rights` (`read`, `change`: free, approval or never), `copyable`, where a task finds it, and `machines`: every machine holding it (its own, then its copies), each `online` and `up_to_date` or not; a task may run on any up to date |
 | `list_skills` | the user's [skills](#skills), approved and on: name, description, files, whether it has scripts |
@@ -937,7 +937,7 @@ least that share of the values at or below it) and `max`.
 - `brain.output_tokens`: what a turn wrote; `brain.context_tokens`: its context
   (`usage.context_tokens`, else its input, cache reads and writes);
 - `brain.tools`: the brain's tool calls in the window, by name: heavy writes it did itself
-  (`node_write`, `write_skill`…) show here (its budget holds them since #770:
+  (`node_write`…) show here (its budget holds them since #770:
   [The brain's budget](#the-brains-budget-brain_budgetgo));
 - `launches.turns`: the turns that called `run_task`, with their `duration_ms` and
   `output_tokens`; `launches.run_task_calls`: those calls (a call, not a started task: it may be
@@ -1607,7 +1607,7 @@ sheet (`page_format`).
   after the channel's message would go with it. Decided and run, the card says what was done and what was left (`doneText`: « 4 déplacés, 1 laissé »). A card of one call keeps the words of `call_words.go`. Non
   refuses every call. On its own node's page, a card's origin, its skill and what Oui does in
   general are under Détails; the « extérieur » badge stays.
-- **A skill maintains its home** (`node_home.go`): a skill's `node:` (write_skill's `node`) names
+- **A skill maintains its home** (`node_home.go`): a skill's `node:` (`write_skill`'s `node`) names
   its home, any node of the graph (checked when written, `homeNode` at each run: gone or archived
   refuses the run); its runs work in it, and may act on any other node. Whether a node is
   maintained is computed, never stored in its file: the skills approved and on that name it
@@ -1619,8 +1619,9 @@ sheet (`page_format`).
   écrit pas de réponses »): no code rule.
 - **The page first, then its skill**: asked for a page, the brain opens it at once (`node_open`,
   or `node_write` on the node that holds it), no card, and launches the task that writes what its
-  tools say. If it needs work as things arrive, it proposes the skill that maintains it
-  (`write_skill` with `node` and a `when` keyed on a monitor). A monitor that does not exist yet
+  tools say. If it needs work as things arrive, that task (launched with `make_skills`) proposes
+  the skill that maintains it (`write_skill` with `node` and a `when` keyed on a monitor,
+  [Making skills](#making-skills-skill_makergo)). A monitor that does not exist yet
   comes on the same card (write_skill's `monitor`, write_monitor's fields, checked by
   `checkSkillMonitor`: a new name its `when` keys on): kept beside the pending version (kv
   `skill_monitor:<name>:<sha>`, said again by each write: written again without it, the version
@@ -2027,10 +2028,10 @@ Skills** (`web_skills.go`):
   instructions: the new version keeps the approved `SKILL.md`'s front matter byte for byte (its
   trigger, what it uses) and the bundle's other files, so a task never changes what its skill is
   lent nor when it runs. It is added as a version written by Eriphe (`proposeSkillVersion`, the
-  same as `write_skill`'s): it waits on its card (kind `skill`, raised for the task's node and put
+  same as a task's `write_skill`): it waits on its card (kind `skill`, raised for the task's node and put
   in the attention queue, `cardNow`) with why in the task's words first, marked when the task is
   tainted; the approved version stays until the yes, and is kept after (`skill_kept`). One
-  version waits at a time: while one waits (the user's upload, the brain's, a task's), a
+  version waits at a time: while one waits (the user's upload, another task's), a
   proposal is refused. The brain is told, as an event of the task's node in code's words only,
   that a version waits.
 - **On or off**, and **delete**; only the user turns a skill off. A version that no longer
@@ -2300,13 +2301,35 @@ While a run is going, the part reloads every 5 seconds (`GET /settings/skills/<n
 brain reads the same with **`skill_runs`** (`name`, `limit`; free). It gets the events' kinds and
 keys and the runs' outcomes, but not their text: what a run read stays on its page.
 
-**Written by Eriphe.** The brain's `write_skill` (name, description, instructions, `when`,
-`every`, `model`, `tools`, `urgent`, `repos`, `node`, `monitor`) writes a `SKILL.md` and adds it as a version waiting for
+**Written by Eriphe.** A task's `write_skill` (name, description, instructions, `when`,
+`every`, `model`, `tools`, `urgent`, `repos`, `node`, `monitor`; [Making skills](#making-skills-skill_makergo)) writes a `SKILL.md` and adds it as a version waiting for
 approval (source `eriphe`), checked as an upload is (its model an agent, its tools catalog
 servers). Its card (kind `skill`) says the monitor it brings (`monitor`: made on by the same yes, [Live pages](#live-pages-node_homego)), the trigger in words, the tools, repositories and model it uses, the node it maintains and the instructions; the yes approves
-exactly that version (and its monitor), the no drops it. Written on a tainted turn, the card says so. A task
-has no such tool: one that follows a skill proposes a version of that one only, its instructions
+exactly that version (and its monitor), the no drops it; a new version replaces one still waiting. Written by a tainted task, the card says so.
+The brain has no such tool. A task that follows a skill, without `make_skills`, proposes a version of that one only, its instructions
 (`skill_propose`, [Skills](#skills)).
+
+### Making skills (`skill_maker.go`)
+
+Writing a skill is writing its whole method: a task's work, never a gesture of the brain's (#844).
+When the user asks for a behaviour, for a page kept up, or for a skill or a monitor to change, the
+brain launches a task with `run_task`'s `make_skills`, and answers in one line. That task's
+eriphe-nodes has `list_skills`, `read_skill`, `skill_runs` and `monitors` (what exists and what it
+did), and `write_skill`, `write_monitor` and `try_monitor`; its system prompt says how
+(`skillMakerInstruction`: read the skill and its runs before changing it, try a monitor before
+proposing it, propose once, never call it in force).
+
+- **Only such a task.** The tools are registered only for a task the brain launched with
+  `make_skills` (kv `task_make_skills:<id>`, set only when `byBrain`): never for a skill's run,
+  which works unattended on what arrives, nor for a step or a task code starts.
+- **Its proposals wait on cards**, raised by the task (`taskRaise`: `cardRaisedBy` the task's
+  author, `cardNow` with source `task:<id>`, so linked to its node and shown at once), and the
+  brain is told by an event of that node, in code's words. Its `card:` line in the node it works
+  for takes the card there (#799). Nothing runs before the user's yes. A tainted task's proposal
+  is marked so (`taskTaint`).
+- **A try reads only what the task is lent outright** (`triedLent`: its tool, or its server for a
+  resource; never a tool lent [held back](#resources)), and a server not trusted taints the task as the read itself would; a read on
+  approval, or an open-web read by a tainted task, is not tried before the yes.
 
 ## Events
 
@@ -2407,26 +2430,27 @@ the subscriptions of a stdio server (device/README.md, stdio: the bridge).
   lifted, and a tool that changes, deletes or sends is never a monitor's. Checked when it is written
   and before every look: otherwise it waits, with why (the tool set to Never since, say), and
   nothing is called.
-- **The user approves it.** The brain proposes one with `write_monitor` (name, server, tool or
+- **The user approves it.** A task launched with `make_skills` proposes one with `write_monitor` (name, server, tool or
   resource, args, every, cond, path, id, above, below): a card (kind `monitor`) says it in words; the yes turns it on from a new
   baseline, the no drops it. The card shows the arguments in full, what each look sends. A change
   of an approved one waits the same way, the old one looking meanwhile. A proposal that stops
   waiting other than by its card (the user saves their own version on the Monitors page) leaves its
-  card `gone`, never approved. Written on a tainted turn, the card says so. A triggered task has no
-  such tool.
+  card `gone`, never approved. Written by a tainted task, the card says so. The brain and a
+  triggered task have no such tool ([Making skills](#making-skills-skill_makergo)).
   `monitors` (free) lists them: state, what each does, its last look, why it waits, its last error.
-  `try_monitor` (free) tries one once, with nothing kept or written: a draft before proposing it,
+  `try_monitor` (that task's) tries one once, with nothing kept or written: a draft before proposing it,
   or one of the user's by name. It says what the path extracts or why it cannot, and for a monitor
   that has looked, whether a look now would find a change (`changed_since_last_look`, the number of
-  new items, or whether the limit holds). A server not trusted taints the turn, as a call of its
-  tool would. A try is a call before any yes: a read on approval is never tried before it, and on
-  a tainted turn a draft that reads the open web is not tried either (its arguments are no one's
-  yet); the brain proposes it, and the user's yes on its card is what calls it.
+  new items, or whether the limit holds). It reads only what the task is lent, and a server not
+  trusted taints the task, as a call of its tool would. A try is a call before any yes: a read on
+  approval is never tried before it, and for a tainted task a draft that reads the open web is
+  not tried either (its arguments are no one's yet); the task proposes it, and the user's yes on
+  its card is what calls it.
 - **Its page**, Settings → Surveillance (`web_monitors.go`, `monitors_user.go`): each monitor's
   state (on, paused, waiting with why, failing with its error), what it does in words, its last
   look, its events over 30 days and the skills whose `when` names it; its last 20 events; pause and
   resume (from a new baseline, so what changed meanwhile is not told late), delete (its events
-  stay in the journal), and the brain's proposals answered there as on their card. The user adds
+  stay in the journal), and Eriphe's proposals answered there as on their card. The user adds
   or edits one there: it is theirs, so it looks at once, with no card, and a change the brain
   proposed on it is dropped. The picker offers the reads not Never, then the servers' resources;
   **Try** calls the tool (or reads the resource) once and shows what the path extracts (ids for `new`, the number for `cross`), nothing kept.
@@ -2579,17 +2603,15 @@ server (a receiving middleware of `newMCPServer`) and on its catalog calls (the 
 |---|---|---|
 | `brainWriteRunes` | 800 | a node write carrying more text (`node_open`'s title, description and body; `node_write`'s body; `node_edit`'s new text): a whole page; and the turn's `node_write` and `node_edit` together past it, so a page split in pieces is one. A work's `steps` are not counted |
 | `brainNodeWrites` | 3 | a fourth `node_write` or `node_edit` |
-| `brainSkillWrites` | 1 | a second `write_skill` |
-| `brainGestures` | 6 | a seventh change of any kind: the writes above, `node_set`, an intention, `notify`, a rule, a setting, `write_monitor`, `try_monitor`, a catalog call that is not a read |
+| `brainGestures` | 6 | a seventh change of any kind: the writes above, `node_set`, an intention, `notify`, a rule, a setting, a catalog call that is not a read |
 
 A call that fails (stale, invalid, refused by the policy) gives back what it took: it changed
 nothing. Each refusal is a tool error that says why and ends with the way out: launch a task on the node
 (`run_task` with node, skill, ask), then answer in one line naming it. Never counted, never refused:
 reads (`node_read`, `node_find`, `intentions`, `since`, the `list_*`, `page_format`…) and what routes and
 launches (`run_task`, `answer_task`, `stop_task`, `node_open` with a short body, `node_show`,
-`turn_home`, `node_settle`, `withdraw_proposal`). `write_skill`, `write_monitor` and `try_monitor`
-stay the brain's, counted: no task proposes a new skill or monitor (a task proposes only its own
-skill's next version, `skill_propose`). Each tool has its class (`brainToolClass`); a test fails on
+`turn_home`, `node_settle`, `withdraw_proposal`). Skills and monitors are written by a task the
+brain launches with `make_skills` ([Making skills](#making-skills-skill_makergo)). Each tool has its class (`brainToolClass`); a test fails on
 one without.
 
 The budget is per delivery (`deliverConversation`, a wake, a session started): a fresh one each
@@ -4002,7 +4024,7 @@ a step's failure settled with `node_settle`, a tainted turn (tainted, the title 
 its `run_task` under the turn's node), the reply sent on its card, a child reused, an aside opened
 below its subject without being shown, `node_set parent`, `[[links]]` written and resolved, a
 glance, a mail watch shown first (its subject opened before any read, with how long it took to
-appear, the skill that maintains its page proposed in the turn it is asked (`write_skill` with `node`), no questionnaire, the
+appear, the skill that maintains its page proposed in the turn it is asked (a `run_task` with `make_skills`), no questionnaire, the
 changes offered by ask buttons), approved and valid (its bilan lead, items as references under headings; a `do:` line on a
 heading's items reported), the page written by its skill and the cards on its rows, and, last,
 « Tu peux suivre et gérer mes journées ? » asked at the home (the seed's day page archived): its
@@ -4021,7 +4043,8 @@ command, `ERIPHE_LIVE_NODES_RECORD` a file the first run's node writes are recor
 
 **The replay** (`nodes_replay_test.go`). The node writes a live run recorded
 (`testdata/nodes_replay.json`: `node_open`, `node_write`, `node_edit`, `node_set`, `write_skill`,
-each with whether its turn was tainted and what code answered) are played again on the
+each with whether its turn was tainted and what code answered; `write_skill`, now a task's, is played by
+a task that makes skills, tainted as the turn was) are played again on the
 scenario's core without a model, in CI: ids, hashes and card refs as placeholders, a call on a node
 code opened and a piece of text replaced (which depend on what workers wrote) left out. Each call
 must be taken or refused as it was, and what they leave must hold to the rules: a `card:` line places

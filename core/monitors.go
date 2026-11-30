@@ -54,7 +54,7 @@ import (
 // otherwise it waits, with why, and nothing is called. A monitor never
 // calls a tool that changes, deletes or sends. A resource is only read, and needs no
 // policy: the server must be in the catalog and list it. The user approves
-// a monitor: the brain only proposes one (write_monitor), on a card.
+// a monitor: a task only proposes one (write_monitor, skill_maker.go), on a card.
 
 const monitorsSchema = `CREATE TABLE IF NOT EXISTS monitors (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, state TEXT NOT NULL,
@@ -338,13 +338,13 @@ func (c *core) pollWhy(s monitorSpec, ahead bool) string {
 	case f.noAccount:
 		return fmt.Sprintf("%s.%s: %s", s.Server, s.Tool, noAccountReason)
 	case ahead && !f.free():
-		return fmt.Sprintf("%s.%s is a read on approval in the user's grid: eriphe-core does not call it by itself, unless as a monitor the user approves (write_monitor)", s.Server, s.Tool)
+		return fmt.Sprintf("%s.%s is a read on approval in the user's grid: eriphe-core does not call it by itself, unless as a monitor the user approves (proposed by a task launched with make_skills)", s.Server, s.Tool)
 	}
 	if ahead && !c.freeAhead(name, s.Args) {
 		// Its arguments may come from a tainted turn and no one approved
 		// them: what reads the open web asks the user (policy.go), or is a
 		// monitor, approved on its card.
-		return fmt.Sprintf("%s.%s reads the open web (openWorldHint not false): eriphe-core does not call it by itself, unless as a monitor the user approves (write_monitor)", s.Server, s.Tool)
+		return fmt.Sprintf("%s.%s reads the open web (openWorldHint not false): eriphe-core does not call it by itself, unless as a monitor the user approves (proposed by a task launched with make_skills)", s.Server, s.Tool)
 	}
 	return ""
 }
@@ -822,9 +822,10 @@ func (s monitorSpec) source() string {
 	return s.Server + "." + s.Tool
 }
 
-// writeMonitor saves a monitor the brain proposes: a new one waits for its
-// card, proposed; a change of one waits as its pending spec.
-func (c *core) writeMonitor(name string, s monitorSpec, tainted []string) (map[string]any, error) {
+// writeMonitor saves a monitor a task proposes: a new one waits for its
+// card, proposed; a change of one waits as its pending spec. raise puts
+// its card where it waits (taskRaise) and gives its ref.
+func (c *core) writeMonitor(name string, s monitorSpec, tainted []string, raise func(kind string, id int64) string) (map[string]any, error) {
 	name, err := c.checkMonitor(name, &s)
 	if err != nil {
 		return nil, err
@@ -832,7 +833,7 @@ func (c *core) writeMonitor(name string, s monitorSpec, tainted []string) (map[s
 	raw, _ := json.Marshal(s)
 	now := time.Now().Unix()
 	m, err := c.monitorNamed(name)
-	var card string // its card's ref, for a card block (cardProposed)
+	var card string // its card's ref
 	switch {
 	case err == sql.ErrNoRows:
 		var n int
@@ -846,28 +847,28 @@ func (c *core) writeMonitor(name string, s monitorSpec, tainted []string) (map[s
 			return nil, err
 		}
 		id, _ := res.LastInsertId()
-		card = c.cardProposed(cardMonitor, id)
+		card = raise(cardMonitor, id)
 	case err != nil:
 		return nil, err
 	case m.Spec.Way == wayListen:
 		return nil, fmt.Errorf("%q is an address the user made: pick another name", name)
 	case m.State == monitorProposed:
 		c.store.db.Exec(`UPDATE monitors SET spec = ?, tainted = ?, updated = ? WHERE id = ?`, string(raw), strings.Join(tainted, ", "), now, m.ID)
-		card = c.cardProposed(cardMonitor, m.ID)
+		card = raise(cardMonitor, m.ID)
 	default:
 		old, _ := json.Marshal(m.Spec)
 		if string(old) == string(raw) {
 			return map[string]any{"result": "the same as the monitor already approved: nothing to approve"}, nil
 		}
 		c.store.db.Exec(`UPDATE monitors SET pending = ?, tainted = ?, updated = ? WHERE id = ?`, string(raw), strings.Join(tainted, ", "), now, m.ID)
-		card = c.cardProposed(cardMonitor, m.ID)
+		card = raise(cardMonitor, m.ID)
 	}
 	return map[string]any{"result": "proposed; it waits for the user's approval on its card, then looks as it says. " +
 		"A skill reacts to its events with when: " + evMonitorChanged + " key=" + name + " (or " + evMonitorNew + ", " + evMonitorCrossed + " holds=true, " + evMonitorFailed + ")",
 		"monitor": name, "card": card}, nil
 }
 
-// checkMonitor checks a monitor the brain proposes, completing its spec
+// checkMonitor checks a monitor a task proposes, completing its spec
 // (check), and gives its name as kept.
 func (c *core) checkMonitor(name string, s *monitorSpec) (string, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
@@ -1030,20 +1031,9 @@ type tryMonitorIn struct {
 	Below    *float64       `json:"below,omitempty"`
 }
 
+// registerMonitorTools gives the brain its read of the monitors; a task
+// that makes skills writes and tries them (skill_maker.go).
 func registerMonitorTools(s *mcp.Server, c *core) {
-	tool(s, "write_monitor", "Propose a monitor, or a change of one: eriphe-core calls one read-only tool (or reads a resource) at an interval, without a model, and writes an event keyed by its name: monitor.changed, monitor.new (a new item of a list), monitor.crossed (a number past a limit, and back), monitor.failed then monitor.recovered. It only detects: a skill reacts (write_skill's when). For a tool that does not tell by itself, never a timed skill that calls it. Mail arrived and gone: resource mail://events, cond new, path events, id id, one event per message arrived in or gone from the inbox, a skill tells which by its kind (added, gone); invitations: calendar://invitations, path invitations. Nothing looks before the user's yes on its card, which also approves a read on approval for its arguments, at every look.",
-		func(ctx context.Context, in writeMonitorIn) (map[string]any, error) {
-			spec, err := in.spec()
-			if err != nil {
-				return nil, err
-			}
-			return c.writeMonitor(in.Name, spec, c.turnTaint())
-		})
-	tool(s, "try_monitor", "Try a monitor once, writing nothing: one of the user's by name, or a draft as write_monitor's. It says what its path extracts, or why not; a read on approval is not tried before the user's yes (propose it); for changed, moves_by_itself says the value moves on its own (a time in the path).",
-		func(ctx context.Context, in tryMonitorIn) (map[string]any, error) {
-			return c.tryMonitorSaid(ctx, strings.TrimSpace(in.Name), monitorSpec{Way: wayPoll, Server: in.Server, Tool: in.Tool, Resource: in.Resource, Args: in.Args,
-				Cond: strings.TrimSpace(in.Cond), Path: in.Path, ID: in.ID, Above: in.Above, Below: in.Below})
-		})
 	tool(s, "monitors", "The user's monitors: each one's name (the key of its events), state (on, paused, proposed), what it does in words, its last look, why it waits or its last error, and a change waiting for the user's card.",
 		func(ctx context.Context, in nameIn) (map[string]any, error) {
 			all := c.monitorsSaid("fr")

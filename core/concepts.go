@@ -19,8 +19,8 @@ type concept struct {
 
 var concepts = []concept{
 	{"intention", "intend, intentions, update_intention", "something owed or to do once: at a date and time (remind me at 14:00), or the next time a name comes up"},
-	{"skill", "write_skill, list_skills, read_skill", "what comes back or reacts on its own: a skill with when (an event: a mail, an alert, the user's return, a task's end; or a time) runs as a task in the background, in a node of its own or in the node it maintains (its home: a page it keeps up, line by line); its monitor may come on its card; also know-how a task is launched with (run_task skill)"},
-	{"monitor", "write_monitor, monitors", "know that something changed in a tool that does not tell by itself (Grafana's alerts, a status page): eriphe-core calls it at an interval, without a model, and writes an event a skill reacts to; never a time skill that calls the tool"},
+	{"skill", "list_skills, read_skill, skill_runs", "what comes back or reacts on its own, written and changed by a task you launch with make_skills (run_task), which proposes it on a card: a skill with when (an event: a mail, an alert, the user's return, a task's end; or a time) runs as a task in the background, in a node of its own or in the node it maintains (its home: a page it keeps up, line by line); its monitor may come on its card; also know-how a task is launched with (run_task skill)"},
+	{"monitor", "monitors", "know that something changed in a tool that does not tell by itself (Grafana's alerts, a status page), proposed by a task you launch with make_skills (alone or with the skill that reacts): eriphe-core calls it at an interval, without a model, and writes an event a skill reacts to; never a time skill that calls the tool"},
 	{"rule", "rule", "what to do with notifications about a topic (now, brief, never, even at night, which lines), and the quiet hours"},
 	{"setting", "setting", "how the user is told in general: device order, lines off, daily cap, time zone, a channel's detail, an urgent skill said aloud"},
 	{"where", "where_now", "where a notification would reach the user now: lines, devices, the room a voice channel says they are in"},
@@ -45,7 +45,7 @@ var conceptLinesEN = func() string {
 // recurringRe: something that comes back on a schedule.
 var recurringRe = regexp.MustCompile(`(?i)(tou(s|tes) les (jours|matins|soirs|semaines|mois|lundis|mardis|mercredis|jeudis|vendredis|samedis|dimanches|week-?ends|\d+ ?(h|heures|minutes|jours))|chaque (jour|matin|soir|semaine|mois|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|week-?end)|every (day|morning|evening|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d+ ?(h|hours|minutes|days))|\bdaily\b|\bweekly\b|quotidien|hebdomadaire)`)
 
-const hintSkillNotIntend = "What comes back on a schedule is a skill: an intention fires once. Use write_skill with when: time and a schedule (time daily 07:00, time weekdays 08:00) when the user asks for it."
+const hintSkillNotIntend = "What comes back on a schedule is a skill: an intention fires once. When the user asks for it, launch a task with make_skills (run_task) that proposes it, with when: time and a schedule (time daily 07:00, time weekdays 08:00)."
 
 // intendHint is why an intention belongs elsewhere, or "".
 func intendHint(text string) string {

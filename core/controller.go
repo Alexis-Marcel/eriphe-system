@@ -346,6 +346,9 @@ type runRequest struct {
 	// skill: the skill it follows, the brain's run_task's or a skill's
 	// run: it may propose a new version of that one (skill_propose.go).
 	skill string
+	// makeSkills: the brain launched it to write skills and monitors
+	// (skill_maker.go).
+	makeSkills bool
 }
 
 // workerVoice is a worker's standing instruction: its last message reaches
@@ -512,10 +515,17 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		if r.skill != "" {
 			c.store.set(taskSkillKey(t.ID), r.skill)
 		}
+		// Launched to make skills: their tools too (skill_maker.go).
+		if r.makeSkills && r.byBrain {
+			c.store.set(taskMakesSkillsKey(t.ID), "1")
+		}
 		if c.taskNode(t.ID) != "" {
 			spec.AppendSystemPrompt += "\n\n" + nodesInstruction // task_nodes.go
 			if r.skill != "" {
 				spec.AppendSystemPrompt += "\n\n" + skillProposeInstruction
+			}
+			if r.makeSkills && r.byBrain {
+				spec.AppendSystemPrompt += "\n\n" + skillMakerInstruction
 			}
 		}
 	}

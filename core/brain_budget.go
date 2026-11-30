@@ -25,9 +25,8 @@ import (
 // What is never counted: reads, and what routes and launches (run_task,
 // node_open with a short body, node_show, turn_home, the tasks' and
 // steps' answers, a card withdrawn): the way out of a refusal always
-// passes. write_skill, write_monitor and try_monitor stay the brain's,
-// counted: no task proposes a new skill or monitor (a task proposes only
-// its own skill's next version, skill_propose).
+// passes. Skills and monitors are written by a task the brain launches
+// with make_skills (skill_maker.go): writing a skill is writing a method.
 //
 // The budget is per delivery: each delivery of messages or events (a
 // turn of the brain's, as the turn report counts them) starts a fresh
@@ -48,8 +47,6 @@ const (
 	// message it answers: the node of the turn and its parent, a card
 	// placed. A series of edits is a rewrite: a task's.
 	brainNodeWrites = 3
-	// brainSkillWrites: one skill proposed per turn, never a series.
-	brainSkillWrites = 1
 	// brainGestures is how many counted calls (the writes above, an
 	// intention, a notification, a rule, a node's properties, a catalog call
 	// that is not a read) a turn makes per message: a gesture is one or
@@ -66,7 +63,6 @@ const (
 	budgetRead   = "read"   // never counted
 	budgetRoute  = "route"  // routes or launches: never counted (node_open's size is held)
 	budgetWrite  = "write"  // a node written: size held, counted as a node write
-	budgetSkill  = "skill"  // write_skill
 	budgetCounts = "counts" // any other change
 )
 
@@ -82,10 +78,10 @@ var brainToolClass = map[string]string{
 	"run_task": budgetRoute, "answer_task": budgetRoute, "stop_task": budgetRoute, "node_open": budgetRoute,
 	"node_show": budgetRoute, "turn_home": budgetRoute, "node_settle": budgetRoute, "withdraw_proposal": budgetRoute,
 	// Writes.
-	"node_write": budgetWrite, "node_edit": budgetWrite, "write_skill": budgetSkill,
+	"node_write": budgetWrite, "node_edit": budgetWrite,
 	"node_set": budgetCounts,
 	"intend":   budgetCounts, "update_intention": budgetCounts, "notify": budgetCounts,
-	"rule": budgetCounts, "setting": budgetCounts, "write_monitor": budgetCounts, "try_monitor": budgetCounts,
+	"rule": budgetCounts, "setting": budgetCounts,
 }
 
 // launchHint ends each refusal: what to do instead.
@@ -93,9 +89,9 @@ const launchHint = "launch a task on the node it is for: run_task with node, ski
 
 // turnBudget is what a turn of the brain's spent.
 type turnBudget struct {
-	scale                        int // the messages the delivery brought, 1 to brainBudgetScale
-	gestures, nodeWrites, skills int
-	runes                        int // of text written in nodes (node_write, node_edit)
+	scale                int // the messages the delivery brought, 1 to brainBudgetScale
+	gestures, nodeWrites int
+	runes                int // of text written in nodes (node_write, node_edit)
 }
 
 // spent is what one call took from the budget, given back if it fails
@@ -131,17 +127,12 @@ func (b *turnBudget) charge(name string, args map[string]any) (string, spent) {
 		return fmt.Sprintf("Refused: this turn already made %d changes, a gesture is one or two; more is work: %s", b.gestures, launchHint), spent{}
 	case class == budgetWrite && b.nodeWrites >= brainNodeWrites*b.scale:
 		return fmt.Sprintf("Refused: this turn already wrote nodes %d times; a series of writes is a rewrite: %s", b.nodeWrites, launchHint), spent{}
-	case class == budgetSkill && b.skills >= brainSkillWrites:
-		return "Refused: one skill is proposed per turn; propose the next one in another turn, after the user's answer.", spent{}
 	}
 	s := spent{class: class}
-	switch class {
-	case budgetWrite:
+	if class == budgetWrite {
 		b.nodeWrites++
 		b.runes += n
 		s.runes = n
-	case budgetSkill:
-		b.skills++
 	}
 	b.gestures++
 	return "", s
@@ -164,12 +155,9 @@ func (b *turnBudget) refund(s spent) {
 		return
 	}
 	back := func(n *int, by int) { *n = max(*n-by, 0) }
-	switch s.class {
-	case budgetWrite:
+	if s.class == budgetWrite {
 		back(&b.nodeWrites, 1)
 		back(&b.runes, s.runes)
-	case budgetSkill:
-		back(&b.skills, 1)
 	}
 	back(&b.gestures, 1)
 }
