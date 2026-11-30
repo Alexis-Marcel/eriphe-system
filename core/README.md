@@ -3859,7 +3859,9 @@ token in `X-CSRF-Token`:
   dropped, nothing is pinned: the body and its cluster take up the forces from where they were let
   go, so they stay on the side the user chose while the centre keeps them in the disc. **The open
   node is the centre** (the setting « Le node ouvert devient le centre », on by default): the page
-  in focus, the one the bar writes to, stays where it is and the centre force pulls to it; when the
+  in focus, the one the bar writes to, stays where it is and the centre force pulls to its shape (the page's rectangle, a bubble's
+  circle), not its middle: a body that reaches it is pulled no more, so a subject's bubbles stay
+  round it instead of being pressed flat against the page; when the
   focus changes, the graph glides to its new centre and the other bodies spread all round it, in
   the order they stood in (`spreadRound`). Hovering a bubble or a page's head keeps it, its
   neighbours and their links sharp and fades the rest; nothing else dims, pages open or not. Near
