@@ -3073,7 +3073,12 @@ state (`pending`, `starting`, `running`, `failed`, `stopped`), restarts and last
 online devices that run services (new devices say so in `GET /v1/device`), with `needs` and `prefers`,
 counting the device's services and tasks as its load. A device gone for 5 minutes loses its services
 to another device, unless they are pinned to it or keep a volume there: their data stays where it
-is, so they wait for their device. A forgotten device (`DELETE /v1/devices/{name}`) loses them all.
+is, so they wait for their device. A device that answers but whose container engine does not (it
+says `"services": false`) is unavailable: its movable services wait on another device and go back
+once it runs services again, if it is always on. A service that fails 3 times in a row on a device,
+by its own fault (the device does not count failures while its engine does not answer), goes to
+another one, and that device is avoided until its spec changes or eriphe-core restarts. A
+forgotten device (`DELETE /v1/devices/{name}`) loses them all.
 A changed spec starts the service over on its device, or elsewhere if the device no longer fits; a
 server left out of the configuration is removed, and its device stops it (the volume stays).
 

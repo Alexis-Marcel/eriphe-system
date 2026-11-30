@@ -1525,6 +1525,8 @@ reaches (`service_mcp.go`). `GET /v1/device` says `"services": true` when Docker
 - It restarts when it exits or never comes up (5 minutes to pull its image and answer `initialize`,
   or answer HTTP), after a backoff from 1 s doubled up to 5 minutes, back to 1 s once a container
   has run for 2 minutes; there is no maximum. It is reported `failed` with stderr's tail meanwhile.
+  Its `restarts` count its failures in a row (one after a 2-minute run starts again at 1); a failure
+  while the container engine does not answer is the device's, not the service's, and does not count.
 - A new spec, or a new value of its environment (a rotated secret), restarts it once the old
   container is gone. Unassigned, it is stopped (`docker stop`); its folder stays.
 - Hardened: `--user` (the service's, `1000:1000` by default, never root),

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -129,6 +130,7 @@ func fakeDocker(t *testing.T, run string) (docker, dir string) {
 	script := `#!/bin/sh
 echo "$*" >> ` + dir + `/calls
 case "$1" in
+version) [ -f ` + dir + `/down ] && exit 1; echo 27.0.0 ;;
 network) echo "172.17.0.0/16 172.17.0.1;" ;;
 ps) echo c1 c2 ;;
 stop) [ -f ` + dir + `/pid ] && kill $(cat ` + dir + `/pid) 2>/dev/null; true ;;
@@ -561,6 +563,34 @@ func TestServiceBackoff(t *testing.T) {
 	// only lengthens a gap, so compare with the floors, not between gaps.
 	if gap := at[5] - at[4]; gap < 0.15 || gap > 1.5 {
 		t.Errorf("gap %.3f after five failures: no backoff, or no cap", gap)
+	}
+}
+
+// A failure while the container engine does not answer is the device being
+// unavailable: it does not count among the service's failures, which
+// eriphe-core moves a service away for. A stable run starts the count again.
+func TestServiceFailuresCount(t *testing.T) {
+	docker, dir := fakeDocker(t, "fail")
+	n := newDevice(options{taskNetwork: "eriphe-tasks", root: t.TempDir(), docker: docker})
+	s := &service{name: "bad", n: n, done: make(chan struct{})}
+	boom := errors.New("boom")
+	s.failed(boom, false)
+	s.failed(boom, false)
+	if s.restarts != 2 || s.lastErr != "boom" {
+		t.Fatalf("restarts %d, error %q", s.restarts, s.lastErr)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "down"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.failed(boom, false)
+	s.failed(boom, false)
+	if s.restarts != 2 || !strings.Contains(s.lastErr, "engine does not answer") {
+		t.Fatalf("engine down: restarts %d, error %q", s.restarts, s.lastErr)
+	}
+	os.Remove(filepath.Join(dir, "down"))
+	s.failed(boom, true)
+	if s.restarts != 1 {
+		t.Fatalf("after a stable run: restarts %d, want 1", s.restarts)
 	}
 }
 

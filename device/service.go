@@ -56,6 +56,7 @@ const (
 
 // Restart backoff: doubled from the first to the last, back to the first
 // once a container has run for a while. There is no maximum of restarts.
+// A container that ran for serviceStable starts its count of failures again.
 var (
 	serviceBackoffMin = time.Second
 	serviceBackoffMax = 5 * time.Minute
@@ -200,11 +201,37 @@ func (s *service) set(state, msg string) {
 	if msg != "" || state == svcRunning {
 		s.lastErr = msg
 	}
-	if state == svcFailed {
+	s.mu.Unlock()
+	s.n.poke()
+}
+
+// failed records a failure of the service's container. restarts counts the
+// failures in a row, the service's own: one after a stable run starts the
+// count again, and one while this device's container engine does not answer
+// is the device being unavailable, not the service failing to deploy, so it
+// does not count (eriphe-core moves a service elsewhere for good only on the
+// service's own failures).
+func (s *service) failed(err error, stable bool) {
+	down := !s.n.engineUp()
+	msg := err.Error()
+	s.mu.Lock()
+	switch {
+	case down:
+		msg = "the device's container engine does not answer: " + msg
+	case stable:
+		s.restarts = 1
+	default:
 		s.restarts++
 	}
 	s.mu.Unlock()
-	s.n.poke()
+	s.set(svcFailed, msg)
+}
+
+// engineUp tells whether this device's container engine answers.
+func (n *device) engineUp() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return n.engine().info(ctx).version != ""
 }
 
 // loop keeps the container running until the service is stopped.
@@ -225,11 +252,12 @@ func (s *service) loop(ctx context.Context) {
 		if err == nil {
 			err = errors.New("the container exited")
 		}
-		if time.Since(started) > serviceStable {
+		stable := time.Since(started) > serviceStable
+		if stable {
 			backoff = serviceBackoffMin
 		}
 		log.Printf("service %s: %v; restarting in %s", s.name, err, backoff)
-		s.set(svcFailed, err.Error())
+		s.failed(err, stable)
 		select {
 		case <-ctx.Done():
 			s.set(svcStopped, "")

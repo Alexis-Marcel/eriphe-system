@@ -335,8 +335,8 @@ func waitUntil(t *testing.T, ok func() bool) {
 }
 
 // The tools go to the machines that never sleep, leave a sleeping one when
-// such a machine can take them, and try another machine when they keep
-// failing on one.
+// such a machine can take them, wait elsewhere while their machine cannot
+// run them, and try another machine when they keep failing on one.
 func TestServicesOnAlwaysOnDevices(t *testing.T) {
 	c, store := newServiceCore(t)
 	for _, n := range []string{"nas", "pc"} {
@@ -367,6 +367,19 @@ func TestServicesOnAlwaysOnDevices(t *testing.T) {
 	c.placeServices()
 	if where("agenda") != "nas" || where("gpu") != "pc" {
 		t.Fatalf("agenda on %q, gpu on %q", where("agenda"), where("gpu"))
+	}
+	// nas answers but its container engine does not: nas is unavailable, not
+	// avoided. The tool waits on pc and comes back once nas can run it again.
+	store.setDeviceStatus("nas", true, []byte(`{"services":false,"always_on":true,"cpus":4}`))
+	c.placeServices()
+	if where("agenda") != "pc" {
+		t.Fatalf("agenda on %q while nas cannot run services, want pc", where("agenda"))
+	}
+	store.setDeviceStatus("nas", true, []byte(`{"services":true,"always_on":true,"cpus":4}`))
+	c.placeServices()
+	c.placeServices()
+	if where("agenda") != "nas" {
+		t.Fatalf("agenda on %q once nas runs services again, want nas", where("agenda"))
 	}
 	// It keeps failing on nas: it goes to pc, and stays there.
 	c.moveFailed("agenda", "nas", serviceMoveAfter)
