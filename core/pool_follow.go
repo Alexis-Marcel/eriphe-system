@@ -67,7 +67,11 @@ func (u *upstream) resubscribe() {
 }
 
 // subscribe asks the session for the updates of add, and stops those of
-// drop. A failure is only logged: the resource is still polled.
+// drop. A failure is only logged: the resource is still polled. It runs in
+// the monitors' loop, so it must not wait on a subscription: on the
+// 2026-07-28 protocol the SDK opens the subscriptions/listen stream in the
+// background and returns at once (TestMonitorToldFollowReturns holds it);
+// on older ones it is one resources/subscribe request.
 func (u *upstream) subscribe(add, drop []string) {
 	if len(add)+len(drop) == 0 || !u.subscribes() {
 		return

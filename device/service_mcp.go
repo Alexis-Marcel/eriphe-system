@@ -27,9 +27,14 @@ import (
 //     (a selected mailbox, a working directory, a login) is shared by every
 //     session, and its notifications (progress, logs) and its requests
 //     (sampling, elicitation) are not relayed. Its tools and its resources
-//     (the mail server's mail://events) are relayed. The bridge outlives
-//     the container: sessions survive a restart, and the tools and
-//     resources are listed again (list_changed) when it comes back.
+//     (the mail server's mail://events) are relayed, and so are the
+//     subscriptions to its resources when it offers them: the bridge
+//     follows a resource upstream while at least one session follows it,
+//     and tells those sessions each time the process says it changed
+//     (subscribe, relayUpdated). The bridge outlives the container:
+//     sessions survive a restart, the tools and resources are listed again
+//     (list_changed) and the resources followed subscribed to again when it
+//     comes back.
 
 // serviceRequestMax is the largest request the bridge takes: a call may
 // carry one of a node's files (5 MiB, sent as base64 by eriphe-core), past
@@ -81,10 +86,13 @@ type bridge struct {
 	cs      *mcp.ClientSession
 	tools   map[string]bool
 	res     map[string]bool // resources, by URI
+	// subs are the sessions following each resource, by URI: the bridge
+	// follows a resource upstream while it has one.
+	subs map[string]map[*mcp.ServerSession]bool
 }
 
 func newBridge(name string) *bridge {
-	return &bridge{name: name, tools: map[string]bool{}, res: map[string]bool{}}
+	return &bridge{name: name, tools: map[string]bool{}, res: map[string]bool{}, subs: map[string]map[*mcp.ServerSession]bool{}}
 }
 
 func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +127,11 @@ func (b *bridge) serve(ctx context.Context, r io.ReadCloser, w io.WriteCloser, r
 				}
 			}()
 		},
+		ResourceUpdatedHandler: func(_ context.Context, req *mcp.ResourceUpdatedNotificationRequest) {
+			if req.Params != nil {
+				go b.relayUpdated(req.Params.URI)
+			}
+		},
 	})
 	cctx, cancel := context.WithTimeout(ctx, serviceStartup)
 	cs, err := client.Connect(cctx, &mcp.IOTransport{Reader: r, Writer: w}, nil)
@@ -139,6 +152,10 @@ func (b *bridge) serve(ctx context.Context, r io.ReadCloser, w io.WriteCloser, r
 		}
 		if offersResources(cs) {
 			opts.Capabilities.Resources = &mcp.ResourceCapabilities{ListChanged: true}
+			if offersSubscribe(cs) {
+				opts.Capabilities.Resources.Subscribe = true
+				opts.SubscribeHandler, opts.UnsubscribeHandler = b.subscribe, b.unsubscribe
+			}
 		}
 		b.server = mcp.NewServer(impl, opts)
 		b.handler = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return b.server },
@@ -156,6 +173,7 @@ func (b *bridge) serve(ctx context.Context, r io.ReadCloser, w io.WriteCloser, r
 		b.detach(cs)
 		return fmt.Errorf("resources/list: %w", err)
 	}
+	b.resubscribe(cs)
 	ready()
 	err = cs.Wait()
 	b.detach(cs)
@@ -253,6 +271,125 @@ func (b *bridge) syncResources(ctx context.Context, cs *mcp.ClientSession) error
 	}
 	b.res = seen
 	return nil
+}
+
+func offersSubscribe(cs *mcp.ClientSession) bool {
+	init := cs.InitializeResult()
+	return offersResources(cs) && init.Capabilities.Resources.Subscribe
+}
+
+// subscribe is a session following a resource: the first one makes the
+// bridge follow it upstream. The process refusing it refuses the session.
+func (b *bridge) subscribe(ctx context.Context, req *mcp.SubscribeRequest) error {
+	uri := req.Params.URI
+	b.mu.Lock()
+	b.prune()
+	first := len(b.subs[uri]) == 0
+	if b.subs[uri] == nil {
+		b.subs[uri] = map[*mcp.ServerSession]bool{}
+	}
+	b.subs[uri][req.Session] = true
+	cs := b.cs
+	b.mu.Unlock()
+	if !first || cs == nil {
+		return nil // followed already, or once the process is back (resubscribe)
+	}
+	if err := upstreamSubscribe(ctx, cs, uri); err != nil {
+		b.mu.Lock()
+		delete(b.subs[uri], req.Session)
+		if len(b.subs[uri]) == 0 {
+			delete(b.subs, uri)
+		}
+		b.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// unsubscribe is a session no longer following a resource: the last one
+// makes the bridge stop following it upstream.
+func (b *bridge) unsubscribe(_ context.Context, req *mcp.UnsubscribeRequest) error {
+	b.mu.Lock()
+	if s := b.subs[req.Params.URI]; s != nil {
+		delete(s, req.Session)
+	}
+	gone, cs := b.prune(), b.cs
+	b.mu.Unlock()
+	upstreamUnsubscribe(cs, gone)
+	return nil
+}
+
+// prune forgets the sessions that ended without unsubscribing, and gives
+// the resources no session follows any more. b.mu is held.
+func (b *bridge) prune() []string {
+	live := map[*mcp.ServerSession]bool{}
+	if b.server != nil {
+		for ss := range b.server.Sessions() {
+			live[ss] = true
+		}
+	}
+	var gone []string
+	for uri, s := range b.subs {
+		for ss := range s {
+			if !live[ss] {
+				delete(s, ss)
+			}
+		}
+		if len(s) == 0 {
+			delete(b.subs, uri)
+			gone = append(gone, uri)
+		}
+	}
+	return gone
+}
+
+// resubscribe follows upstream, on a new connection, the resources the
+// sessions follow: the process knows nothing of the last one's.
+func (b *bridge) resubscribe(cs *mcp.ClientSession) {
+	b.mu.Lock()
+	var uris []string
+	for uri := range b.subs {
+		uris = append(uris, uri)
+	}
+	b.mu.Unlock()
+	for _, uri := range uris {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		if err := upstreamSubscribe(ctx, cs, uri); err != nil {
+			log.Printf("service %s: subscribe %s: %v", b.name, uri, err)
+		}
+		cancel()
+	}
+}
+
+// relayUpdated tells the sessions following uri that the process said it
+// changed (the server tells only those that subscribed).
+func (b *bridge) relayUpdated(uri string) {
+	b.mu.Lock()
+	srv := b.server
+	gone, cs := b.prune(), b.cs
+	b.mu.Unlock()
+	upstreamUnsubscribe(cs, gone)
+	if srv != nil {
+		srv.ResourceUpdated(context.Background(), &mcp.ResourceUpdatedNotificationParams{URI: uri})
+	}
+}
+
+// upstreamSubscribe asks the process for uri's updates. On the 2026-07-28
+// protocol the SDK opens a subscriptions/listen stream in the background
+// and returns at once; on older ones it is a resources/subscribe request.
+func upstreamSubscribe(ctx context.Context, cs *mcp.ClientSession, uri string) error {
+	return cs.Subscribe(ctx, &mcp.SubscribeParams{URI: uri})
+}
+
+func upstreamUnsubscribe(cs *mcp.ClientSession, uris []string) {
+	if cs == nil || len(uris) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	for _, uri := range uris {
+		cs.Unsubscribe(ctx, &mcp.UnsubscribeParams{URI: uri})
+	}
 }
 
 // read relays a resource read to the server.
