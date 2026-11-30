@@ -916,15 +916,14 @@ func (w *web) handleSaveTool(rw http.ResponseWriter, r *http.Request, s *session
 		return
 	}
 	// OAuth: saving and signing in are one action. The entry stays pending
-	// until the service authorizes Eriphe (pending.go). Only an edit of a
-	// server already on OAuth may be saved as is; a client that only knows a
-	// loopback redirect keeps the save-then-paste way, and so does a server
-	// that takes Eriphe's published client only (cimd.go).
-	// A new level its credential cannot serve signs in again, for a token
-	// of that level.
+	// until the service authorizes Eriphe (pending.go), its redirect's
+	// address pasted back when it signs in on a loopback one (web_paste.go).
+	// Only an edit of a server already on OAuth may be saved as is. A new
+	// level its credential cannot serve signs in again, for a token of
+	// that level.
 	plainSave := r.PostFormValue("connect") == "" && old != nil && old.authKind() == "oauth" &&
 		!slices.Contains(w.reauthLevels(name, *old), srv.level())
-	if srv.authKind() == "oauth" && srv.Auth.OAuth.RedirectURI == "" && !plainSave && !w.c.usesBuiltinClient(r.Context(), name, srv, creds) {
+	if srv.authKind() == "oauth" && !plainSave {
 		w.connectTool(rw, r, s, f, mode, name, srv, creds, fail)
 		return
 	}
@@ -953,7 +952,12 @@ func (w *web) connectTool(rw http.ResponseWriter, r *http.Request, s *session, f
 	if !w.atAddress(rw, r) {
 		return
 	}
-	authURL, err := w.c.startPending(r.Context(), mode, name, srv, creds, w.callbackURL(r), w.oauthBinding(rw, r))
+	redirect := w.pasteRedirect(r, name, srv, creds)
+	paste := redirect != ""
+	if !paste {
+		redirect = w.callbackURL(r)
+	}
+	authURL, err := w.c.startPending(r.Context(), mode, name, srv, creds, redirect, w.oauthBinding(rw, r))
 	if err != nil {
 		fail(connectError(err))
 		return
@@ -966,6 +970,9 @@ func (w *web) connectTool(rw http.ResponseWriter, r *http.Request, s *session, f
 			return
 		}
 		authURL = "/settings/tools?connected=" + url.QueryEscape(name)
+	} else if paste {
+		w.pasteStep(rw, r, s, f, authURL)
+		return
 	} else if f.InDialog {
 		w.leavingStep(rw, r, s, f, authURL)
 		return

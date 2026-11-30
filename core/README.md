@@ -531,8 +531,11 @@ not sent on the redirect from the vendor's site, so the flow is bound to the bro
 its own (`__Host-eriphe-oauth`, `SameSite=Lax`, `HttpOnly`, its hash kept with the flow), found by
 its `state` (which the go-sdk handler checks, with PKCE), and refused from any other browser or for
 a CLI flow. The result page sends the browser back to the tools, where the session cookie applies
-again. A server whose pre-registered client only knows a loopback `redirect_uri` keeps the paste
-step.
+again. A server that signs in on a loopback redirect (a pre-registered client that only knows a
+loopback `redirect_uri`, or Eriphe's published client below) is added the same way, pending until
+authorized, with a paste step instead of the way back (`web_paste.go`): the step opens the service,
+then takes the address of the loopback page, found by its `state` among this browser's flows; the
+tool is saved once the service authorized Eriphe, dropped if it refused.
 
 **Eriphe's published client.** Some servers take a client only through a Client ID Metadata
 Document (CIMD): no dynamic registration, no app to make at the vendor's (ElevenLabs). For them,
@@ -543,8 +546,9 @@ learns where an Eriphe runs. It is used only when the server's authorization ser
 `client_id_metadata_document_supported` and no `registration_endpoint`, and the tool has no client
 of its own (`client_id_file`, `client_metadata_url`, `redirect_uri`, a client typed in the form, or
 a registration kept from before); what the server offers is read once and remembered ten minutes.
-From the workspace, such a tool is saved first, then Connect takes the paste step: the browser ends
-on the loopback page, which does not load, and its address is pasted back. From a terminal,
+From the workspace, adding such a tool takes the paste step: the browser ends on the loopback page,
+which does not load, and its address is pasted back; until then the tool is pending, not saved.
+A tool already there reconnects from its row's Connect the same way. From a terminal,
 `eriphe connect` listens on port 8976 and catches it; the API refuses another port for such a
 server.
 

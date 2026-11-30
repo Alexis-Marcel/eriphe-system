@@ -260,6 +260,7 @@ func (w *web) routes() http.Handler {
 	mux.Handle("GET /settings/tools/{name}/edit", w.auth(w.handleEditTool))
 	mux.Handle("POST /settings/tools/{name}", w.auth(w.handleSaveTool))
 	mux.Handle("POST /settings/tools/{name}/delete", w.auth(w.handleDeleteTool))
+	mux.Handle("POST /settings/tools/{name}/paste", w.auth(w.handlePasteConnect)) // web_paste.go
 	mux.Handle("GET /settings/tools/{name}/row", w.auth(w.handleToolRow))
 	mux.Handle("GET /settings/tools/{name}/access", w.auth(w.handleToolAccess)) // web_access.go
 	mux.Handle("POST /settings/tools/{name}/access", w.auth(w.handleSaveToolAccess))
