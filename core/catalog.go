@@ -517,10 +517,13 @@ func (c *core) reload() error {
 // change is one edit of the workspace's catalog: it edits d, and may name
 // vault secrets to write first and servers whose OAuth state to forget.
 type change struct {
-	writes  map[string]string // vault name → value
-	forget  []string          // servers whose OAuth client and tokens go
-	event   string            // what the brain is told
-	persist func() error      // writes the database
+	writes map[string]string // vault name → value
+	forget []string          // servers whose OAuth client and tokens go
+	// adopt: a pending server's key and its name; its OAuth client and
+	// tokens become the server's before it starts (pending.go)
+	adopt   [2]string
+	event   string       // what the brain is told
+	persist func() error // writes the database
 }
 
 // commit checks d merged with the configuration, then writes the secrets,
@@ -546,6 +549,9 @@ func (c *core) commit(d dynamicCatalog, ch change) error {
 	}
 	for _, s := range ch.forget {
 		c.store.forgetOAuth(s)
+	}
+	if ch.adopt[0] != "" {
+		c.store.moveOAuth(ch.adopt[0], ch.adopt[1])
 	}
 	c.dyn = d
 	c.snap.Store(m)
@@ -665,6 +671,13 @@ func checkPut(mode, kind, name string, inBase, inDyn bool) error {
 // putServer adds or replaces a workspace server. Its credentials are
 // stored in the vault; an empty one keeps the current reference.
 func (c *core) putServer(mode, name string, s Server, creds credentials) error {
+	return c.putServerAdopting(mode, name, s, creds, "")
+}
+
+// putServerAdopting saves a server that takes the OAuth client and tokens
+// kept under key, a pending server's (pending.go): they are its own before
+// it starts, so it never starts unauthorized.
+func (c *core) putServerAdopting(mode, name string, s Server, creds credentials, key string) error {
 	c.catalogMu.Lock()
 	defer c.catalogMu.Unlock()
 	_, inBase := c.base.Servers[name]
@@ -682,6 +695,9 @@ func (c *core) putServer(mode, name string, s Server, creds credentials) error {
 	d := c.dyn.clone()
 	d.Servers[name] = s
 	ch := change{writes: writes, persist: func() error { return c.store.putCatalog(kindServer, name, s) }}
+	if key != "" {
+		ch.adopt = [2]string{key, name}
+	}
 	if inDyn && (old.URL != s.URL || old.authKind() != s.authKind()) {
 		ch.forget = []string{name}
 	}

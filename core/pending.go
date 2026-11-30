@@ -144,14 +144,14 @@ func (c *core) runPending(ctx context.Context, ps *pendingServer) {
 	f.finish(err)
 }
 
-// promote saves a pending server that connected, and hands it its tokens.
+// promote saves a pending server that connected, with its tokens: a new
+// one starts with them; an edited one, running already, connects again.
 func (c *core) promote(ps *pendingServer) error {
-	if err := c.putServer(ps.mode, ps.name, ps.srv, ps.creds); err != nil {
+	if err := c.putServerAdopting(ps.mode, ps.name, ps.srv, ps.creds, pendingKey(ps.name)); err != nil {
 		return err
 	}
-	c.store.moveOAuth(pendingKey(ps.name), ps.name)
-	if u := c.pool.get(ps.name); u != nil {
-		u.reconnect() // it may have started before its tokens were there
+	if u := c.pool.get(ps.name); u != nil && ps.mode == putUpdate {
+		u.reconnect()
 	}
 	log.Printf("server %s: authorized and saved", ps.name)
 	return nil

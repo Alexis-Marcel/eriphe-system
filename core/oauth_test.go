@@ -51,6 +51,7 @@ type fakeAS struct {
 	// registration (Linear, Notion); cimdOnly offers nothing else
 	// (ElevenLabs), and its client is Eriphe's published one.
 	cimd, cimdOnly bool
+	refused        int // requests to the MCP server without a valid token
 }
 
 // clientID is the client the authorization and token requests must name.
@@ -89,6 +90,9 @@ func newFakeAS(t *testing.T) *fakeAS {
 		hook := f.onAccess
 		f.mu.Unlock()
 		if !ok {
+			f.mu.Lock()
+			f.refused++
+			f.mu.Unlock()
 			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+f.srv.URL+`/.well-known/oauth-protected-resource/mcp"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return

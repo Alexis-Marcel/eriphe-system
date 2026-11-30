@@ -89,6 +89,9 @@ func addConnected(t *testing.T, tw *testWeb, c *core, f *fakeAS, csrf string) {
 		t.Fatal("the tools page shows a pending server")
 	}
 	code, state := f.authorize(authURL)
+	f.mu.Lock()
+	refused := f.refused
+	f.mu.Unlock()
 	status, body := callback(t, tw, "code="+code+"&state="+url.QueryEscape(state))
 	// back to the list, the new tool's row followed and at the top
 	if status != 200 || !strings.Contains(html.UnescapeString(body), `content="0;url=/settings/tools?connected=linear&tool=linear&new=1"`) {
@@ -98,6 +101,13 @@ func addConnected(t *testing.T, tw *testWeb, c *core, f *fakeAS, csrf string) {
 		t.Fatal("not saved after the authorization")
 	}
 	waitStatus(t, c.pool.get("linear"), statusReady)
+	// saved with its tokens: it never knocked without them
+	f.mu.Lock()
+	again := f.refused - refused
+	f.mu.Unlock()
+	if again != 0 {
+		t.Errorf("the saved server called %d times without its token: it started before it had them", again)
+	}
 	noPending(t, c)
 	if cfg, tok, _ := c.store.oauthToken(pendingKey("linear")); cfg != nil || tok != nil {
 		t.Fatal("tokens left under the pending name")
