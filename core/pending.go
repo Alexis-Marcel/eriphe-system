@@ -12,7 +12,10 @@ import (
 
 // Adding an OAuth server from the workspace is one action: the form's
 // "Connect to <service>" checks the entry, keeps it pending and starts the
-// authorization at once. A pending server is not in the catalog: not
+// authorization at once. A server that signs in on a loopback redirect
+// (Eriphe's published client, cimd.go, or a client registered for one)
+// waits the same way: its redirect's address is pasted back
+// (web_paste.go), and it is saved only then. A pending server is not in the catalog: not
 // listed, not lent to tasks nor to the brain. It is saved only once the
 // authorization succeeds, with the tokens it got; if the user refuses, or
 // the flow fails or expires, it is dropped, and an edited server keeps its
@@ -82,6 +85,9 @@ func (c *core) startPending(ctx context.Context, mode, name string, s Server, cr
 		clientID: strings.TrimSpace(creds["client-id"]), clientSecret: strings.TrimSpace(creds["client-secret"])}
 	f := newAuthFlow(redirect)
 	f.binding = binding
+	if redirect == builtinRedirect && c.usesBuiltinClient(ctx, name, s, creds) {
+		f.cimd = builtinClientID // Eriphe's published client (cimd.go)
+	}
 	u.flow = f
 	pctx, stop := context.WithTimeout(context.Background(), pendingTimeout)
 	ps := &pendingServer{mode: mode, name: name, srv: s, creds: creds, u: u, flow: f, stop: stop}

@@ -161,13 +161,33 @@ func (w *web) handleOAuthCallback(rw http.ResponseWriter, r *http.Request) {
 		w.handleSignInCallback(rw, r) // an account's sign-in (web_signin_flow.go)
 		return
 	}
-	u, f := w.c.pool.flowByState(q.Get("state"))
-	c, err := r.Cookie(oauthCookie)
-	if f == nil || err != nil || subtle.ConstantTimeCompare([]byte(hashToken(c.Value)), []byte(f.binding)) != 1 {
+	u, f := w.boundFlow(r, q.Get("state"))
+	if f == nil {
 		rw.WriteHeader(http.StatusBadRequest)
 		w.render(rw, r, nil, "oauth", "", page{Title: "oauth.title", Data: oauthDone{Error: tr(w.lang(r), "oauth.expired")}})
 		return
 	}
+	v := w.finishAuthorization(r, u, f, q)
+	log.Printf("web: server %s: authorization from the workspace: %s", v.Name, map[bool]string{true: "connected", false: "failed"}[v.Error == ""])
+	w.notify()
+	w.render(rw, r, nil, "oauth", "", page{Title: "oauth.title", Data: v})
+}
+
+// boundFlow is the workspace flow that state names, if this browser
+// started it (its __Host-eriphe-oauth cookie).
+func (w *web) boundFlow(r *http.Request, state string) (*upstream, *authFlow) {
+	u, f := w.c.pool.flowByState(state)
+	c, err := r.Cookie(oauthCookie)
+	if f == nil || err != nil || subtle.ConstantTimeCompare([]byte(hashToken(c.Value)), []byte(f.binding)) != 1 {
+		return nil, nil
+	}
+	return u, f
+}
+
+// finishAuthorization hands a redirect's parameters q to flow f of u and
+// words the outcome; a pending tool's says where the browser goes next:
+// the list, the tool saved or dropped (pending.go).
+func (w *web) finishAuthorization(r *http.Request, u *upstream, f *authFlow, q url.Values) oauthDone {
 	ps := w.c.pool.pendingOf(u)
 	v := oauthDone{Name: u.name}
 	if ps != nil {
@@ -204,9 +224,7 @@ func (w *web) handleOAuthCallback(rw http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	log.Printf("web: server %s: authorization from the workspace: %s", v.Name, map[bool]string{true: "connected", false: "failed"}[v.Error == ""])
-	w.notify()
-	w.render(rw, r, nil, "oauth", "", page{Title: "oauth.title", Data: v})
+	return v
 }
 
 // connectError words why an authorization could not start: the service
