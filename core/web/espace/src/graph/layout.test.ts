@@ -422,8 +422,6 @@ describe.each([
       const [x, y] = p[id];
       return y < t ? "above" : y > b ? "below" : x < l ? "left" : x > r ? "right" : "on";
     };
-    // under tells whether a point is right under the box, within its width.
-    const under = ([x, y]: Pt, [l, , r, b]: number[]) => y > b && x > l && x < r;
     // crosses tells whether the segment from a to b goes through the box.
     const crosses = (a: Pt, b: Pt, [l, t, r, bt]: number[]) => {
       for (let i = 0; i <= 400; i++) {
@@ -457,12 +455,12 @@ describe.each([
         } else sim.reheat();
         sim.settle();
         const p = sim.positions(), page = boxAt(p.ENT, nodes[0].box!);
-        // neither under the page any more (the subject may have moved
-        // round it, the spread or its bubble's pull), the link between
-        // them clear of the page: the bubble came round, by its subject
+        // together again, the subject and its bubble, on whichever side
+        // (the bubble came round, or the subject did: the centre pulls to
+        // the page's shape, nothing holds the subject above it), the link
+        // between them clear of the page
         const why = `linked: ${linked}, refocus: ${refocus}`;
-        expect(under(p.TAC, page), why).toBe(false);
-        expect(under(p.MAJ, page), why).toBe(false);
+        expect(dist(p.TAC, p.MAJ), why).toBeLessThan(250);
         expect(crosses(p.MAJ, p.TAC, page), why).toBe(false);
         expect(overlaps(sim, nodes)).toEqual([]);
       }
@@ -479,6 +477,38 @@ describe.each([
       expect(own.size, [...own].join()).toBeGreaterThanOrEqual(2);
       expect(sides(sim, nodes, "ENT").size).toBeGreaterThanOrEqual(3);
       expect(crosses(p.MAJ, p.TAC, page)).toBe(false);
+      expect(overlaps(sim, nodes)).toEqual([]);
+    });
+
+    it("lets the bubbles of a subject beside the page stand all round it, not pressed against the page", () => {
+      // three subjects with seven bubbles each, beside the page in focus:
+      // the centre force pulls each body to the page's shape, not to its
+      // middle, so a bubble that reaches the page is pulled no more and
+      // stays round its subject, not flattened against the page's edge
+      const nodes: LNode[] = [node("PAGE", "Une page ouverte", { box: [700, 520] })];
+      for (const s of ["A", "B", "C"]) {
+        nodes.push(node(s, `Sujet ${s}`));
+        for (let j = 0; j < 7; j++) nodes.push(node(`${s}${j}`, `Bulle ${s} numéro ${j}`, { parent: s }));
+      }
+      const sim = laid(nodes);
+      sim.focus("PAGE");
+      sim.settle();
+      const p = sim.positions(), page = boxAt(p.PAGE, nodes[0].box!);
+      let facing = 0, flat = 0;
+      for (const s of ["A", "B", "C"]) {
+        const toPage = Math.atan2(p.PAGE[1] - p[s][1], p.PAGE[0] - p[s][0]);
+        for (let j = 0; j < 7; j++) {
+          const [x, y] = p[`${s}${j}`];
+          if (Math.cos(Math.atan2(y - p[s][1], x - p[s][0]) - toPage) > 0) facing++;
+          // its circle within a few units of the page's margin
+          const dx = Math.max(page[0] - x, 0, x - page[2]), dy = Math.max(page[1] - y, 0, y - page[3]);
+          if (Math.hypot(dx, dy) < 24 + 16 + 40) flat++;
+        }
+      }
+      // none against the page (before: one to three), and no more than
+      // two in three on its side (before: up to sixteen of twenty-one)
+      expect(flat).toBe(0);
+      expect(facing).toBeLessThanOrEqual(14);
       expect(overlaps(sim, nodes)).toEqual([]);
     });
 

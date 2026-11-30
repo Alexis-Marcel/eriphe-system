@@ -33,7 +33,10 @@
 // the forces again from where they were let go, as if born there, so they
 // stay on the side the user chose while the centre keeps them in the disc.
 // The node in focus (focus) can be the centre: the centre force pulls to
-// it and it stays where it is, and what belongs to it is spread all round
+// its shape (an open page's rectangle, a bubble's circle), not its middle,
+// so that a body that reaches it is pulled no more and a subject's bubbles
+// stay round it, not flattened against the page; it stays where it is,
+// and what belongs to it is spread all round
 // it (what is linked to it, and each group that hangs nowhere on it, by
 // its root); a body that hangs on it through another follows that one.
 // Nothing here knows a node by its name.
@@ -237,9 +240,18 @@ export function pairs(nodes: { id: string; parent?: string; links?: string[] }[]
 // margin; never its label) goes from its centre in the direction (ux, uy):
 // the springs' rest length counts from there.
 function reach(x: LNode, ux: number, uy: number): number {
-  const half: Pt | undefined = x.box ? [x.box[0] / 2 + 24, x.box[1] / 2 + 24] : x.tile ? [x.tile[0] / 2 + 6, x.tile[1] / 2 + 6] : undefined;
-  if (!half) return x.r + 6;
-  return Math.min(Math.abs(ux) > 1e-6 ? half[0] / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? half[1] / Math.abs(uy) : Infinity);
+  const [hw, hh, round] = shape(x);
+  if (round) return hw;
+  return Math.min(Math.abs(ux) > 1e-6 ? hw / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? hh / Math.abs(uy) : Infinity);
+}
+
+// shape is a body's shape as reach has it: an open page's or a tile's
+// half width and half height, with their margin, or a circle's radius
+// (round).
+function shape(x: LNode): [number, number, boolean] {
+  if (x.box) return [x.box[0] / 2 + 24, x.box[1] / 2 + 24, false];
+  if (x.tile) return [x.tile[0] / 2 + 6, x.tile[1] / 2 + 6, false];
+  return [x.r + 6, x.r + 6, true];
 }
 
 // rect is an open page's box with its margin (extent): left, top, right,
@@ -830,7 +842,7 @@ export class Sim {
   }
 
   // focus makes a node the graph's centre (null: none): the centre force
-  // pulls every other body to it, and it stays where it is, the graph
+  // pulls every other body to its shape, and it stays where it is, the graph
   // settling round it. Nothing else moves at once: the graph, warmed,
   // glides to its new centre. Without one, the centre stays where the last
   // one was: the graph's middle, nothing drifts. Asked while the graph is
@@ -1055,10 +1067,25 @@ export class Sim {
         p.vy += dy * l * (1 - bias);
       }
     }
-    // centre: every body is pulled to the middle (the node in focus)
+    // centre: every body is pulled to the middle; with a node in focus,
+    // to its shape (its page, its tile, its circle: reach's), not to its
+    // middle: a body that reaches it is pulled no more, and a subject's
+    // bubbles stay round it, not flattened against an open page
+    const [hw, hh, round] = fx ? shape(fx) : [0, 0, false];
     for (const x of L) {
-      x.vx -= (x.x - cx) * F.centre * a;
-      x.vy -= (x.y - cy) * F.centre * a;
+      if (x === fx) continue;
+      let tx = cx, ty = cy;
+      if (fx && round) {
+        const dx = x.x - cx, dy = x.y - cy, d = Math.hypot(dx, dy);
+        const k = d > hw ? hw / d : 1;
+        tx = cx + dx * k;
+        ty = cy + dy * k;
+      } else if (fx) {
+        tx = Math.min(cx + hw, Math.max(cx - hw, x.x));
+        ty = Math.min(cy + hh, Math.max(cy - hh, x.y));
+      }
+      x.vx -= (x.x - tx) * F.centre * a;
+      x.vy -= (x.y - ty) * F.centre * a;
     }
     // families: each body pulled to its family's middle
     if (FAMILY.pull > 0 && this.groups > 0 && this.group.length === L.length) {
