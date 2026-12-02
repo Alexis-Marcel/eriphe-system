@@ -34,10 +34,14 @@ func (s *Store) setSpec(id string, spec deviceTaskSpec) error {
 }
 
 // assignments returns a device's tasks that are not over yet; a task whose
-// start waits for the user (desired held, task_start.go) is not one yet.
+// start waits for the user (desired held, task_start.go) is not one yet, nor
+// one whose spec is not written yet: runTask inserts the task before its spec,
+// and a device that read it in between would start it with nothing to run
+// (unknown runtime "").
 func (s *Store) assignments(device string) ([]assignment, error) {
 	rows, err := s.db.Query(`SELECT id, kind, agent, tools, folders, resources, desired, state, spec FROM tasks
-		WHERE device = ? AND device != '' AND state NOT IN ('stopped', 'failed', 'lost') AND desired != 'held' ORDER BY created`, device)
+		WHERE device = ? AND device != '' AND state NOT IN ('stopped', 'failed', 'lost') AND desired != 'held' AND spec != ''
+		ORDER BY created`, device)
 	if err != nil {
 		return nil, err
 	}
