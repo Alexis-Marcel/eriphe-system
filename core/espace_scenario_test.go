@@ -188,9 +188,11 @@ func newScenarioWith(t *testing.T, ctx context.Context, live *liveBrain) *scenar
 	store.registerDevice("pc", hashSecret("device-secret"))
 	store.setDeviceStatus("pc", true, []byte(`{"runtimes":["claude-code"]}`))
 	if live == nil {
-		// The scripted brain needs no spec: its turns are canned. A live
-		// one is started by eriphe-core, its spec the install's.
+		// The scripted brain's turns are canned: its spec only says what
+		// it runs, for its device to see it (a task without a spec is not
+		// assigned yet). A live one is started by eriphe-core, its spec the install's.
 		store.insertTask(&TaskRow{ID: "t-brain", Kind: "brain", Device: "pc", Agent: "small", Runtime: "claude-code", State: stateIdle, Prompt: "brain"})
+		store.setSpec("t-brain", deviceTaskSpec{Runtime: "claude-code", Prompt: "brain"})
 		setBrainTask(c, "t-brain")
 	}
 
