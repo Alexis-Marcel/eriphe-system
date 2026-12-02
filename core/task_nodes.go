@@ -58,7 +58,7 @@ const (
 // skill_propose is only a task's that follows a skill (skill_propose.go),
 // since only a skill's run's (since.go), the skills' and monitors' tools
 // only a task's that makes skills (skill_maker.go).
-var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "progress", "page_format", "skill_propose", "since",
+var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "node_settle", "progress", "page_format", "skill_propose", "since",
 	"list_skills", "read_skill", "skill_runs", "monitors", "write_skill", "write_monitor", "try_monitor"}
 
 // taskNodesTools are its tools as the task's agent names them: allowed in
@@ -246,7 +246,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 			}
 			return out, err
 		})
-	tool(s, "node_steps", "Cut your work in steps, in your node (or another where you work, id): each step a child node an agent runs, in parallel when it can, accepted by Eriphe on its proof; the steps after it get what it produced. For work too long or too wide for you alone (several repositories, a study then a plan); a short work you do yourself. No node in between: the steps go right under the node. They are yours: end your turn once they are open; you are woken by a message for each exception (settle it with node_settle) and when they are all done, to write the bilan.",
+	tool(s, "node_steps", "Cut your work in steps, in your node (or another where you work, id): each step a child node an agent runs, in parallel when it can, accepted by Eriphe on its proof; the steps after it get what it produced. For work too long or too wide for you alone (several repositories, a study then a plan); a short work you do yourself. No node in between: the steps go right under the node. They are yours: end your turn once they are open; you are woken by a message for each exception (settle it with node_settle) and when they are all done, to write the bilan. While they run, a check of your contract that fails is not yours to fix yet: say so in one line and end your turn.",
 		func(ctx context.Context, in nodeStepsIn) (map[string]any, error) {
 			id, err := c.writable(w, in.ID)
 			if err != nil {

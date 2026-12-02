@@ -109,3 +109,45 @@ func TestOpenerGoneWakesTheBrain(t *testing.T) {
 		t.Fatalf("the brain not woken: %q", w)
 	}
 }
+
+// A task with a contract that sleeps on its steps: its turn is not judged
+// while they run (its checks hold once the work is done): it is not
+// stopped for a check that fails, nor the brain told.
+func TestOpenerWithContractSleeps(t *testing.T) {
+	c := graphCore(t)
+	c.conf().Assistants = map[string]Assistant{"eriphe": {Triggers: []string{triggerConversation}}}
+	ctx := context.Background()
+	page := workNode(t, c, "")
+	opener, err := c.runTask(ctx, runRequest{Title: "Développer", Prompt: "Développe.", inNode: page,
+		Contract: &taskContract{Objective: "La feature est livrée.", Checks: []taskCheck{{Name: "rapport", Exists: "RAPPORT.md"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustNodes(t, c, opener.ID, "node_steps", map[string]any{"steps": []any{
+		map[string]any{"key": "page", "title": "Écrire la page", "prompt": "Écris la page."}}})
+	before := brainEvents(c)
+	failed := map[string]any{"name": "rapport", "ok": false, "exists": "RAPPORT.md"}
+	endStepTurn(t, c, opener.ID, "Étapes lancées.", "done", failed)
+	endStepTurn(t, c, opener.ID, "Mes étapes tournent.", "done", failed)
+	if tk, _ := c.store.task(opener.ID); tk.State == stateStopped || tk.State == stateFailed {
+		t.Fatalf("stopped while its steps run: %s", tk.State)
+	}
+	if brainEvents(c) != before {
+		t.Fatal("the brain heard of a sleeping task")
+	}
+	st := stepNow(t, c, mustStep(t, c, page))
+	endStepTurn(t, c, st.Task, "Page écrite", "done")
+	if msg := lastInbox(c, opener.ID); !strings.Contains(msg, "Toutes tes étapes sont acceptées") {
+		t.Fatalf("not woken at the end: %q", msg)
+	}
+}
+
+// mustStep is a work's only step.
+func mustStep(t *testing.T, c *core, parent string) string {
+	t.Helper()
+	steps, _ := c.workSteps(parent)
+	if len(steps) != 1 {
+		t.Fatalf("steps %+v", steps)
+	}
+	return steps[0].Node
+}
