@@ -69,7 +69,7 @@ func TestFrontBlockBecomesProperties(t *testing.T) {
 	if err != nil || !slices.Equal(back.Meta.Tags(), []string{"cuisine/recette"}) {
 		t.Fatalf("read back: %v %v", err, back)
 	}
-	if pr := ReadPage(n.Text()).Check(nil); len(pr) != 0 {
+	if pr := ReadPage(n.Text()).Check(nil, nil); len(pr) != 0 {
 		t.Fatalf("problems %v", pr)
 	}
 }
@@ -114,7 +114,7 @@ func TestFrontBlockNotProperties(t *testing.T) {
 		if n.Text() != body || len(n.Meta.Extra) != 0 {
 			t.Errorf("%q: body %q, props %v", block, n.Text(), propsOf(n.Meta))
 		}
-		pr := ReadPage(n.Text()).Check(nil)
+		pr := ReadPage(n.Text()).Check(nil, nil)
 		if len(pr) == 0 || pr[0].Code != ProblemFrontBlock || pr[0].Line != 1 {
 			t.Errorf("%q: problems %v", block, pr)
 		}
@@ -140,7 +140,7 @@ func TestFrontBlockRuleLeftAlone(t *testing.T) {
 		if n.Text() != body || len(n.Meta.Extra) != 0 {
 			t.Errorf("%q: body %q, props %v", body, n.Text(), propsOf(n.Meta))
 		}
-		for _, p := range ReadPage(body).Check(nil) {
+		for _, p := range ReadPage(body).Check(nil, nil) {
 			if p.Code == ProblemFrontBlock {
 				t.Errorf("%q: %v", body, p)
 			}

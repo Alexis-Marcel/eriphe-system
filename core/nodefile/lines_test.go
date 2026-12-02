@@ -119,7 +119,7 @@ func TestMoveItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := ReadPage(got)
-	if pr := p.Check(nil); len(pr) > 0 {
+	if pr := p.Check(nil, nil); len(pr) > 0 {
 		t.Errorf("problems after the move: %v", pr)
 	}
 	var archive Section
@@ -224,7 +224,7 @@ func TestReadPageBits(t *testing.T) {
 		t.Errorf("%+v", b)
 	}
 	// An empty body.
-	if p := ReadPage(""); len(p.Blocks) != 0 || len(p.Check(nil)) != 0 {
+	if p := ReadPage(""); len(p.Blocks) != 0 || len(p.Check(nil, nil)) != 0 {
 		t.Errorf("%+v", p)
 	}
 }
@@ -248,7 +248,7 @@ func TestProblemsQuoteNothing(t *testing.T) {
 	page := "[zorglub](do:zorglub)\n- [Zorglub][zorglub] 📅 zorglub\n- [z][zorglubb] 📅 2026-02-31\n\n" +
 		"> [!zorglub|zorglub] Zorglub\n\n> [!chart|zorglub]\n> | x | y |\n> |---|---|\n> | a | zorglub |\n\n" +
 		"[a](card:) [b](do:zorglub/zorglub)\n\n[zorglubc]: mail:zorglub\n[zorglubc]: mail:zorglub\n"
-	pr := ReadPage(page).Check(func(string) bool { return false })
+	pr := ReadPage(page).Check(func(string) bool { return false }, nil)
 	if len(pr) < 10 {
 		t.Fatalf("%d problems: %v", len(pr), pr)
 	}

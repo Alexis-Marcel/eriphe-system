@@ -94,8 +94,8 @@ export type Reads = {
   file(id: string, version: number): Promise<NodeFile | null>;
   open(id: string, ref: string): Promise<Opened>;
   // A page's do: and its yes (tests and samples).
-  act?(id: string, line: number, text: string): Promise<PageAct | null>;
-  actYes?(id: string, line: number, text: string, items: string[]): Promise<{ card?: string; error?: string }>;
+  act?(id: string, line: number, text: string, n: number): Promise<PageAct | null>;
+  actYes?(id: string, line: number, text: string, items: string[], n: number): Promise<{ card?: string; error?: string }>;
 };
 
 let reads: Reads | null = null;
@@ -328,11 +328,13 @@ export async function askLine(id: string, line: number, n: number): Promise<bool
   return (await sendJSON("POST", `${nodePath(id)}/ask`, { line, n })).status === 204;
 }
 
-// An action on a heading's items (do:, page_acts.go), as eriphe-core
-// composes it from the page as stored: the items it acts on now (each
-// with the row that carries its box, and as its server read it), what
-// Oui does and says for 1, 2… of them ticked, in code's words; refused
-// (why, in words) when it acts on nothing.
+// An action the page places (do:, page_acts.go), on a heading's items or
+// on one item's line (item: that line), as eriphe-core composes it from
+// the page as stored: the items it acts on now (each with the row that
+// carries its box, and as its server read it), its fixed arguments and
+// what Oui does and says for 1, 2… of them ticked, in code's words;
+// refused (why, in words) when it acts on nothing. A bare one takes no
+// item: one call of its fixed arguments, acts[0] while it is still to ask.
 export type ActItem = {
   id: string;
   label: string;
@@ -344,30 +346,38 @@ export type ActItem = {
   misleading?: boolean;
   unread?: boolean;
 };
+export type ActArg = { name: string; value: string; raw?: string };
 export type PageAct = {
   line: number;
+  n?: number;
   text: string;
   tool: string;
+  item?: number;
+  bare?: boolean;
+  args?: ActArg[];
   refused?: string;
   why?: string;
   items: ActItem[];
   acts?: string[];
   verbs?: string[];
   tainted?: boolean;
+  // card: the card its last yes made, shown on its line (never at the foot).
+  card?: string;
 };
 
-// composeAct is a do: of a page, its line as the page read it.
-export async function composeAct(id: string, line: number, text: string): Promise<PageAct | null> {
-  if (reads?.act) return reads.act(id, line, text);
-  const r = await sendJSON<PageAct>("POST", `${nodePath(id)}/do`, { line, text });
+// composeAct is the nth do: (from 0) of a page's line, the line as the
+// page read it.
+export async function composeAct(id: string, line: number, text: string, n = 0): Promise<PageAct | null> {
+  if (reads?.act) return reads.act(id, line, text, n);
+  const r = await sendJSON<PageAct>("POST", `${nodePath(id)}/do`, { line, text, n });
   return r.status === 200 ? r.data : null;
 }
 
-// actYes is the user's yes on a do:, on the items ticked: the card it
-// made, or why it did not run.
-export async function actYes(id: string, line: number, text: string, items: string[]): Promise<{ card?: string; error?: string }> {
-  if (reads?.actYes) return reads.actYes(id, line, text, items);
-  const r = await sendJSON<{ card?: string; error?: string }>("POST", `${nodePath(id)}/do/yes`, { line, text, items });
+// actYes is the user's yes on the nth do: of a line, on the items
+// ticked: the card it made, or why it did not run.
+export async function actYes(id: string, line: number, text: string, items: string[], n = 0): Promise<{ card?: string; error?: string }> {
+  if (reads?.actYes) return reads.actYes(id, line, text, items, n);
+  const r = await sendJSON<{ card?: string; error?: string }>("POST", `${nodePath(id)}/do/yes`, { line, text, items, n });
   if (r.status === 200 && r.data?.card) return { card: r.data.card };
   return { error: r.data?.error ?? String(r.status) };
 }

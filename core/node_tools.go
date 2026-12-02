@@ -164,7 +164,7 @@ func (c *core) brainNodeOpen(ctx context.Context, in brainNodeOpenIn) (map[strin
 		c.showNode(id, byBrain, false) // from a node: beside it, the bar where it is
 	}
 	out := map[string]any{"id": id, "title": d.Node.Meta.Title, "version": d.Version.N, "hash": d.Version.Hash}
-	if pr := pageProblems(d, c.brainHasTool); pr != nil {
+	if pr := c.pageProblems(d, c.brainHasTool); pr != nil {
 		out["problems"] = pr
 	}
 	c.noteWaitingLinks(out, d)
@@ -409,7 +409,7 @@ func (c *core) brainNodeWrite(id string, on writeOn, fn func(*nodefile.Node) err
 	}
 	c.turn.wrote()
 	c.turnNode(sum.ID)
-	out := written(d, c.brainHasTool)
+	out := c.written(d, c.brainHasTool)
 	c.noteWaitingLinks(out, d)
 	return out, nil
 }

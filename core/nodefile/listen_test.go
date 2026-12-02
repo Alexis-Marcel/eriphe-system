@@ -247,7 +247,7 @@ func TestLineGlance(t *testing.T) {
 func TestCheckOnLinksAndOptions(t *testing.T) {
 	p := ReadPage("> [!figures|external|glance 3%]\n> [1](on:monitor.changed/a)\n\n> [!note|glance often]\n> [x](on:monitor)\n")
 	var codes []string
-	for _, pr := range p.Check(nil) {
+	for _, pr := range p.Check(nil, nil) {
 		codes = append(codes, pr.Code)
 	}
 	if strings.Join(codes, " ") != "callout-option on-target" {

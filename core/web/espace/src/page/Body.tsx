@@ -31,9 +31,9 @@ export type Slots = {
   // The cards an item's line carries (its references'), drawn at the end
   // of its row, before its chevron.
   item?: (it: MdItem) => ReactNode;
-  // A do: (an action on its heading's references) or card: link (a card
+  // The nth do: of its line (an action the page places) or card: link (a card
   // placed), drawn where it is written; undefined: drawn as its words.
-  link?: (l: PageLink) => ReactNode | undefined;
+  link?: (l: PageLink, n: number) => ReactNode | undefined;
   // A sign drawn after a reference's words on line ln (its words do not
   // say the item its server read: a warning).
   ref?: (label: string, ln: number) => ReactNode;
@@ -275,7 +275,7 @@ function linkAt(page: MdPage, ln: number, kind: PageLink["kind"], n: number): Pa
 function Link({ kind, n, text, ln }: { kind: PageLink["kind"]; n: number; text: string; ln: number }) {
   const ctx = useMd();
   const l = linkAt(ctx.page, ln, kind, n);
-  const drawn = l && ctx.slots.link?.(l);
+  const drawn = l && ctx.slots.link?.(l, n);
   if (drawn !== undefined && drawn !== null) return <>{drawn}</>;
   return (
     <span className={`md-link md-link-${kind}`} data-line={ln}>

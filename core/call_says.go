@@ -60,6 +60,15 @@ type toolSays struct {
 	Done   map[string][]string                     `json:"done,omitempty"`
 	Verb   map[string]string                       `json:"verb,omitempty"` // what its yes button says (card_verb.go), when not its sentence's first word
 	Values map[string]map[string]map[string]string `json:"values,omitempty"`
+	// Names name its arguments for the user, by language, where the
+	// schema's own name would not say it (a mail move's to: Destination).
+	Names map[string]map[string]string `json:"names,omitempty"`
+}
+
+// argName is an argument's name as the tool declares it for the user;
+// "" when it declares none.
+func (s *toolSays) argName(name, lang string) string {
+	return inLang(s.Names[name], lang)
 }
 
 // saysOf reads a tool's declaration from its _meta; nil when it has none

@@ -1214,15 +1214,16 @@ Markdown page. The format is specified in
   a body as a Markdown page into a tree (`Page`: its blocks, list items with their detail, task
   state and `📅` date, callouts, the references and their targets, the `do:`, `card:`, `ask:` and
   `on:` links with their line, item, callout and heading), lines counted from 1 in the body;
-  `Scope` is the section a `do:` link acts on. `Check` (`check.go`) says what is wrong in it
+  `Scope` is the section a `do:` link acts on (a heading's, or one item's line), `ParseDo` its
+  tool and fixed arguments. `Check` (`check.go`) says what is wrong in it
   (`Problem`: a line, a stable code, words of code's, never the page's). `lines.go` changes one
   line, named by its text: `ReplaceOnce`, `SetTask`, `MoveItem` (an item with its detail),
   `ErrLineGone` when the line is not there any more. The fixture pages in `testdata/pages` (each
   with its tree and problems as JSON) hold Go's reader and the workspace's to the same reading
   (`go test ./nodefile -run TestPageFixtures -update` writes the JSON again).
 
-The checks that need the core (a `do:` link's tool, a `card:` link's card, taint) are the tools'
-that write nodes.
+The checks that need the core (a `do:` link's tool and its fixed arguments against the tool's
+input schema, a `card:` link's card, taint) are the tools' that write nodes.
 
 ## Node store (`nodestore/`, `nodes.go`)
 
@@ -1581,6 +1582,32 @@ sheet (`page_format`).
   the link's; one not read is counted. A reference whose words say nothing of the item read is
   `misleading` (`misleading`: none of its words of three letters or more in the item's title or
   sender): the page warns there, the item as read beside it; one not read is `unread` (« non
+<<<<<<< HEAD
+  vérifié »). `nodePageOf` sends `items` (each reference of an item where it is
+  written, with its card and the item as kept) and `placed`; it reads no server.
+- **Actions the page places** (`page_acts.go`): a `do:` link alone on the first line under a
+  heading acts on the references of its section to the tool's server's items; on an item's line,
+  on that line's references alone, a button on its row (`nodefile.Page.Scope`); but those ticked
+  and those a call of the same tool already names in the node (`actedOn`). Its calls are composed
+  from the tool's input schema: its fixed arguments (`?to=archive`, `fixedInput`: a property the
+  schema declares, of its type, never one named for ids), then the argument of the items' ids
+  (`actArg`: the one required argument not fixed, else the one named for ids; a list of strings in
+  one call, a string in a call each); a tool whose required arguments are all fixed and that takes
+  no ids makes one call of them (`bare`). A tool that takes an `account` the link does not fix is
+  called once per account of its items, each as the item's read says it (`eriphe/open`'s
+  `account`); an item whose account could not be read, when the accounts' grids differ, or of an
+  account the grid never allows, is left out (none left: the action acts on nothing). Its card says every fixed argument in code's words (`actArgWords`: the
+  tool's `names` and `values`, else the schema's title, the value as written beside). Its author,
+  whoever wrote its line by the node's versions (`lineAuthor`; an item's line known without its
+  box), must have the tool (`authorHasTool`); the grid applies to each call (a tool never allowed
+  acts on nothing; `catalogCall` at the run). Nothing is kept before the yes:
+  `POST /api/nodes/{id}/do` composes it from the stored page (its items read for its words,
+  `composeAct`); `POST /api/nodes/{id}/do/yes` with the ids ticked reads the page again and runs
+  those still in its scope as one calls card, kept on the node and said yes to at once (`actYes`,
+  `decideCardChosen`); its calls keep the do: they came from (`access_asks.act`, `actKey`), so its
+  line shows that card (`card`, `actCard`) and the page's `placed` holds it, never the foot
+  (`actPlaced`). ([The format](../docs/node-format.md#actions-the-page-places).)
+=======
   vérifié »), from the item as a call still waiting kept it (`itemReads`), never another
   server's reference of the same id. `nodePageOf` sends `items` (each reference of an item where
   it is written, its row, and the item as kept) and `placed` (the cards its `card:` lines
@@ -1596,6 +1623,7 @@ sheet (`page_format`).
   its words, `composeAct`); `POST /api/nodes/{id}/do/yes` with the ids ticked reads the page again
   and runs those still under the heading as one calls card, kept on the node and said yes to at
   once (`actYes`, `decideCardChosen`). ([The format](../docs/node-format.md#actions-on-a-headings-items).)
+>>>>>>> origin/main
 - **Same-kind calls wait as one card** (`call_fold.go`): calls cards that wait untouched in the
   same node, whose calls do the same thing to other items (same server and tool, same arguments
   but one list whose values are ids of the items the call acts on, as its node's page references
@@ -1822,7 +1850,8 @@ language. Our mail, calendar and files servers declare theirs; core's own `catal
   "item":   {"fr": "l'invitation", "en": "the invitation"},
   "items":  {"fr": ["1 invitation", "{n} invitations"], "en": ["1 invitation", "{n} invitations"]},
   "done":   {"fr": ["1 répondue", "{n} répondues"], "en": ["1 answered", "{n} answered"]},
-  "values": {"response": {"accept": {"fr": "Accepter", "en": "Accept"}, "decline": {"fr": "Refuser", "en": "Decline"}}}
+  "values": {"response": {"accept": {"fr": "Accepter", "en": "Accept"}, "decline": {"fr": "Refuser", "en": "Decline"}}},
+  "names":  {"comment": {"fr": "Commentaire", "en": "Comment"}}
 }
 ```
 
@@ -1836,7 +1865,9 @@ same way even when one is known by its label. `done` says what its calls did onc
 `{name}` is an argument: its words in `values` (`""` for an argument left out; a value is matched
 as is, then lowercased), else a date or a time said as one (« mardi 24 novembre, 14 h 10 », a time
 with an offset in the user's zone), a list joined, a short text as written; a bool or an id with
-no words says nothing. A part in `[ … ]` is said only when every placeholder in it has words. A
+no words says nothing. A part in `[ … ]` is said only when every placeholder in it has words.
+`names` names an argument for the user where its own name would not say it (a mail move's `to`:
+« Destination »): a card's Détails and a `do:`'s fixed arguments say it so. A
 tool that declares none is said as above (title, name). « Accepter « Picnic » · Sam,
 lundi 14 h 10 », « Créer « Dentiste », mardi 24 novembre, 14 h 10 », « Déplacer « Facture » · Sam
 vers les archives ».
@@ -3826,13 +3857,15 @@ token in `X-CSRF-Token`:
   a version by `user`. The line is found by its text (`line` a hint): a line gone, or written
   twice, is `409` and nothing is written; an archived node `410`; a state that is not one of the
   four `400`. `200` `{version, hash}`. A skill triggered by `node.gesture` in that node is woken.
-- `POST /api/nodes/{id}/do` `{line, text}`: a `do:` of the page as code composes it from the
-  stored page (`page_acts.go`): `{line, text, tool, items: [{id, label, line, row, title, detail,
-  external, misleading, unread}], acts, verbs, tainted}`, its items read by their server for its
-  words, or `refused` (`place`, `tool`, `author`, `compose`, `grid`) and `why`. A line gone, there
-  twice, or no `do:` is `409`.
-- `POST /api/nodes/{id}/do/yes` `{line, text, items}`: the user's yes on it, on the ids ticked: the
-  page read again, the items still under the heading run as one calls card on the node, said yes to
+- `POST /api/nodes/{id}/do` `{line, text, n}`: the `n`th `do:` of the line (from 0) as code
+  composes it from the stored page (`page_acts.go`): `{line, n, text, tool, item, bare, args:
+  [{name, value, raw}], items: [{id, label, line, row, title, detail, external, misleading,
+  unread}], acts, verbs, tainted, card}`, its items read by their server for its words (`item`: the line
+  of the item it acts on alone; `bare`: no item, one call of its fixed arguments, `acts` empty once
+  asked), or `refused` (`place`, `tool`, `author`, `args`, `compose`, `grid`, `account`) and `why`.
+  A line gone, there twice, or no such `do:` is `409`.
+- `POST /api/nodes/{id}/do/yes` `{line, text, n, items}`: the user's yes on it, on the ids ticked:
+  the page read again, the items still in its scope run as one calls card on the node, said yes to
   at once; `200` `{card}`. `403` refused, `409` its line gone or none of the items still there,
   `410` archived.
 - `POST /api/nodes/{id}/open` `{ref}`: an item a page references opened in place

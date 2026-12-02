@@ -110,7 +110,7 @@ func TestToPageFixtures(t *testing.T) {
 			}
 			body, _ := n.Body()
 			p := ReadPage(body)
-			if ps := p.Check(func(string) bool { return false }); len(ps) > 0 {
+			if ps := p.Check(func(string) bool { return false }, nil); len(ps) > 0 {
 				t.Errorf("problems: %+v", ps)
 			}
 			// Code has no tool: no do: line; and no words of the data

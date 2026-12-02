@@ -38,8 +38,8 @@ export function usePageSlots(page: NodePage, latest: boolean, live = true): Slot
     const onRow = (line: number) => items.filter((it) => it.row === line);
     return {
       item: acts.item,
-      link: (l: PageLink) => {
-        if (l.kind === "do") return acts.link(l);
+      link: (l: PageLink, n: number) => {
+        if (l.kind === "do") return acts.link(l, n);
         if (l.kind !== "card" || !placed.has(l.target)) return undefined;
         if (l.alone)
           return (

@@ -9,7 +9,8 @@ import "github.com/modelcontextprotocol/go-sdk/mcp"
 // {n}), {name} an argument's value, by its words in values when given (""
 // for an argument left out); a part in [ ] is said only when its arguments
 // are. done says what calls did once they ran; verb, what its yes button
-// says, when not the sentence's first word. A tool with none is said by
+// says, when not the sentence's first word; names, an argument's name for
+// the user where its own would not say it. A tool with none is said by
 // its title.
 var says = map[string]map[string]any{
 	"move": {
@@ -20,6 +21,7 @@ var says = map[string]map[string]any{
 			"archive": map[string]string{"fr": "les archives", "en": "the archive"},
 			"inbox":   map[string]string{"fr": "la boîte de réception", "en": "the inbox"},
 		}},
+		"names": map[string]any{"to": map[string]string{"fr": "Destination", "en": "Destination"}},
 	},
 	"trash": {
 		"text":  map[string]string{"fr": "Mettre {item} {junk}", "en": "Move {item} {junk}"},
@@ -58,7 +60,7 @@ var says = map[string]map[string]any{
 // opens are the fields of an item a read tool says, for eriphe-core to
 // show it opened: its _meta "eriphe/open" (core/README.md, Items).
 var opens = map[string]map[string]string{
-	"read_message": {"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body"},
+	"read_message": {"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body", "account": "account"},
 }
 
 // metaOf is a tool's _meta: how eriphe-core says its call, and the fields

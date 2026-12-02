@@ -307,8 +307,10 @@ problems as JSON). Lines are counted from 1 in the body, what follows the front 
 - **Eriphe's links**, valid Markdown links whose scheme is one of four:
   - `[Jeter ces mails](do:mail/trash)`, on its own line, the first under a heading: an action on
     the references of that heading's section, down to the next heading of its level or a higher
-    one. Its author must have the tool. Anywhere else it acts on nothing
-    ([Actions on a heading's items](#actions-on-a-headings-items)).
+    one. On an item's line, after its reference, it acts on that line's references alone, a button
+    on its row. Fixed arguments follow `?`: `[Archiver ces mails](do:mail/move?to=archive)`. Its
+    author must have the tool. Anywhere else it acts on nothing
+    ([Actions the page places](#actions-the-page-places)).
   - `[Envoyer la réponse](card:<ref>)` places a card already proposed on that line: one of the
     node's own, or one the line's author proposed, which then waits in this node only (the node
     where its subject is discussed, say). Never one someone else proposed in another node (drawn
@@ -333,8 +335,9 @@ problems as JSON). Lines are counted from 1 in the body, what follows the front 
 | `ref-duplicate` | a label defined twice |
 | `callout-type`, `callout-option` | a callout type, or an option, Eriphe does not draw |
 | `date-impossible`, `date-malformed` | `📅` followed by a day that does not exist, or by no `YYYY-MM-DD` |
-| `do-place` | a `do:` link not alone on the first line under a heading |
+| `do-place` | a `do:` link neither alone on the first line under a heading nor on an item's line (its detail is not; nor a row no reader sees) |
 | `do-target`, `do-tool` | a `do:` link that names no `server/tool`, or a tool its author does not have |
+| `do-arg` | a `do:` link whose fixed arguments do not read (`name=value` after `?`, joined by `&`, each name once, percent-encoded), or that its tool does not take so (not declared, the items' ids, a value not of its type), or that leaves a required argument unfixed |
 | `link-target` | a `card:` or `on:` link that names nothing |
 | `on-target` | an `on:` link that names no event (`on:<kind>/<key>#<field>`) |
 | `chart` | a chart without a table, or a cell of a series that is not a number |
@@ -389,10 +392,11 @@ item where it is written: its line, label, words, the row that opens it, id, whe
 the item as a waiting call read it, `misleading`, `unread`; never a card) and `placed` (the cards
 its `card:` lines place, none at the foot), Go's placement, which the workspace draws where it says.
 
-### Actions on a heading's items
+### Actions the page places
 
-A `do:` link, alone on the first line under a heading, is an action the page places; code composes
-it (core/page_acts.go):
+A `do:` link is an action the page places where its author wants a button; code composes it
+(core/page_acts.go) and places none by itself. Alone on the first line under a heading, it acts on
+the heading's items; on an item's line, after its reference, on that item alone:
 
 ```markdown
 ## À jeter
@@ -400,34 +404,67 @@ it (core/page_acts.go):
 
 - [Pub Maison Lune][m1] : publicité
 - [x] [Lettre d'info][m2]
+
+## À archiver
+[Archiver ces mails](do:mail/move?to=archive)
+
+- [Facture][m3] : payée
+- [Sam · Les clés][m4] : samedi [Ajouter à l'agenda](do:calendar/create_event?title=Les%20cl%C3%A9s&start=2026-12-05)
 ```
 
-- **What it acts on**: the references under the heading, down to the next heading of its level or
-  a higher one, to items of the tool's server, each id once, on a row the reader sees (not in a
-  paragraph, a table, a folded callout or one drawn its own way); not those whose item is ticked
-  (`[x]`, or dropped `[-]`), nor those a call of the same tool already names in the node (waiting
-  on its card, or said yes to in the last seven days and not failed).
+- **What it acts on**: under a heading, the references down to the next heading of its level or
+  a higher one; on an item's line (not in its detail, on a row the reader sees), the references of
+  that line. Of those, the items of the tool's server, each id once, on a row the reader sees (not
+  in a paragraph, a table, a folded callout or one drawn its own way); not those whose item is
+  ticked (`[x]`, or dropped `[-]`), nor those a call of the same tool already names in the node
+  (waiting on its card, or said yes to in the last seven days and not failed). Several `do:` links
+  on one line are as many actions.
+- **Its fixed arguments** follow `?`, `name=value` joined by `&`, each name once, percent-encoded
+  where a link's target cannot hold a character (a space `%20`, a parenthesis `%28` `%29`). Each must
+  be a property the tool's input schema declares, of its type (text, an integer, a number, `true` or
+  `false`, one of its listed values), never one named for ids: the items are the page's references,
+  read, never ids written in a link. One that is not makes the action act on nothing.
 - **Its words are code's**: what the tool does to how many (the card's sentence and verb), each item
   as its server reads it (a free read, as for a card on an item), with the same warning where a
-  reference's words do not say it. The link's words are never shown on its card.
-- **Its calls come from the tool's input schema**: the argument that takes the items' ids (the one
-  argument the schema requires, or, with none required, the one named for ids: `id`, `ids`,
-  `…_id`, `…_ids`). A list of strings takes all the items in one call; a string takes one, in a call
-  for each item. A tool that requires anything else has no `do:`: code fills in nothing else.
+  reference's words do not say it, and every fixed argument by its name and value as the tool
+  declares them (« Destination : les archives »), the value as written beside when those words say
+  it otherwise: an author may have been steered by someone else's words (an item's text), so the
+  button says all it does. The link's words are never shown on its card.
+- **Its calls come from the tool's input schema**: its fixed arguments, then the argument that takes
+  the items' ids (the one argument the schema requires that is not fixed, or, with none, the one
+  named for ids: `id`, `ids`, `…_id`, `…_ids`). A list of strings takes all the items in one call; a
+  string takes one, in a call for each item. A tool whose required arguments are all fixed and that
+  takes no ids acts on no item: its yes makes one call of its fixed arguments, offered once (not
+  again while that call waits or after it ran). A tool that requires anything else has no `do:`:
+  code fills in nothing else.
+- **The account**: a tool that takes an `account` the link does not fix is called once per account
+  of its items, each as the item's read says it (the server's read declares which field says it:
+  `eriphe/open`'s `account`), so the grid judges each call by its account. When the accounts' grids
+  differ, an item whose account could not be read is left out rather than guessed (as is one of an
+  account the grid never allows), the others acted on; with none left, the action acts on
+  nothing. A link that fixes `account=` acts on that account's items only.
 - **Its author must have the tool**: whoever wrote its line, by the node's versions (the oldest of
-  the last versions that all hold it under the same heading: a copy elsewhere is its copier's). The user has every tool; the brain, those of the catalog; a
-  task, those its grant lends; a skill, those its last run was lent; code, none. A tick of the user
-  since does not change who wrote it.
-- **The access grid** applies to every call: a tool it never allows (or one that must name its
-  account) makes the action act on nothing, and a call refused at its run fails as any card's.
+  the last versions that all hold it under the same heading: a copy elsewhere is its copier's; an
+  item's line is known without its box, so a tick of the user since does not change who wrote it).
+  The user has every tool; the brain, those of the catalog; a task, those its grant lends; a
+  skill, those its last run was lent; code, none.
+- **The access grid** applies to every call: a tool it never allows makes the action act on
+  nothing, and a call refused at its run fails as any card's.
 - **Nothing is kept before the yes.** The page is its state: the workspace draws its line from the
-  page as stored (`POST /api/nodes/{id}/do` with the line and its text: the items, read, and what
-  Oui says for 1, 2… of them), each row it acts on with a box, ticked, and the user unticks what
-  stays. Oui (`POST /api/nodes/{id}/do/yes` with the ids ticked) reads the page again: only the
-  items ticked that are still under the heading run, never one added since it was drawn. The calls
-  are then kept as one calls card on the node, said yes to at once by that yes: its run, its
+  page as stored (`POST /api/nodes/{id}/do` with the line, its text and which `do:` of the line it
+  is: the items, read, its fixed arguments, and what Oui says for 1, 2… of them). Under a heading,
+  each row it acts on has a box, ticked, and the user unticks what stays; on an item's line, it is
+  that row's button. Oui (`POST /api/nodes/{id}/do/yes` with the ids ticked) reads the page again:
+  only the items ticked that are still in its scope run, never one added since it was drawn. The
+  calls are then kept as one calls card on the node, said yes to at once by that yes: its run, its
   outcome, its record (« Déjà décidé ») and the node's skill woken to write the page again are a
-  card's. A do: that acts on nothing is drawn as its words, why in its tooltip.
+  card's. That card shows on the do:'s line while it runs and once it ran (seven days), never at
+  the foot of the page (the page's `placed` holds it). A do: that acts on nothing is drawn as its
+  words, why in its tooltip.
+- **Not a format change.** A `do:` link is a Markdown link whose target is the scheme's own text:
+  the arguments and the item's line change what code composes from it, not how a file is read or
+  written ([Format version](#format-version)). A file written before reads the same; an older
+  Eriphe reading a link with arguments finds no tool by that name and acts on nothing.
 
 ### Lines that follow events
 

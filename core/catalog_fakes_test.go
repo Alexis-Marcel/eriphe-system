@@ -147,6 +147,18 @@ func (m *fakeMonitor) server() *mcp.Server {
 			raw, _ := json.Marshal(map[string]any{"invitations": list})
 			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: "monitor://invitations", Text: string(raw)}}}, nil
 		})
+	// note writes a note: no item, two arguments it requires (as the
+	// calendar server's create_event).
+	mcp.AddTool(s, &mcp.Tool{Name: "note", Annotations: &mcp.ToolAnnotations{OpenWorldHint: closedWorld, DestructiveHint: closedWorld}},
+		func(_ context.Context, _ *mcp.CallToolRequest, in struct {
+			Title string `json:"title"`
+			When  string `json:"when"`
+		}) (*mcp.CallToolResult, map[string]any, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			m.sent = append(m.sent, map[string]any{"tool": "note", "title": in.Title, "when": in.When})
+			return nil, map[string]any{"ok": true}, nil
+		})
 	// send replies to a message, respond answers an invitation: actions on
 	// an item, by its id. send has a title of its own; reply's schema names
 	// its text.
@@ -249,14 +261,14 @@ func (m *fakeMonitor) server() *mcp.Server {
 			m.opened = append(m.opened, name+":"+in.ID)
 			for _, g := range m.got {
 				if g["id"] == in.ID {
-					return nil, map[string]any{"message": map[string]any{"subject": g["subject"], "from": g["from"], "date": "2026-11-04T09:00:00Z", "body": "Le texte de " + in.ID}}, nil
+					return nil, map[string]any{"message": map[string]any{"subject": g["subject"], "from": g["from"], "account": g["account"], "date": "2026-11-04T09:00:00Z", "body": "Le texte de " + in.ID}}, nil
 				}
 			}
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "no such message"}}}, nil, nil
 		}
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "message", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closedWorld},
-		Meta: mcp.Meta{openMetaKey: map[string]any{"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body"}}}, readOne("message"))
+		Meta: mcp.Meta{openMetaKey: map[string]any{"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body", "account": "account"}}}, readOne("message"))
 	// thread reads a message by its id and its folder, both required: no
 	// item is opened by its id alone with it.
 	mcp.AddTool(s, &mcp.Tool{Name: "thread", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closedWorld}},

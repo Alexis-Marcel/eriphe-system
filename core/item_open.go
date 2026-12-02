@@ -40,7 +40,11 @@ import (
 //     it do not say it (page_items.go). Nothing is kept: no version, no
 //     trace, nothing the brain reads. The page keeps it for its session.
 //
-//	"eriphe/open": {"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body"}
+//	"eriphe/open": {"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body", "account": "account"}
+//
+// account, when declared, is the field that says the account the item is
+// of: a do: whose tool takes an account calls it once per account of its
+// items (page_acts.go).
 
 // openMetaKey is the _meta key under which a read tool declares that it
 // reads one item by id, and the fields of what it says.
@@ -55,6 +59,9 @@ type toolOpen struct {
 	From  string `json:"from,omitempty"`
 	Date  string `json:"date,omitempty"`
 	Body  string `json:"body,omitempty"`
+	// Account: the field that says the account the item is of, for a
+	// tool that takes it (page_acts.go).
+	Account string `json:"account,omitempty"`
 }
 
 // openValueMax is the most bytes of what an open shows.
@@ -130,6 +137,8 @@ type openOut struct {
 	// Misleading: the page's words for the reference do not say the item
 	// read (page_items.go): shown with a warning.
 	Misleading bool `json:"misleading,omitempty"`
+	// Account is the account the item is of, as declared (not shown).
+	Account string `json:"-"`
 }
 
 func (w *web) itemOpenRoutes(mux *webMux) {
@@ -240,6 +249,7 @@ func openFields(v any, decl toolOpen) openOut {
 	out.From, _ = itemField(m, decl.From, itemDetailFields, false)      // as written: the page says the name, the address beside
 	out.Date = fieldText(m, decl.Date, 80)
 	out.Body = fieldText(m, decl.Body, openValueMax)
+	out.Account = fieldText(m, decl.Account, 200)
 	return out
 }
 

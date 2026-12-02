@@ -13,12 +13,13 @@ import { Doc } from "./Doc";
 // A do: under a heading (page_acts.go): its line says, in eriphe-core's
 // words, what its Oui does to the items ticked under the heading; each
 // row it acts on has a box; Oui sends the ids ticked, then the line shows
-// the card it made.
+// the card it made. A do: on an item's line is a button on that row, with
+// the arguments it fixes in eriphe-core's words, and no box.
 const body = `## À jeter
 [Jeter ces mails](do:mail/trash)
 
 - [Pub Maison Lune][m1] : publicité
-- [Lettre d'info][m2]
+- [Lettre d'info][m2] [Ranger](do:mail/move?to=archive)
 - [Autre pub][m3]
 
 ## Ailleurs
@@ -54,12 +55,22 @@ const trash: PageAct = {
   acts: ["Mettre 1 mail à la corbeille", "Mettre 2 mails à la corbeille", "Mettre 3 mails à la corbeille"],
   verbs: ["Jeter", "Jeter les 2", "Jeter les 3"],
 };
+const one: PageAct = {
+  line: 5,
+  text: "- [Lettre d'info][m2] [Ranger](do:mail/move?to=archive)",
+  tool: "mail/move",
+  item: 5,
+  args: [{ name: "Destination", value: "les archives", raw: "archive" }],
+  items: [{ id: "m2", label: "m2", line: 5, row: 5, title: "Lettre d'info" }],
+  acts: ["Déplacer 1 mail vers les archives"],
+  verbs: ["Déplacer"],
+};
 const archive: PageAct = { line: 9, text: "[Archiver](do:mail/archive)", tool: "mail/archive", items: [], refused: "author", why: "Qui a écrit cette action n'a pas cet outil : elle ne fait rien." };
 
 describe("a do: under a heading", () => {
   let el: HTMLDivElement;
   let root: Root;
-  let yeses: { line: number; text: string; items: string[] }[];
+  let yeses: { line: number; text: string; items: string[]; n: number }[];
   beforeEach(() => {
     el = document.createElement("div");
     document.body.append(el);
@@ -70,9 +81,9 @@ describe("a do: under a heading", () => {
       trace: async () => [],
       file: async () => null,
       open: async () => ({}),
-      act: async (_id, line) => (line === 2 ? trash : line === 9 ? archive : null),
-      actYes: async (_id, line, text, items) => {
-        yeses.push({ line, text, items });
+      act: async (_id, line, _text, n) => (n !== 0 ? null : line === 2 ? trash : line === 5 ? one : line === 9 ? archive : null),
+      actYes: async (_id, line, text, items, n) => {
+        yeses.push({ line, text, items, n });
         return { card: "calls:21" };
       },
     });
@@ -117,10 +128,24 @@ describe("a do: under a heading", () => {
     expect(head().querySelector(".md-do-kept")?.textContent).toBe("1 gardé(s)");
     await act(async () => head().querySelector<HTMLButtonElement>(".a2-inline-yes")!.click());
     await act(async () => {});
-    expect(yeses).toEqual([{ line: 2, text: "[Jeter ces mails](do:mail/trash)", items: ["m1", "m3"] }]);
+    expect(yeses).toEqual([{ line: 2, text: "[Jeter ces mails](do:mail/trash)", items: ["m1", "m3"], n: 0 }]);
     expect(el.querySelector(".md-do[data-line='2'] .a2-inline-state")?.textContent).toBe("Fait");
     expect(row(4).querySelector("input.md-do-tick")).toBeNull();
     expect(row(5).querySelector<HTMLInputElement>("input.md-do-tick")?.checked).toBe(false);
+  });
+
+  it("draws a do: on an item's line as a button on its row, its arguments in code's words", async () => {
+    await draw();
+    const own = row(5).querySelector<HTMLElement>(".md-do.md-do-row[data-line='5']")!;
+    expect(own.querySelector(".a2-inline-what")?.textContent).toBe("Déplacer 1 mail vers les archives");
+    expect(own.querySelector(".md-do-arg")?.textContent).toBe("Destination : les archivesarchive");
+    expect(own.querySelector(".md-do-arg .md-do-raw")?.textContent).toBe("archive");
+    expect(own.textContent).not.toContain("Ranger");
+    // Its only box is the heading's.
+    expect(row(5).querySelectorAll("input.md-do-tick")).toHaveLength(1);
+    await act(async () => own.querySelector<HTMLButtonElement>(".a2-inline-yes")!.click());
+    await act(async () => {});
+    expect(yeses).toEqual([{ line: 5, text: one.text, items: ["m2"], n: 0 }]);
   });
 
   it("draws a do: that acts on nothing as its words, why in its tooltip", async () => {
@@ -129,6 +154,16 @@ describe("a do: under a heading", () => {
     expect(quiet?.textContent).toBe("Archiver");
     expect(quiet?.title).toBe(archive.why);
     expect(el.querySelector(".md-do[data-line='9']")).toBeNull();
+  });
+
+  it("shows on its line the card its last yes made, read again", async () => {
+    trash.card = "calls:21";
+    try {
+      await draw();
+      expect(el.querySelector(".md-do[data-line='2'] .a2-inline-state")?.textContent).toBe("Fait");
+    } finally {
+      delete trash.card;
+    }
   });
 
   it("acts on nothing on an older version", async () => {

@@ -241,10 +241,10 @@ describe("a page drawn from its Markdown", () => {
     expect(el.querySelectorAll(".md-row .slot-card")).toHaveLength(6);
     expect(item).toHaveBeenCalledWith(expect.objectContaining({ line: 4, task: " " }));
     // do: under its heading, card: in an item's detail: as eriphe-core reads them.
-    expect(link).toHaveBeenCalledWith({ kind: "do", label: "Archiver ces mails", target: "mail/move", line: 12, alone: true, heading: 11 });
+    expect(link).toHaveBeenCalledWith({ kind: "do", label: "Archiver ces mails", target: "mail/move", line: 12, alone: true, heading: 11 }, 0);
     expect(el.querySelectorAll(".md-acts .slot-act")).toHaveLength(2);
     await act(async () => [...el.querySelectorAll<HTMLElement>('.md-row[aria-expanded="false"]')][1].click());
-    expect(link).toHaveBeenCalledWith(expect.objectContaining({ kind: "card", target: "calls:412", item: 9, line: 9, heading: 3 }));
+    expect(link).toHaveBeenCalledWith(expect.objectContaining({ kind: "card", target: "calls:412", item: 9, line: 9, heading: 3 }), 0);
     // Without slots, their words, quiet.
     await draw({ body: page("mails") });
     expect([...el.querySelectorAll(".md-link-do")].map((x) => x.textContent)).toEqual(["Archiver ces mails", "Jeter ces mails"]);

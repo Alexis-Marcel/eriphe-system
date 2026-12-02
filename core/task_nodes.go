@@ -191,7 +191,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 				return nil, err
 			}
 			d, err := c.writeTaskNode(w.task, id, writeOn{expect: in.Expect}, func(n *nodefile.Node) error { return n.AuthorBody(in.Body) })
-			return written(d, c.lentTool(w.grant)), err
+			return c.written(d, c.lentTool(w.grant)), err
 		})
 	tool(s, "node_edit", "Edit your node, or another where you work (id, as node_write): replace a line, or a piece of its text, found once (old, new), or move an item with its detail (move, after), on its last version, refused when the line is gone.",
 		func(ctx context.Context, in nodeEditIn) (map[string]any, error) {
@@ -204,7 +204,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 				return nil, err
 			}
 			d, err := c.writeTaskNode(w.task, id, on, fn)
-			return written(d, c.lentTool(w.grant)), err
+			return c.written(d, c.lentTool(w.grant)), err
 		})
 	tool(s, "node_append", "Add markdown text at the end of your node, or of another where you work (id, as node_write): no expect needed, it writes over nothing.",
 		func(ctx context.Context, in nodeAppendIn) (map[string]any, error) {
@@ -217,7 +217,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 				return nil, errors.New("text is empty")
 			}
 			d, err := c.writeTaskNode(w.task, id, onLast, nodeAppend(text))
-			return written(d, c.lentTool(w.grant)), err
+			return c.written(d, c.lentTool(w.grant)), err
 		})
 	tool(s, "node_open", "Open a child of your node, or of another where you work (parent, as node_write's id), for a part of the work: its title, its description, and its first body; with steps, its work cut in steps, each a child of it that an agent runs, accepted by Eriphe on its proof. A child of your node is under it: you write it too; the steps are the user's and Eriphe's to follow, and you never start a task yourself.",
 		func(ctx context.Context, in taskNodeOpenIn) (map[string]any, error) {
@@ -232,7 +232,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 				return nil, err
 			}
 			out := map[string]any{"id": d.Node.Meta.ID, "title": d.Node.Meta.Title, "parent": parent}
-			if pr := pageProblems(d, c.lentTool(w.grant)); pr != nil {
+			if pr := c.pageProblems(d, c.lentTool(w.grant)); pr != nil {
 				out["problems"] = pr
 			}
 			if steps != nil {
@@ -280,12 +280,12 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 // written is what a write returns to its author: the version made, and
 // what is wrong in the page (problems, pageProblems), hasTool telling the
 // tools the author has.
-func written(d *nodestore.Doc, hasTool func(string) bool) map[string]any {
+func (c *core) written(d *nodestore.Doc, hasTool func(string) bool) map[string]any {
 	if d == nil {
 		return nil
 	}
 	out := map[string]any{"version": d.Version.N, "hash": d.Version.Hash}
-	if pr := pageProblems(d, hasTool); pr != nil {
+	if pr := c.pageProblems(d, hasTool); pr != nil {
 		out["problems"] = pr
 	}
 	return out

@@ -1,6 +1,7 @@
 package nodefile
 
 import (
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -34,6 +35,7 @@ const (
 	ProblemDoPlace        = "do-place"        // do: not alone right under a heading
 	ProblemDoTarget       = "do-target"       // do: not server/tool
 	ProblemDoTool         = "do-tool"         // do: a tool its author does not have
+	ProblemDoArg          = "do-arg"          // do: arguments that do not read, or that its tool does not take so
 	ProblemLinkTarget     = "link-target"     // card: or on: with nothing after it
 	ProblemOnTarget       = "on-target"       // on: that names no event (on:<kind>/<key>#<field>)
 	ProblemChart          = "chart"           // [!chart] whose table is not one it draws
@@ -74,8 +76,10 @@ var (
 )
 
 // Check is what is wrong in the page. hasTool tells whether the page's
-// author has a tool (server/tool) a do: link names; nil checks none.
-func (p *Page) Check(hasTool func(tool string) bool) []Problem {
+// author has a tool (server/tool) a do: link names; argsWrong, what is
+// wrong with a do: link's fixed arguments for its tool, in code's words
+// ("" for nothing). A nil one checks none.
+func (p *Page) Check(hasTool func(tool string) bool, argsWrong func(tool string, args []DoArg) string) []Problem {
 	out := []Problem{}
 	add := func(ln int, code, what string) {
 		out = append(out, Problem{Line: ln, Code: code, What: what})
@@ -166,14 +170,21 @@ func (p *Page) Check(hasTool func(tool string) bool) []Problem {
 		switch l.Kind {
 		case LinkDo:
 			if _, ok := p.Scope(l); !ok {
-				add(l.Line, ProblemDoPlace, "a do: link acts on the references of a heading: on its own line, the first under the heading")
+				add(l.Line, ProblemDoPlace, "a do: link acts on the references of a heading (alone on its line, the first under the heading) or on those of an item's line (on that line, not in its detail), on a row the reader sees")
 			}
-			server, tool, _ := strings.Cut(l.Target, "/")
+			name, args, ok := ParseDo(l.Target)
+			server, tool, _ := strings.Cut(name, "/")
 			switch {
 			case server == "" || tool == "":
 				add(l.Line, ProblemDoTarget, "a do: link names a tool as server/tool (do:mail/trash)")
-			case hasTool != nil && !hasTool(l.Target):
+			case hasTool != nil && !hasTool(name):
 				add(l.Line, ProblemDoTool, "a do: link on a tool you do not have: its card could not be composed")
+			case !ok:
+				add(l.Line, ProblemDoArg, "a do: link's fixed arguments are name=value after ?, joined by &, each name once, a space or a parenthesis percent-encoded (do:mail/move?to=archive)")
+			case argsWrong != nil:
+				if what := argsWrong(name, args); what != "" {
+					add(l.Line, ProblemDoArg, what)
+				}
 			}
 		case LinkCard, LinkOn:
 			switch {
@@ -267,12 +278,16 @@ func Number(s string) bool {
 	return err == nil
 }
 
-// Section is the part of a page a heading starts: to the next heading of
-// its level or a higher one.
+// Section is what a do: link acts on: the part of a page a heading
+// starts, to the next heading of its level or a higher one; or, for a
+// do: on an item's line, that line alone.
 type Section struct {
-	Heading int // the heading's line
+	Heading int // the heading's line; for an item's line, the heading above it (0 for none)
 	Level   int
 	End     int // its last line
+	// Item is the line of the item whose line holds the do: (0 for a
+	// heading's do:): it acts on the references of that line only.
+	Item int
 	// Uses are the references written in it, with the state of the item
 	// each is on.
 	Uses []RefUse
@@ -280,10 +295,26 @@ type Section struct {
 
 // Scope is the section a do: link acts on, when it is placed right: on
 // its own line, the first one written under a heading of the page (not
-// in a list nor a callout). ok is false otherwise: then it acts on
-// nothing.
+// in a list nor a callout), it acts on the heading's section; on an
+// item's own line (not in its detail), on a row the reader sees, on that
+// line's references. ok is false otherwise: then it acts on nothing.
 func (p *Page) Scope(l PageLink) (Section, bool) {
-	if l.Kind != LinkDo || !l.Alone || l.Heading == 0 || l.Item != 0 || l.Callout != 0 {
+	if l.Kind != LinkDo {
+		return Section{}, false
+	}
+	if l.Item != 0 {
+		if l.Item != l.Line || p.Row(l.Item) == 0 || p.Unseen(l.Line) {
+			return Section{}, false
+		}
+		s := Section{Heading: l.Heading, End: l.Line, Item: l.Item}
+		for _, u := range p.Uses {
+			if u.Line == l.Line {
+				s.Uses = append(s.Uses, u)
+			}
+		}
+		return s, true
+	}
+	if !l.Alone || l.Heading == 0 || l.Callout != 0 {
 		return Section{}, false
 	}
 	for ln := l.Heading + 1; ln < l.Line; ln++ {
@@ -308,4 +339,47 @@ func (p *Page) Scope(l PageLink) (Section, bool) {
 		}
 	}
 	return s, true
+}
+
+// DoArg is a fixed argument of a do: link, as written after its tool:
+// do:mail/move?to=archive.
+type DoArg struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// ParseDo splits a do: link's target into its tool (server/tool) and its
+// fixed arguments: name=value pairs after ?, joined by &, each name once,
+// a name and a value percent-decoded (a link's target holds no space nor
+// parenthesis: %20, %28, %29). ok is false when its arguments do not read
+// so.
+func ParseDo(target string) (tool string, args []DoArg, ok bool) {
+	tool, query, has := strings.Cut(target, "?")
+	if !has || query == "" {
+		return tool, nil, true
+	}
+	seen := map[string]bool{}
+	for _, part := range strings.Split(query, "&") {
+		k, v, eq := strings.Cut(part, "=")
+		name, err1 := url.PathUnescape(k)
+		value, err2 := url.PathUnescape(v)
+		name = strings.TrimSpace(name)
+		if !eq || name == "" || err1 != nil || err2 != nil || seen[name] {
+			return tool, nil, false
+		}
+		seen[name] = true
+		args = append(args, DoArg{Name: name, Value: value})
+	}
+	return tool, args, true
+}
+
+// lineTextRe is what comes before an item's words on its line: a
+// callout's >, the indent, the marker and the task's box.
+var lineTextRe = regexp.MustCompile(`^(?:[ \t]*>[ ]?)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX/-]\](?:[ \t]+|$))?)?`)
+
+// LineText is a line without what a tick changes or a callout adds: its
+// > prefix, its indent, an item's marker and box. A do: on an item's line
+// is known by it, whoever ticked the box since.
+func LineText(s string) string {
+	return strings.TrimSpace(lineTextRe.ReplaceAllString(s, ""))
 }
