@@ -114,9 +114,7 @@ func TestTaskFilePutGet(t *testing.T) {
 		{"unknown type", "t-file", "device-secret", fileQuery("ext", "exe", "title", "x", "description", "y"), video, http.StatusUnsupportedMediaType},
 		{"no description", "t-file", "device-secret", fileQuery("ext", "mp4", "title", "Reel"), video, http.StatusBadRequest},
 		{"bad tag", "t-file", "device-secret", fileQuery("ext", "mp4", "title", "Reel", "description", "y", "tags", "a b"), video, http.StatusBadRequest},
-		{"not where it works", "t-file", "device-secret", fileQuery("ext", "mp4", "title", "Reel", "description", "y", "parent", elsewhere), video, http.StatusForbidden},
 		{"not what it says", "t-file", "device-secret", reel, capturedPNG, http.StatusBadRequest},
-		{"replace elsewhere", "t-file", "device-secret", fileQuery("ext", "mp4", "replace", elsewhere), video, http.StatusForbidden},
 	} {
 		if code, out := f.put(t, x.task, x.secret, x.q, bytes.NewReader(x.body)); code != x.want {
 			t.Errorf("%s: %d %v, want %d", x.name, code, out, x.want)
@@ -183,6 +181,18 @@ func TestTaskFilePutGet(t *testing.T) {
 		old.Close()
 		if !bytes.Equal(b, video) {
 			t.Fatal("the old file changed")
+		}
+	}
+
+	// Once it read someone else's words, it keeps to where it works
+	// (task_write.go): no file elsewhere.
+	c.taskRead("t-file", "web")
+	for name, q := range map[string]url.Values{
+		"not where it works": fileQuery("ext", "mp4", "title", "Reel", "description", "y", "parent", elsewhere),
+		"replace elsewhere":  fileQuery("ext", "mp4", "replace", elsewhere),
+	} {
+		if code, out := f.put(t, "t-file", "device-secret", q, bytes.NewReader(video)); code != http.StatusForbidden {
+			t.Errorf("%s, tainted: %d %v, want 403", name, code, out)
 		}
 	}
 }

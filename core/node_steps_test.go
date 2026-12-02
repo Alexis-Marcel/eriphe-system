@@ -689,6 +689,7 @@ func TestNodeStepsInItsNode(t *testing.T) {
 		t.Errorf("budget %d", w.Budget)
 	}
 	other := mustNode(t, c, nodestore.New{Title: "Ailleurs", Description: "Un autre sujet."})
+	c.taskRead(task.ID, "web") // a tainted task keeps to where it works (task_write.go)
 	if _, msg := callNodes(t, c, task.ID, "node_steps", map[string]any{"id": other,
 		"steps": []any{map[string]any{"key": "x", "title": "X", "prompt": "Fais X."}}}); !strings.Contains(msg, "you write where you work") {
 		t.Errorf("steps in a node it may not write: %q", msg)

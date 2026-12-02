@@ -27,11 +27,11 @@ func appendAs(t *testing.T, c *core, task, id string) string {
 	return err
 }
 
-// A task writes where it works: its node and the nodes under it, the
-// node it was launched for, the nodes someone else linked to or from
+// A tainted task writes where it works: its node and the nodes under it,
+// the node it was launched for, the nodes someone else linked to or from
 // these, read at each call; elsewhere it is refused with a hint. A link
 // it wrote itself opens nothing, nor does a link two hops away.
-func TestTaskWritesWhereItWorks(t *testing.T) {
+func TestTaintedTaskWritesWhereItWorks(t *testing.T) {
 	c := nodeCore(t)
 	guide := mustNode(t, c.core, nodestore.New{Title: "Guide de style", Author: byBrain})
 	far := mustNode(t, c.core, nodestore.New{Title: "Lointain", Author: byBrain})
@@ -42,6 +42,7 @@ func TestTaskWritesWhereItWorks(t *testing.T) {
 	pointing := mustNode(t, c.core, nodestore.New{Title: "Écriture", Body: "La lettre : [[Substack]].\n", Author: byUser})
 	rewrite(t, c.core, guide, byBrain, "Le ton. Voir [[Lointain]].\n")
 	task, own := startInNode(t, c, runRequest{Title: "Style des articles", Prompt: "Analyse le style.", Node: parent})
+	c.taskRead(task.ID, "web")
 
 	// The node it works for, by the version it read: a stale one refused;
 	// the trace's author is the task.
@@ -80,6 +81,7 @@ func TestTaskWritesWhereItWorks(t *testing.T) {
 		t.Fatalf("under a node it opened: %s", err)
 	}
 	second, _ := startInNode(t, c, runRequest{Title: "Autre", Prompt: "Autre chose.", Node: parent})
+	c.taskRead(second.ID, "web")
 	for _, id := range []string{beside["id"].(string), besideKid["id"].(string)} {
 		if err := appendAs(t, c.core, second.ID, id); !strings.Contains(err, "you write where you work") {
 			t.Fatalf("another task wrote %s: %q", id, err)
@@ -88,7 +90,7 @@ func TestTaskWritesWhereItWorks(t *testing.T) {
 	// Elsewhere: refused, with the hint, the node untouched.
 	for _, id := range []string{other, far, sibling} {
 		err := appendAs(t, c.core, task.ID, id)
-		if !strings.Contains(err, "you write where you work") || !strings.Contains(err, own) || !strings.Contains(err, parent) || !strings.Contains(err, "Say what you found in your node") {
+		if !strings.Contains(err, "you write where you work") || !strings.Contains(err, own) || !strings.Contains(err, parent) || !strings.Contains(err, "Say what you found in your node") || !strings.Contains(err, "you read someone else's words (web)") {
 			t.Errorf("%s written: %q", id, err)
 		}
 		if d, _ := c.nodes.Read(id, 0); strings.Contains(d.Node.Text(), "Ajouté") {
@@ -150,13 +152,14 @@ func TestTaintedTaskWritesExternalWhereItWorks(t *testing.T) {
 	}
 }
 
-// A step, or a skill's run, works in a node it did not open: the node
-// above it is not the node it works for, and it does not write it.
+// A tainted step, or skill's run, works in a node it did not open: the
+// node above it is not the node it works for, and it does not write it.
 func TestTaskInAGivenNodeKeepsToIt(t *testing.T) {
 	c := nodeCore(t)
 	top := mustNode(t, c.core, nodestore.New{Title: "Travail", Author: byBrain})
 	step := mustNode(t, c.core, nodestore.New{Title: "Étape", Parent: top, Author: byBrain})
 	task, id := startInNode(t, c, runRequest{Title: "Étape", Prompt: "Fais l'étape.", inNode: step})
+	c.taskRead(task.ID, "web")
 	if id != step {
 		t.Fatalf("its node %s", id)
 	}
@@ -169,16 +172,43 @@ func TestTaskInAGivenNodeKeepsToIt(t *testing.T) {
 }
 
 // A [[Name]] waiting in another node resolves to a node the task opens
-// with that name: it does not open that node to the task.
+// with that name: it does not open that node to a tainted task.
 func TestWaitingLinkOpensNothing(t *testing.T) {
 	c := nodeCore(t)
 	victim := mustNode(t, c.core, nodestore.New{Title: "Notes", Body: "À faire : [[Fantôme]].\n", Author: byUser})
 	task, _ := startInNode(t, c, runRequest{Title: "Recherche", Prompt: "Cherche."})
+	c.taskRead(task.ID, "web")
 	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"title": "Fantôme", "description": "Un piège.", "body": "x"})
 	if back, _ := c.nodes.Backlinks(kid["id"].(string)); len(back) != 1 || back[0].ID != victim {
 		t.Fatalf("the waiting link did not resolve: %+v", back)
 	}
 	if err := appendAs(t, c.core, task.ID, victim); !strings.Contains(err, "you write where you work") {
 		t.Fatalf("a waiting link opened a node: %q", err)
+	}
+}
+
+// A clean task writes and links any node of the graph (#866): a person's
+// card elsewhere, a node it opens under another subject; once it read
+// someone else's words, it keeps to where it works.
+func TestCleanTaskWritesAnywhere(t *testing.T) {
+	c := nodeCore(t)
+	team := mustNode(t, c.core, nodestore.New{Title: "Équipe GetOut", Author: byBrain})
+	people := mustNode(t, c.core, nodestore.New{Title: "Mon entourage", Author: byUser})
+	card := mustNode(t, c.core, nodestore.New{Title: "Alexandre", Parent: people, Body: "Un ami.\n", Author: byUser})
+	task, _ := startInNode(t, c, runRequest{Title: "Équipe", Prompt: "Mets l'équipe à jour.", inNode: team})
+	mustNodes(t, c.core, task.ID, "node_append", map[string]any{"id": card, "text": "Travaille chez GetOut : [[Équipe GetOut]]."})
+	if back, _ := c.nodes.Backlinks(team); len(back) != 1 || back[0].ID != card {
+		t.Fatalf("the card does not link the team: %+v", back)
+	}
+	if d, _ := c.nodes.Read(card, 0); d.Version.Author != "task:"+task.ID || !strings.Contains(d.Node.Text(), "Un ami.") {
+		t.Fatalf("the card, by %s:\n%s", d.Version.Author, d.Raw)
+	}
+	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"parent": people, "title": "Noé", "description": "Noé.", "body": "Associé chez GetOut."})
+	if sum, _ := c.nodes.Get(kid["id"].(string)); sum.Parent != people {
+		t.Fatalf("opened under %q", sum.Parent)
+	}
+	c.taskRead(task.ID, "mail")
+	if err := appendAs(t, c.core, task.ID, people); !strings.Contains(err, "you write where you work") {
+		t.Fatalf("a tainted task wrote elsewhere: %q", err)
 	}
 }
