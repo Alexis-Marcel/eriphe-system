@@ -27,7 +27,7 @@ node's page references (`[e1]: calendar:<id>`), for a card's words and to open i
 | `create_event` | timed (start + end or duration) or all-day (dates) | not destructive |
 | `update_event` | only the fields given; moving the start keeps the duration; whole series for recurring events | destructive |
 | `delete_event` | whole series for recurring events | destructive |
-| `respond_event` | answer an invitation as the user: `accept`, `decline` or `tentative`, optional `comment`; the organizer is told; for a recurring event, one `occurrence` (its start) or `series: true` | not destructive, open world (it sends a reply) |
+| `respond_event` | answer an invitation as the user: `accept`, `decline` or `tentative` (listed in its schema's `enum`, not a read's `accepted`), optional `comment`; the organizer is told; for a recurring event, one `occurrence` (its start) or `series: true` | not destructive, open world (it sends a reply) |
 | `find_free_time` | free slots within working hours (default 09:00-18:00, weekdays), all calendars; free events and all-day events do not block by default | read-only |
 
 Times without an offset are read in the configured zone (or a `timezone` argument) and shown with

@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -571,7 +572,7 @@ func newServer(c *Calendars, version string) *mcp.Server {
 			if err != nil {
 				return Event{}, err
 			}
-			status, ok := map[string]string{"accept": "accepted", "decline": "declined", "tentative": "tentative"}[strings.ToLower(strings.TrimSpace(in.Response))]
+			status, ok := responseStatus[in.Response] // its schema lists the words: nothing else reaches here
 			if !ok {
 				return Event{}, errors.New("response must be accept, decline or tentative")
 			}
@@ -802,8 +803,47 @@ var toolTitles = map[string]string{
 	"test_account":   "Test an account",
 }
 
+// enums are the arguments that take one of a few words, by tool: their
+// input schema lists them (enum), so that a caller, and eriphe-core's
+// check of a page's do: line, knows the words before the call rather than
+// from its refusal. The tool reads exactly these words.
+var enums = map[string]map[string][]any{
+	// respond_event's words, not a read's status (accepted, declined):
+	// responseStatus maps one to the other.
+	"respond_event": {"response": {"accept", "decline", "tentative"}},
+}
+
+// responseStatus is the attendee status each word of respond_event's
+// response sets.
+var responseStatus = map[string]string{"accept": "accepted", "decline": "declined", "tentative": "tentative"}
+
+// inputSchema is In's schema as the SDK infers it, with the enums of tool
+// name; nil when it has none, for the SDK to infer it.
+func inputSchema[In any](name string) *jsonschema.Schema {
+	props := enums[name]
+	if len(props) == 0 {
+		return nil
+	}
+	sc, err := jsonschema.For[In](nil)
+	if err != nil {
+		panic(fmt.Sprintf("%s: input schema: %v", name, err))
+	}
+	for prop, words := range props {
+		p, ok := sc.Properties[prop]
+		if !ok {
+			panic(fmt.Sprintf("%s: no argument %q to list words for", name, prop))
+		}
+		p.Enum = words
+	}
+	return sc
+}
+
 func tool[In, Out any](s *mcp.Server, name, desc string, ann *mcp.ToolAnnotations, fn func(context.Context, In) (Out, error)) {
-	mcp.AddTool(s, &mcp.Tool{Name: name, Title: toolTitles[name], Description: desc, Annotations: ann, Meta: metaOf(name)},
+	t := &mcp.Tool{Name: name, Title: toolTitles[name], Description: desc, Annotations: ann, Meta: metaOf(name)}
+	if sc := inputSchema[In](name); sc != nil {
+		t.InputSchema = sc // a nil *Schema is not a nil schema: the SDK infers only when unset
+	}
+	mcp.AddTool(s, t,
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 			start := time.Now()
 			o, err := fn(ctx, in)

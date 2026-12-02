@@ -107,7 +107,7 @@ func TestCalDAVAttendeesAndRespond(t *testing.T) {
 		t.Fatalf("attendees: %+v", got.Attendees)
 	}
 
-	if msg := callErr(t, cs, "respond_event", map[string]any{"id": first.ID, "response": "maybe"}); !strings.Contains(msg, "accept, decline or tentative") {
+	if msg := callErr(t, cs, "respond_event", map[string]any{"id": first.ID, "response": "maybe"}); !strings.Contains(msg, "accept decline tentative") {
 		t.Errorf("bad response: %s", msg)
 	}
 	if msg := callErr(t, cs, "respond_event", map[string]any{"id": byTitle(list.Events, "Point")[0].ID, "response": "decline"}); !strings.Contains(msg, "organizes") {
