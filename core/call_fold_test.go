@@ -108,9 +108,47 @@ func TestSameKindCallsWaitAsOneCard(t *testing.T) {
 	if xs, _ := c.cardsWhere(`kind = ?`, cardCalls); len(xs) != 1 {
 		t.Errorf("calls cards %+v", xs)
 	}
-	// The one card is on each of its rows: a batch's.
-	if cards := rowCards(c, node); cards["m1"] != ref || cards["m2"] != ref {
-		t.Errorf("the rows' cards %v, want %s on both", cards, ref)
+	// The one card holds both items.
+	if cards := itemCards(c, node); cards["m1"] != ref || cards["m2"] != ref {
+		t.Errorf("the items. cards %v, want %s on both", cards, ref)
+	}
+}
+
+// A folded card of two calls, one on six mails and one on a seventh, says
+// seven everywhere: its sentence, its verb, and what its Oui says for the
+// items ticked (acts, by how many items, not how many calls). Each call
+// keeps its box: six, then one.
+func TestFoldedCardCountsItemsNotCalls(t *testing.T) {
+	c, node, _ := mailView(t)
+	l := func(id string) itemLabel { return itemLabel{ID: id, Title: "Mail " + id, Detail: "news@example.org"} }
+	six := []string{"m1", "m2", "m3", "m4", "m5", "m6"}
+	var ls []itemLabel
+	for _, id := range six {
+		ls = append(ls, l(id))
+	}
+	a := askOn(t, c, node, "mcp__monitor__move", moveMail("sam@example.org", "archive", six...), ls...)
+	b := askOn(t, c, node, "mcp__monitor__move", moveMail("sam@example.org", "archive", "m7"), l("m7"))
+	for _, id := range []int64{a, b} {
+		c.cardNow(cardCalls, id, "", nodeRef(node))
+	}
+	c.foldCalls()
+	if batchOf(c, b) != a {
+		t.Fatalf("not folded: %d on %d", b, batchOf(c, b))
+	}
+	xs, err := c.cardsWhere(`ref = ?`, proposalRef(cardCalls, a))
+	if err != nil || len(xs) != 1 {
+		t.Fatalf("its card: %+v %v", xs, err)
+	}
+	x, p := c.liveCard(xs[0])
+	v := (&web{c: c}).proposalView(x, p, "fr")
+	if v.Text != moveWords("7 mails") || v.Verb != "Déplacer les 7" {
+		t.Errorf("text %q, verb %q", v.Text, v.Verb)
+	}
+	if len(v.Choices) != 2 || v.Choices[0].N != 6 || v.Choices[1].N != 1 {
+		t.Fatalf("choices %+v", v.Choices)
+	}
+	if len(v.Acts) != 7 || v.Acts[6] != moveWords("7 mails") || v.Acts[5] != moveWords("6 mails") || v.Acts[0] != moveWords("1 mail") {
+		t.Errorf("acts %q: by items ticked", v.Acts)
 	}
 }
 

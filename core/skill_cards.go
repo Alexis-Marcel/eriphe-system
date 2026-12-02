@@ -12,7 +12,7 @@ import (
 //   - Its calls the user must approve never hold it: as the brain's, each is
 //     kept with its exact input (keepCall, demand.go: run = the run), the
 //     task is told it did not run and goes on. When the run ends, they
-//     wait on their cards (kind calls): on the rows of the items they act
+//     wait on their cards (kind calls): once in the node of the items they act
 //     on, else a block of its node. The run's note keeps their results;
 //     once all ran, the brain is told how the yes went, the orb's words
 //     (card_outcome.go).

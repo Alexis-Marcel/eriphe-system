@@ -190,7 +190,7 @@ func TestToolChangeWordsWhole(t *testing.T) {
 }
 
 // Each change waits with its id, its kind and its line, by server, the
-// first of its server's under its name; each is a call on its row, all on
+// first of its server's under its name; each is a call on its item, all on
 // one card; the node made once waits for the user while it does.
 func TestToolChangesListed(t *testing.T) {
 	tw, _, id := reviewWorld(t)
@@ -237,7 +237,7 @@ func TestToolChangesListed(t *testing.T) {
 	if len(listed) != 3 || listed[0].Line == "" || listed[0].Detail == nil {
 		t.Errorf("the page lists %+v", listed)
 	}
-	cards := rowCards(c, id)
+	cards := itemCards(c, id)
 	ref := ""
 	for _, ch := range listed {
 		if !strings.HasPrefix(cards[ch.ID], cardCalls+":") || (ref != "" && cards[ch.ID] != ref) {
@@ -248,12 +248,23 @@ func TestToolChangesListed(t *testing.T) {
 	if x, _ := c.cardsWhere(`ref = ?`, ref); len(x) != 1 || x[0].Text != "Accepter les 3" {
 		t.Errorf("the card: %+v", x)
 	}
-	// The page draws it on each change's row: its references are items of
-	// the server Eriphe provides, as a catalog server's are.
-	p, _ := d.Node.Page()
-	items := c.pageItems(id, p)
-	if len(items) != 3 || items[0].Card != ref || items[0].Row == 0 {
-		t.Errorf("the page's items: %+v", items)
+	// The page places it once, on a line of its own under its lead, never
+	// on a change's row: its references are items of the server Eriphe
+	// provides, as a catalog server's are, each on its row.
+	d, _ = c.nodes.Read(id, 0)
+	body, _ = d.Node.Body()
+	if want := tr("fr", "review.lead") + "\n\n[" + tr("fr", "review.card") + "](card:" + ref + ")\n\n### monitor\n"; !strings.HasPrefix(body, want) {
+		t.Errorf("the card's line is not under the lead:\n%s", body)
+	}
+	pg, err := (&web{c: c}).nodePageOf(id, 0, "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(pg.Placed, []string{ref}) || slices.ContainsFunc(pg.Cards, func(v proposalView) bool { return v.Ref == ref }) {
+		t.Errorf("placed %v, at the foot %+v: once, under the lead", pg.Placed, pg.Cards)
+	}
+	if len(pg.Items) != 3 || pg.Items[0].Row == 0 {
+		t.Errorf("the page's items: %+v", pg.Items)
 	}
 	if c.graphRow(sum).Status != nodeWaits {
 		t.Error("the node does not wait while its card does")
@@ -292,7 +303,7 @@ func TestToolReviewWrittenAgain(t *testing.T) {
 	}
 	now, _ := c.nodes.Read(id, 0)
 	body, _ := now.Node.Body()
-	if body != reviewPage("fr", nil) || !now.Node.Meta.External {
+	if body != reviewPage("fr", nil, nil) || !now.Node.Meta.External {
 		t.Errorf("not written again (external %v): %s", now.Node.Meta.External, body)
 	}
 	c.ensureToolReview()
@@ -310,7 +321,7 @@ func TestToolReviewPageWords(t *testing.T) {
 		{ID: "srv/a@1", Server: "srv", Group: "srv", Line: "a — " + bad, Risk: bad, Detail: []changeLine{{Text: bad}}},
 		{ID: "srv/b@2", Server: "srv", Line: "b — nouvel outil"},
 	}
-	body := reviewPage("fr", chs)
+	body := reviewPage("fr", chs, nil)
 	p := nodefile.ReadPage(body)
 	if len(p.Links) != 0 {
 		t.Errorf("links made of the servers' words: %+v\n%s", p.Links, body)
@@ -330,6 +341,12 @@ func TestToolReviewPageWords(t *testing.T) {
 	if links := nodefile.ReadPage(body).Uses; len(links) > 0 && links[0].Label != "c1" {
 		t.Errorf("first use %+v", links[0])
 	}
+	// With its card, the one link is code's card: line, alone on its line.
+	body = reviewPage("fr", chs, []string{"calls:7"})
+	p = nodefile.ReadPage(body)
+	if len(p.Links) != 1 || p.Links[0].Kind != nodefile.LinkCard || p.Links[0].Target != "calls:7" {
+		t.Errorf("links %+v\n%s", p.Links, body)
+	}
 }
 
 // reviewAsk is the call kept on a change's row.
@@ -342,10 +359,10 @@ func reviewAsk(t *testing.T, c *core, node, change string) accessQuestion {
 	return accessQuestion{}
 }
 
-// reviewCardID is the card the rows share, by its id.
+// reviewCardID is the card that holds a change, by its id.
 func reviewCardID(t *testing.T, c *core, node, change string) int64 {
 	t.Helper()
-	ref := rowCards(c, node)[change]
+	ref := itemCards(c, node)[change]
 	xs, err := c.cardsWhere(`ref = ?`, ref)
 	if err != nil || len(xs) != 1 {
 		t.Fatalf("card %q of %s: %v %v", ref, change, xs, err)
@@ -353,48 +370,45 @@ func reviewCardID(t *testing.T, c *core, node, change string) int64 {
 	return xs[0].ID
 }
 
-// A row's ✕ refuses its change alone (it stays held, and no longer
-// waits), the card waiting on with the others; its Oui, at the list's
-// head, accepts them all (each tool lent with that definition, a dropped
-// one's pin forgotten). Each yes is on record as the user's; once nothing
-// is left, the node rests.
+// reviewCardLines are the cards « Outils à revoir »'s page places now.
+func reviewCardLines(t *testing.T, c *core, id string) []string {
+	t.Helper()
+	pg, err := (&web{c: c}).nodePageOf(id, 0, "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pg.Placed
+}
+
+// The card's Oui with a change unticked accepts those ticked (each tool
+// lent with that definition, a dropped one's pin forgotten) and refuses
+// the one unticked (it stays held, and no longer waits); a Non names no
+// change of its own. Each yes is on record as the user's; once nothing is
+// left, the node rests and its page places no card.
 func TestToolReviewCards(t *testing.T) {
 	tw, csrf, id := reviewWorld(t)
 	c := tw.c
 	u := c.pool.get("monitor")
 	ids := reviewIDs(t, c, id)
 	card := reviewCardID(t, c, id, ids["alerts"])
+	ref := itemCards(c, id)[ids["alerts"]]
+	if got := reviewCardLines(t, c, id); !slices.Equal(got, []string{ref}) {
+		t.Fatalf("the page places %v, want %s", got, ref)
+	}
+	// A Non that names a change of its own refuses nothing: no row has one.
 	no := url.Values{"left": {fmt.Sprint(reviewAsk(t, c, id, ids["alerts"]).ID)}}
-	if code, body, _ := tw.do("POST", fmt.Sprintf("/cards/%d/no", card), no, map[string]string{"X-CSRF-Token": csrf}); code != 200 {
-		t.Fatalf("a row's ✕: %d %s", code, body)
+	if code, _, _ := tw.do("POST", fmt.Sprintf("/cards/%d/no", card), no, map[string]string{"X-CSRF-Token": csrf}); code != 400 {
+		t.Errorf("a Non naming a call: %d", code)
 	}
-	c.refreshToolReview() // its page written again: the ✕ said refuses
-	if refused := c.store.refusedChanges(); len(refused) != 1 || !refused[ids["alerts"]] {
-		t.Fatalf("refused: %v", refused)
-	}
-	if left := reviewIDs(t, c, id); len(left) != 2 || left["alerts"] != "" {
-		t.Fatalf("listed after the ✕: %v", left)
-	}
-	if again := reviewCardID(t, c, id, ids["status"]); again != card || reviewCardID(t, c, id, ids["gone"]) != card {
-		t.Errorf("the others left their card: %d, was %d", again, card)
-	}
-	if x, _ := c.card(card); x.State != cardPending || x.Text != "Accepter les 2" {
-		t.Errorf("the card after the ✕: %+v", x)
-	}
-	var kept int
-	c.store.db.QueryRow(`SELECT COUNT(*) FROM access_asks WHERE server = ?`, reviewServer).Scan(&kept)
-	if kept != 3 {
-		t.Errorf("%d calls kept: the refused one got a card again", kept)
-	}
-	// A call not of the card, or one no longer waiting, refuses nothing.
-	bad := url.Values{"left": {fmt.Sprint(reviewAsk(t, c, id, ids["alerts"]).ID)}}
-	if code, _, _ := tw.do("POST", fmt.Sprintf("/cards/%d/no", card), bad, map[string]string{"X-CSRF-Token": csrf}); code != 400 {
-		t.Errorf("a ✕ on a call refused already: %d", code)
+	if x, _ := c.card(card); x.State != cardPending {
+		t.Fatalf("the card after a Non refused: %+v", x)
 	}
 
-	// Oui at the head: the two left, at once.
-	if _, err := c.decideCard(context.Background(), card, true, "web"); err != nil {
-		t.Fatal(err)
+	// Oui, alerts unticked.
+	yes := url.Values{"only": {fmt.Sprintf("%d,%d", reviewAsk(t, c, id, ids["status"]).ID, reviewAsk(t, c, id, ids["gone"]).ID)},
+		"left": {fmt.Sprint(reviewAsk(t, c, id, ids["alerts"]).ID)}}
+	if code, body, _ := tw.do("POST", fmt.Sprintf("/cards/%d/yes", card), yes, map[string]string{"X-CSRF-Token": csrf}); code != 200 {
+		t.Fatalf("Oui, alerts unticked: %d %s", code, body)
 	}
 	c.yeses.Wait()
 	if slices.Contains(u.heldTools(), "status") || u.tool("status") == nil {
@@ -407,21 +421,33 @@ func TestToolReviewCards(t *testing.T) {
 	if len(rows) == 0 || rows[0].By != byUser || rows[0].Tool != "mcp__eriphe-catalog__catalog_accept" || !strings.Contains(rows[0].Reason, "carte") {
 		t.Fatalf("journal: %+v", rows)
 	}
-	c.refreshToolReview()
+	c.refreshToolReview() // its page written again: the change unticked refused
+	if refused := c.store.refusedChanges(); len(refused) != 1 || !refused[ids["alerts"]] {
+		t.Fatalf("refused: %v", refused)
+	}
 	if !slices.Contains(u.heldTools(), "alerts") {
 		t.Error("a refused tool is lent")
 	}
 	if left := c.toolChanges("fr"); len(left) != 0 {
 		t.Errorf("left to review: %+v", left)
 	}
+	var kept int
+	c.store.db.QueryRow(`SELECT COUNT(*) FROM access_asks WHERE server = ?`, reviewServer).Scan(&kept)
+	if kept != 3 {
+		t.Errorf("%d calls kept: the refused one got a card again", kept)
+	}
 	sum, _ := c.nodes.Get(id)
 	if c.graphRow(sum).Status == nodeWaits {
 		t.Error("the node waits with nothing to review")
+	}
+	if got := reviewCardLines(t, c, id); len(got) != 0 {
+		t.Errorf("the page places %v with nothing to review", got)
 	}
 	// A change no longer waiting does nothing.
 	if n, err := c.settleChanges([]string{ids["status"]}, true); err == nil || n != 0 {
 		t.Errorf("an id settled twice: %d %v", n, err)
 	}
+
 	// The server's page still accepts the refused ones at once.
 	if err := c.approveTools("monitor"); err != nil {
 		t.Fatal(err)
@@ -477,12 +503,13 @@ func TestToolReviewAcceptAll(t *testing.T) {
 }
 
 // A change accepted elsewhere while its card held others: the card is
-// withdrawn, never read as a no, and the others wait on one card again.
+// withdrawn, never read as a no, and the others wait on one card again,
+// the page's card: line written again for it.
 func TestToolReviewCardAgain(t *testing.T) {
 	tw, _, id := reviewWorld(t)
 	c := tw.c
 	ids := reviewIDs(t, c, id)
-	was := rowCards(c, id)[ids["status"]]
+	was := itemCards(c, id)[ids["status"]]
 	if n, err := c.settleChanges([]string{ids["status"]}, true); err != nil || n != 1 {
 		t.Fatalf("accepted elsewhere: %d %v", n, err)
 	}
@@ -490,32 +517,29 @@ func TestToolReviewCardAgain(t *testing.T) {
 	if refused := c.store.refusedChanges(); len(refused) != 0 {
 		t.Errorf("a withdrawn card refused %v", refused)
 	}
-	cards := rowCards(c, id)
+	cards := itemCards(c, id)
 	if cards[ids["alerts"]] == "" || cards[ids["alerts"]] != cards[ids["gone"]] || cards[ids["alerts"]] == was || cards[ids["status"]] != "" {
 		t.Errorf("cards after: %v (was %s)", cards, was)
 	}
 	if xs, _ := c.cardsWhere(`ref = ? AND state = ?`, cards[ids["alerts"]], cardPending); len(xs) != 1 || xs[0].Text != "Accepter les 2" {
 		t.Errorf("the card again: %+v", xs)
 	}
+	if got := reviewCardLines(t, c, id); !slices.Equal(got, []string{cards[ids["alerts"]]}) {
+		t.Errorf("the page places %v, want the new card %s (was %s)", got, cards[ids["alerts"]], was)
+	}
 	if sum, _ := c.nodes.Get(id); c.graphRow(sum).Status != nodeWaits {
 		t.Error("the node does not wait while its card does")
 	}
 }
 
-// The card's own ✕ refuses every change it holds; a ✕ naming all its
-// calls is the same.
+// The card's own ✕ refuses every change it holds.
 func TestToolReviewCardRefused(t *testing.T) {
 	tw, csrf, id := reviewWorld(t)
 	c := tw.c
 	ids := reviewIDs(t, c, id)
 	card := reviewCardID(t, c, id, ids["status"])
-	var all []string
-	for _, ch := range ids {
-		all = append(all, fmt.Sprint(reviewAsk(t, c, id, ch).ID))
-	}
-	no := url.Values{"left": {strings.Join(all, ",")}}
-	if code, body, _ := tw.do("POST", fmt.Sprintf("/cards/%d/no", card), no, map[string]string{"X-CSRF-Token": csrf}); code != 200 {
-		t.Fatalf("✕ on all: %d %s", code, body)
+	if code, body, _ := tw.do("POST", fmt.Sprintf("/cards/%d/no", card), url.Values{}, map[string]string{"X-CSRF-Token": csrf}); code != 200 {
+		t.Fatalf("✕: %d %s", code, body)
 	}
 	if x, _ := c.card(card); x.State != cardRejected {
 		t.Errorf("the card: %+v", x)
@@ -536,7 +560,7 @@ func TestToolReviewCardWithdrawn(t *testing.T) {
 	tw, _, id := reviewWorld(t)
 	c := tw.c
 	ids := reviewIDs(t, c, id)
-	ref := rowCards(c, id)[ids["status"]]
+	ref := itemCards(c, id)[ids["status"]]
 	if err := c.approveTools("monitor"); err != nil {
 		t.Fatal(err)
 	}

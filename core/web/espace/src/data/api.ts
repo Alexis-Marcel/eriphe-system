@@ -199,9 +199,8 @@ export type NodePage = {
   // body: its Markdown as its file holds it, the page drawn (page/Body.tsx)
   body: string;
   // items: its references to catalog servers' items, each where it is
-  // written, with the card that waits on it; placed: the cards its lines
-  // carry (on an item's row, or a card: link), not at its foot
-  // (page_items.go)
+  // written, as a waiting call read it; placed: the cards its card: lines
+  // place, not at its foot; code places none on a row (page_items.go)
   items?: PageItem[];
   placed?: string[];
   // cards: those that still ask, at its foot; settled: those decided, for the « ⋯ » menu
@@ -225,11 +224,11 @@ export type NodePage = {
 export type PageCite = { id: string; title?: string; titleExternal?: boolean };
 // A reference of a page to a catalog server's item ([text][m1], with
 // [m1]: mail:<id>), on its line (pageItem, page_items.go): the item's row
-// that carries its card and opens it (0: none, its card at the page's
-// foot), its id as written, whether its server opens it; the card that
-// waits on it, the item as its server read it (external: someone else's
-// words), misleading when the line's words do not say it, unread when it
-// could not be read (the line's words not checked).
+// that opens it (0: none), its id as written, whether its server opens
+// it; the item as its server read it when a call still waiting on it was
+// kept (external: someone else's words), misleading when the line's words
+// do not say it, unread when it could not be read (the line's words not
+// checked). No card: code places none on a row.
 export type PageItem = {
   line: number;
   label: string;
@@ -237,7 +236,6 @@ export type PageItem = {
   row?: number;
   id: string;
   open?: boolean;
-  card?: string;
   title?: string;
   detail?: string;
   external?: boolean;
@@ -542,8 +540,8 @@ export function stillAsks(p: Pick<ProposalView, "state" | "exec">): boolean {
   return p.state === "pending" || (p.state === "approved" && p.exec === "running");
 }
 
-// items: the items a choice acts on, by id: a batch's rows unticked leave
-// out the choices all of whose items they are (call_fold.go).
+// n: how many items a choice acts on (what Oui counts); items: those
+// items, by id (call_fold.go).
 export type Choice = { id: number; text: string; n: number; state: string; items?: string[] };
 
 export function proposal(ref: string): Promise<ProposalView | null> {

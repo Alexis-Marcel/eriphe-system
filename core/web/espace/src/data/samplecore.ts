@@ -4,8 +4,8 @@ import { stillAsks, type Moved, type Opened, type PageItem, type ProposalView } 
 // pages as their author writes them (Markdown, page/read.ts), the items
 // their references name, and what code does with them, done here the way
 // eriphe-core does it in Go:
-//   - each reference to an item, on its row, with the card that waits on
-//     it (page_items.go);
+//   - each reference to an item, on its row, as a card that waits on it
+//     read it (page_items.go); the cards once at the page's foot;
 //   - an item opened in place (item_open.go);
 //   - a card answered: its items settle, and the page's skill writes the
 //     page again without them.
@@ -51,17 +51,18 @@ export function onBump(f: (id: string) => void): () => void {
 const bump = (id: string) => bumpers.forEach((f) => f(id));
 const moved = (refs: string[]) => followers.forEach((f) => f({ refs }));
 
-// itemsOf are the page's references to items, each on its line, with the
-// card that waits on it, as page_items.go tells them.
+// itemsOf are the page's references to items, each on its line, as
+// page_items.go tells them: the item as read when a card still waits on
+// it; never a card (code places none on a row).
 function itemsOf(v: SampleView, body: string): PageItem[] {
   const out: PageItem[] = [];
   body.split("\n").forEach((l, i) => {
     for (const m of l.matchAll(/\[([^\]]+)\]\[([^\]]+)\]/g)) {
       const it = v.items[m[2].toLowerCase()];
       if (!it) continue;
-      const card = v.cards.find((c) => c.items?.includes(it.id) && !c.settled);
       const row = /^\s*[-*] /.test(l) ? i + 1 : undefined;
-      out.push({ line: i + 1, label: m[2], text: m[1], row, id: it.id, open: true, card: card?.ref, title: it.title, detail: it.from, external: it.external });
+      const read = v.cards.some((c) => c.items?.includes(it.id) && !c.settled) ? { title: it.title, detail: it.from, external: it.external } : {};
+      out.push({ line: i + 1, label: m[2], text: m[1], row, id: it.id, open: true, ...read });
     }
   });
   return out;
@@ -71,15 +72,14 @@ export function samplePage(id: string): { body: string; items: PageItem[]; cards
   const v = viewOf(id);
   if (!v) return null;
   const body = v.body(v);
-  // the node's own cards, as eriphe-core splits them: those that still ask
-  // at the foot, the decided ones for the « ⋯ » menu; those on items show
-  // on their rows
-  const own = v.cards.filter((c) => !c.items);
+  // the node's cards, as eriphe-core splits them: those that still ask
+  // once at the foot (those on items too), the decided ones for the « ⋯ »
+  // menu
   return {
     body,
     items: itemsOf(v, body),
-    cards: own.filter(stillAsks).map(asView),
-    settled: own.filter((c) => !stillAsks(c)).map(asView),
+    cards: v.cards.filter(stillAsks).map(asView),
+    settled: v.cards.filter((c) => !stillAsks(c)).map(asView),
   };
 }
 

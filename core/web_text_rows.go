@@ -43,9 +43,7 @@ var rowStrings = map[string]map[string]string{
 
 		"espace.open.loading":    "Lecture…",
 		"espace.open.error":      "Impossible de joindre {{name}}.",
-		"espace.open.onyes":      "Si tu acceptes",
 		"espace.open.more":       "détails",
-		"espace.open.call":       "Ce qui sera lancé",
 		"espace.open.raw":        "L'élément, tel que lu",
 		"espace.open.misleading": "La page l'appelle « %s », ce qui ne dit pas cet élément.",
 
@@ -53,10 +51,8 @@ var rowStrings = map[string]map[string]string{
 		"espace.batch.kept": "%d gardé(s)",
 
 		"espace.row.no":       "Non, pas ça",
-		"espace.row.drop":     "Non, pas celui-ci : les autres attendent toujours",
 		"espace.row.done":     "Fait",
 		"espace.row.running":  "En cours…",
-		"espace.row.shared":   "Une seule carte pour ces %d lignes : un Oui sur l'une les fait toutes",
 		"espace.row.failed":   "N'a pas pu se faire",
 		"espace.row.rejected": "Écarté",
 
@@ -97,9 +93,7 @@ var rowStrings = map[string]map[string]string{
 
 		"espace.open.loading":    "Reading…",
 		"espace.open.error":      "Cannot reach {{name}}.",
-		"espace.open.onyes":      "If you accept",
 		"espace.open.more":       "details",
-		"espace.open.call":       "What it runs",
 		"espace.open.raw":        "The item, as read",
 		"espace.open.misleading": "The page calls it “%s”, which does not say this item.",
 
@@ -107,10 +101,8 @@ var rowStrings = map[string]map[string]string{
 		"espace.batch.kept": "%d kept",
 
 		"espace.row.no":       "No, not that",
-		"espace.row.drop":     "No, not this one: the others still wait",
 		"espace.row.done":     "Done",
 		"espace.row.running":  "Running…",
-		"espace.row.shared":   "One card for these %d rows: a Yes on one does them all",
 		"espace.row.failed":   "Could not be done",
 		"espace.row.rejected": "Set aside",
 

@@ -11,10 +11,10 @@ import { Doc } from "./Doc";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // A page's references to catalog servers' items carry what eriphe-core
-// places on their lines (page_items.go): the card that waits on an item on
-// the row that references it, a warning where the page's words do not say
-// the item, a card: link's card where it is written, and the item opened
-// below its row.
+// tells of their lines (page_items.go): a warning where the page's words
+// do not say the item, a card: link's card where it is written, and the
+// item opened below its row. Never a card on a row: a card on several
+// items waits once.
 const body = `## À archiver
 - [Facture de Sam][m1] : payée
 - [Pub Maison Lune · Gift Guide][m2] : publicité
@@ -23,6 +23,8 @@ const body = `## À archiver
 [Revenir à la 1.0](card:calls:7)
 
 [Une autre](card:calls:9)
+
+Les mails lus : [Archiver](card:calls:20) maintenant.
 
 [m1]: monitor:m1
 [m2]: monitor:m2
@@ -35,20 +37,31 @@ const pageOf = (more: Partial<NodePage> = {}): NodePage => ({
   versions: [],
   body,
   items: [
-    { line: 2, label: "m1", text: "Facture de Sam", row: 2, id: "m1", open: true, card: "calls:1", title: "Facture de novembre", detail: "Sam <sam@example.org>", external: true },
-    { line: 3, label: "m2", text: "Pub Maison Lune · Gift Guide", row: 3, id: "m2", open: true, card: "calls:1", title: "Les clés pour samedi", detail: "Sam <sam@example.org>", external: true, misleading: true },
+    { line: 2, label: "m1", text: "Facture de Sam", row: 2, id: "m1", open: true, title: "Facture de novembre", detail: "Sam <sam@example.org>", external: true },
+    { line: 3, label: "m2", text: "Pub Maison Lune · Gift Guide", row: 3, id: "m2", open: true, title: "Les clés pour samedi", detail: "Sam <sam@example.org>", external: true, misleading: true },
     { line: 4, label: "a1", text: "Le rendez-vous", row: 4, id: "m1" },
   ],
-  placed: ["calls:1", "calls:7"],
+  placed: ["calls:7", "calls:20"],
   cards: [],
   ...more,
 });
 
 const card = (ref: string, text: string): ProposalView => ({ ref, card: Number(ref.split(":")[1]), kind: "calls", state: "pending", verb: "Faire", text });
+// A folded card of two calls, one on six mails, one on a seventh: its
+// sentence and its Oui count seven items, never two calls.
+const archive = (n: number) => `Déplacer ${n} mail${n > 1 ? "s" : ""} vers les archives`;
 const views: Record<string, ProposalView> = {
-  "calls:1": { ...card("calls:1", "Déplacer 2 mails vers les archives"), verb: "Déplacer les 2" },
   "calls:7": card("calls:7", "Revenir à la version 1.0"),
   "calls:9": card("calls:9", "Une carte d'un autre sujet"),
+  "calls:20": {
+    ...card("calls:20", archive(7)),
+    verb: "Déplacer les 7",
+    choices: [
+      { id: 1, text: "six mails", n: 6, state: "proposed", items: ["m1", "m2", "m3", "m4", "m5", "m6"] },
+      { id: 2, text: "un mail", n: 1, state: "proposed", items: ["m7"] },
+    ],
+    acts: [1, 2, 3, 4, 5, 6, 7].map(archive),
+  },
 };
 
 describe("a page's referenced items", () => {
@@ -90,15 +103,18 @@ describe("a page's referenced items", () => {
   };
   const row = (line: number) => el.querySelector<HTMLElement>(`.md-item[data-line="${line}"]`)!;
 
-  it("puts the card on the rows of the items it acts on, never on another server's", async () => {
+  it("puts no card on a page's rows", async () => {
     await draw();
-    for (const line of [2, 3]) {
-      const yes = row(line).querySelector(".md-row [data-row-card='calls:1']");
-      expect(yes?.querySelector(".a2-inline-yes")?.textContent).toBe("Déplacer les 2");
-      expect(yes?.querySelector(".a2-inline-what")?.textContent).toBe("Déplacer 2 mails vers les archives");
-      expect(yes?.querySelector(".a2-inline-shared")).not.toBeNull(); // two rows share it
+    for (const line of [2, 3, 4]) {
+      expect(row(line).querySelector(".a2-inline, .a2-proposal, button.a2-inline-yes"), `row ${line}`).toBeNull();
     }
-    expect(row(4).querySelector("[data-row-card]")).toBeNull();
+  });
+
+  it("says on a card's Oui as many items as its sentence, never how many calls", async () => {
+    await draw();
+    const yes = el.querySelector("[data-card='calls:20'].a2-inline");
+    expect(yes?.querySelector(".a2-inline-yes")?.textContent).toBe(archive(7));
+    expect(yes?.getAttribute("aria-label")).toBe(archive(7));
   });
 
   it("warns where the page's words do not say the item its server read", async () => {
@@ -112,7 +128,7 @@ describe("a page's referenced items", () => {
 
   it("says a referenced item eriphe-core could not read is not checked", async () => {
     const page = pageOf();
-    page.items![2] = { ...page.items![2], card: "calls:5", unread: true };
+    page.items![2] = { ...page.items![2], unread: true };
     await draw(true, page);
     expect(row(4).querySelector(".md-ref-unread")?.textContent).toBe("non vérifié");
     expect(row(4).querySelector(".md-ref-lie")).toBeNull();
@@ -134,8 +150,8 @@ describe("a page's referenced items", () => {
     const read = row(3).querySelector(".md-opened");
     expect(read?.querySelector(".a2-read-title")?.textContent).toBe("Les clés pour samedi");
     expect(read?.querySelector(".a2-read-lie")?.textContent).toContain("« Pub Maison Lune · Gift Guide »");
-    // Its card's Oui is there too.
-    expect(read?.querySelector(".a2-onyes .a2-inline-yes")?.textContent).toBe("Déplacer les 2");
+    // No card comes with it: a card on items waits once, where its page places it.
+    expect(read?.querySelector(".a2-inline-yes, .a2-proposal")).toBeNull();
   });
 
   it("opens nothing on an older version", async () => {
@@ -165,14 +181,14 @@ describe("a page's referenced items", () => {
 
 [m1]: monitor:m1
 `;
-    const placed = ["calls:11", "calls:12", "calls:13", "calls:14", "calls:15", "calls:16"];
+    const placed = ["calls:11", "calls:12", "calls:13", "calls:14", "calls:15"];
     for (const ref of placed) views[ref] ??= card(ref, `Carte ${ref}`);
-    await draw(true, pageOf({ body: md, items: [{ line: 18, label: "m1", text: "Le mail", row: 18, id: "m1", card: "calls:16", title: "Le mail" }], placed }));
+    await draw(true, pageOf({ body: md, items: [{ line: 18, label: "m1", text: "Le mail", row: 18, id: "m1", title: "Le mail" }], placed }));
     for (let i = 0; i < 30; i++) {
       const shut = el.querySelector<HTMLElement>('[aria-expanded="false"]');
       if (!shut) break;
       await act(async () => shut.click());
     }
-    for (const ref of placed) expect(el.querySelector(`[data-row-card='${ref}'], [data-card='${ref}']`), ref).not.toBeNull();
+    for (const ref of placed) expect(el.querySelector(`[data-card="${ref}"]`), ref).not.toBeNull();
   });
 });

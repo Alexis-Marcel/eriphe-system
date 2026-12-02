@@ -390,7 +390,7 @@ func (c *core) runApprovedCall(a accessQuestion) {
 	case !c.brainKept(a):
 		c.itemCallDone(a, text, server) // code's (a tools review): its node's trace
 	}
-	c.itemCardMoved(a.Batch) // its rows, its items settled once all ran
+	c.itemCardMoved(a.Batch) // its items settled once all ran
 	if c.brainKept(a) {
 		taint := ""
 		if server != "" && !c.trustsServer(server) {

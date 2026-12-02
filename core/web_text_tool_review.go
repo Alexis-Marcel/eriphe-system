@@ -15,7 +15,8 @@ func init() {
 var toolReviewStrings = map[string]map[string]string{
 	"fr": {
 		"review.title":              "Outils à revoir",
-		"review.lead":               "Ce que les serveurs de tes outils ont changé depuis que tu les as ajoutés. Eriphe ne s'en sert pas tant que tu ne l'as pas accepté. Ce qui donne plus de pouvoir à un outil vient en premier ; ouvre une ligne pour voir ce qui a changé, ✕ pour la refuser.",
+		"review.lead":               "Ce que les serveurs de tes outils ont changé depuis que tu les as ajoutés. Eriphe ne s'en sert pas tant que tu ne l'as pas accepté. Ce qui donne plus de pouvoir à un outil vient en premier ; ouvre une ligne pour voir ce qui a changé. Dans la carte, décoche un changement pour le refuser : Accepter accepte ceux cochés et refuse les autres, ✕ les refuse tous. Un changement refusé reste bloqué ; la page du serveur dans Réglages peut encore l'accepter.",
+		"review.card":               "Les changements à accepter",
 		"review.empty":              "Rien à revoir.",
 		"review.kind.new":           "nouveau",
 		"review.kind.changed":       "changé",
@@ -43,7 +44,8 @@ var toolReviewStrings = map[string]map[string]string{
 	},
 	"en": {
 		"review.title":              "Tools to review",
-		"review.lead":               "What your tools' servers changed since you added them. Eriphe does not use it until you accept it. What gives a tool more power comes first; open a line to see what changed, ✕ to refuse it.",
+		"review.lead":               "What your tools' servers changed since you added them. Eriphe does not use it until you accept it. What gives a tool more power comes first; open a line to see what changed. In the card, untick a change to refuse it: Accept accepts those ticked and refuses the others, ✕ refuses them all. A refused change stays held; the server's page in Settings can still accept it.",
+		"review.card":               "The changes to accept",
 		"review.empty":              "Nothing to review.",
 		"review.kind.new":           "new",
 		"review.kind.changed":       "changed",

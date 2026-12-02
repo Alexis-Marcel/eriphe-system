@@ -1271,7 +1271,8 @@ func (sc *scenario) writeMails(title, body string, tainted bool) (string, error)
 
 // handleRows is POST /e2e/rows: a page whose rows reference the mailbox
 // (view-rows.spec.ts), written by the brain, and shown; the brain's three
-// calls, each on one row, each a card of its own (each moves to another
+// calls, each on one item, each a card of its own at the page's foot
+// (each moves to another
 // folder: none folds with another).
 func (sc *scenario) handleRows(rw http.ResponseWriter, r *http.Request) {
 	c := sc.c
@@ -1307,8 +1308,8 @@ func (sc *scenario) showCalls(node string) {
 
 // callOn keeps a call of the brain's on items a node's page references,
 // waiting for the user's yes on a card of its own, as a call the brain
-// made then (item_cards.go): what the scenario's specs approve on their
-// rows.
+// made then (item_cards.go): what the scenario's specs approve at the
+// page's foot.
 func (sc *scenario) callOn(node, server, tool string, input map[string]any, items ...itemLabel) error {
 	c := sc.c
 	raw, _ := json.Marshal(input)
@@ -1366,8 +1367,8 @@ func (sc *scenario) handleReview(rw http.ResponseWriter, r *http.Request) {
 
 // handleBilan is POST /e2e/bilan: a page of the mailbox as a bilan
 // (view-bilan.spec.ts), as its skill leaves it: the bilan on top, then
-// « À traiter » with a reply drafted for Sam waiting on its row, « À
-// jeter » whose rows share one card (a trash per mail, folded), « Pour
+// « À traiter » with a reply drafted for Sam waiting at the foot, « À
+// jeter » whose trashes are one card (a trash per mail, folded), « Pour
 // info ». Written after an external read, as a skill that read mails
 // writes it; each mail opens in place, read by lire.
 func (sc *scenario) handleBilan(rw http.ResponseWriter, r *http.Request) {
@@ -1383,7 +1384,7 @@ func (sc *scenario) handleBilan(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	// The reply its skill drafted for Sam: a card on the mail's row.
+	// The reply its skill drafted for Sam: a card on the mail.
 	raw, _ := json.Marshal(map[string]any{"id": "a1", "body": bilanReply})
 	labels, _ := json.Marshal([]itemLabel{{ID: "a1", Server: "mail", Title: "Devis terrasse", Detail: "Sam"}})
 	res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, server, category, call, input, tainted, created, node, item, labels)
@@ -1546,7 +1547,7 @@ func (sc *scenario) handleConso(rw http.ResponseWriter, r *http.Request) {
 
 // handleCourrier is POST /e2e/courrier: a page of the mailbox, a row per
 // mail (view-calls.spec.ts), written after the mails were read, and
-// shown; the brain's call on two of its rows waits on them.
+// shown; the brain's call on two of its mails waits once, at its foot.
 func (sc *scenario) handleCourrier(rw http.ResponseWriter, r *http.Request) {
 	c := sc.c
 	rows, refs := mailLines(courrier, "c1", "c2", "c3", "c4")

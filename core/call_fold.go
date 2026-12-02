@@ -32,12 +32,13 @@ import (
 //     exactly as shown, each in the decisions, never a call made up of
 //     their union. A card decided, or one of whose calls runs or waits
 //     for its run to end, takes no more.
-//   - Each call is a line with a box (on a batch, its item's row), all
-//     ticked: the user unticks what should not go. Oui sends the ticked calls (only) and those unticked
-//     (left): code checks both are calls of the card that wait, runs the
-//     first and refuses the others. A call folded in after the page drew
-//     the card is in neither: it waits on, its card comes again. Non
-//     refuses every call.
+//   - The card is shown once (never on its items' rows): each call a line
+//     with a box, all ticked: the user unticks what should not go. Its
+//     sentence and its Oui count the items of the calls ticked. Oui sends
+//     the ticked calls (only) and those unticked (left): code checks both
+//     are calls of the card that wait, runs the first and refuses the
+//     others. A call folded in after the page drew the card is in neither:
+//     it waits on, its card comes again. Non refuses every call.
 //   - Folded when a call is kept in the brain's turn, when a run ends,
 //     before its cards are shown, and once at start (migrateDemands).
 
@@ -154,7 +155,7 @@ func (c *core) foldCalls() map[int64]int64 {
 }
 
 // untouched tells whether every call of a card waits, none running, but
-// those a row's ✕ refused (refuseCalls): left out, the card still waits
+// those refused alone (refuseCalls): left out, the card still waits
 // on the others.
 func (c *core) untouched(asks []accessQuestion) bool {
 	waits := false
@@ -231,7 +232,7 @@ type proposalChoice struct {
 	Text  string   `json:"text"`
 	N     int      `json:"n"`
 	State string   `json:"state"`           // proposed, approved, rejected
-	Items []string `json:"items,omitempty"` // the items it acts on, by id: a batch's rows unticked leave it out
+	Items []string `json:"items,omitempty"` // the items it acts on, by id
 }
 
 // choiceItems are the ids of the items a kept call acts on: those kept
@@ -321,8 +322,8 @@ func (c *core) decideCardChosen(ctx context.Context, id int64, only, left []int6
 	})
 }
 
-// refuseCalls is a row's ✕ on a calls card its List's rows share (the
-// card's Oui at the List's head): the calls named are refused, each as a
+// refuseCalls is a no on some calls of a calls card (a skill page's no on
+// one call, answerCall): the calls named are refused, each as a
 // card's Non refuses it, and the card waits on with the others, its words
 // said again. Each must be a call of the card that waits, or nothing is
 // refused; naming them all is the card's Non. The node's page follows

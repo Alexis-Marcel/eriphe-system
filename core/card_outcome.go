@@ -8,7 +8,7 @@ import (
 )
 
 // What came of a yes. A card decided (its yes done or failed, its no, or
-// withdrawn) leaves the page: neither its body, its foot nor its rows
+// withdrawn) leaves the page: neither its body nor its foot
 // show it (pendingAsks, callsAsk); its ⋯ menu lists it under
 // « Déjà décidé » with its outcome. The orb says the outcome: the yes is
 // the user talking (#698), so how it went reaches the brain as the user's

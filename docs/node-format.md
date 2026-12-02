@@ -368,13 +368,14 @@ what the page shows, and a figure says its unit.
 A reference whose target's scheme is a catalog server's name names an **item** of that server
 (`[m1]: mail:<id>`; core/page_items.go). A call kept for the user's yes whose server is the
 reference's, and whose input names the reference's id (as a value, or in a list of them), acts on
-that item: its card waits on the line that references it, on the item's row the reader sees (the
-outermost item holding the line: a reference in a detail puts the card on its row; in a callout,
-only an open one drawing its lists as rows, a note or an alert). A reference to
-another server's id is not the item, whatever its id. Calls that do the same thing to other items of
-the node fold into one card, shown on each of their rows. A reference in a paragraph, a table, a folded
-callout or one drawn its own way (figures, steps, agenda, person, chart) carries no card: it waits
-at the page's foot.
+that item. A reference to another server's id is not the item, whatever its id. Calls that do the
+same thing to other items of the node fold into one card.
+
+A page is its author's: code places no card on its rows. A button on a row acts on that row alone
+(a `do:` line, below); a card that acts on several items is one card, shown once, each call a line
+with its box: where a `card:` line of its raiser places it, else at the page's foot. Its sentence
+and its Oui count the same thing, the items of the calls ticked (a call on six mails and one on a
+seventh say seven).
 
 The card's words come from the item as its server reads it, never from the link's words: when the
 call is kept, code reads each item with the tool the server declares (below), a free read only, and
@@ -383,12 +384,13 @@ Where a reference's words say nothing of the item read (none of their words of t
 more is in its title or sender), the page shows them with a warning and the item as read beside
 them: a line « Pub Maison Lune » pointing at a mail of Sam's shows « Les clés pour samedi » · Sam.
 A reference whose item could not be read (no free read, a failure) says « non vérifié »: its words
-are not checked.
+are not checked. The item as read is the one a call still waiting on it kept, or the one a `do:`
+line read.
 
 The page's JSON (`GET /api/nodes/{id}`) carries this beside its body: `items` (each reference of an
-item where it is written: its line, label, words, row, id, whether it opens, the card that waits on
-it and the item as read, `misleading`, `unread`) and `placed` (the cards its lines carry), Go's placement,
-which the workspace draws where it says.
+item where it is written: its line, label, words, the row that opens it, id, whether it opens, and
+the item as a waiting call read it, `misleading`, `unread`; never a card) and `placed` (the cards
+its `card:` lines place, none at the foot), Go's placement, which the workspace draws where it says.
 
 ### Actions the page places
 
@@ -534,8 +536,8 @@ misleading. Only on the page's last version. The click that opens is never a yes
 
 The page shows what the tool said as text, never as HTML, as a letter: who (a name, its address
 quieter) and when (as people say it) on one line, its title or subject, its body, the fields as the
-read tool declares them; then the card that waits on the item, if any; and one « détails » with the
-exact call and the whole item as JSON. Someone else's words are marked. Nothing is written: no
+read tool declares them; and one « détails » with the whole item as JSON. No card comes with it:
+a card on items waits once, where its page places it. Someone else's words are marked. Nothing is written: no
 version, no trace, nothing the brain reads; the page keeps it for its session.
 
 ### Code's fields
