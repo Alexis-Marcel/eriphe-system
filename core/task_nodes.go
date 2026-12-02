@@ -72,7 +72,7 @@ func taskNodesTools() []string {
 }
 
 // nodesInstruction is what a worker with a node is told of it.
-const nodesInstruction = "You work in a node of Eriphe's graph, with the tools of " + nodesServer + ": your node is the user's page of what you work on; the graph is your context: read what you need (node_read, node_find). Write your result in your node as you go (node_write, node_edit, node_append), so that its page says where things stand: keep what is there and still true, it is the user's note. A result that is a thing of its own (a research, a study, a part that will last) gets its own node: open it under yours (node_open), write it there, and link it from your page with a line. What belongs in another node where you work (one linked to yours), write it there. Never open a node that repeats yours. Say where you are with progress. Your final message is kept whole in the node's trace."
+const nodesInstruction = "You work in a node of Eriphe's graph, with the tools of " + nodesServer + ": your node is the user's page of what you work on; the graph is your context: read what you need (node_read, node_find). Write your result in your node as you go (node_write, node_edit, node_append), so that its page says where things stand: keep what is there and still true, it is the user's note. A result that is a thing of its own (a research, a study, a part that will last) gets its own node: open it under yours (node_open), write it there, and link it from your page with a line. Work too long or too wide for you alone, cut it in steps in your node (node_steps). What belongs in another node where you work (one linked to yours), write it there. Never open a node that repeats yours. Say where you are with progress. Your final message is kept whole in the node's trace."
 
 type nodeReadIn struct {
 	ID       string `json:"id,omitempty" jsonschema:"a node's id (node_find gives it); leave it out for your own node"`
@@ -120,6 +120,12 @@ type nodeOpenFields struct {
 	Body        string     `json:"body,omitempty" jsonschema:"its first body: a Markdown page (page_format)"`
 	Steps       []stepSpec `json:"steps,omitempty" jsonschema:"its work in steps, each a child an agent runs: a step starts once those it comes after are accepted (in parallel when it can), and is accepted when its receipt says done and its contract's checks pass"`
 	Budget      int        `json:"budget_minutes,omitempty" jsonschema:"with steps: the running minutes the work may take, 60 by default"`
+}
+
+type nodeStepsIn struct {
+	ID     string     `json:"id,omitempty" jsonschema:"a node where you work, as node_write's; leave it out for your own node"`
+	Steps  []stepSpec `json:"steps" jsonschema:"your work in steps, each a child of the node an agent runs: a step starts once those it comes after are accepted (in parallel when it can), and is accepted when its receipt says done and its contract's checks pass; the node's description is what a fresh agent checks once every step is accepted"`
+	Budget int        `json:"budget_minutes,omitempty" jsonschema:"the running minutes the work may take, 60 by default"`
 }
 
 type progressIn struct {
@@ -239,6 +245,25 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 				out["steps"] = steps
 			}
 			return out, err
+		})
+	tool(s, "node_steps", "Cut your work in steps, in your node (or another where you work, id): each step a child node an agent runs, in parallel when it can, accepted by Eriphe on its proof; the steps after it get what it produced. For work too long or too wide for you alone (several repositories, a study then a plan); a short work you do yourself. No node in between: the steps go right under the node.",
+		func(ctx context.Context, in nodeStepsIn) (map[string]any, error) {
+			id, err := c.writable(w, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if len(in.Steps) == 0 {
+				return nil, errors.New("steps: at least one")
+			}
+			tainted := c.taskTaint(w.task)
+			if err := c.checkSteps(in.Steps, in.Budget, tainted); err != nil {
+				return nil, err
+			}
+			ids, err := c.openSteps(ctx, id, in.Steps, in.Budget, stepOpener{author: w.author, task: w.task, tainted: tainted})
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"node": id, "steps": ids}, nil
 		})
 	tool(s, "progress", "Say where your work is, in one line the user reads (« Trois articles lus sur dix »): it goes to your node's trace.",
 		func(ctx context.Context, in progressIn) (map[string]any, error) {

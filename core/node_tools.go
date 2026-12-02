@@ -37,10 +37,15 @@ import (
 // its end.
 const nodeTraceShown = 6000
 
+// brainNodeOpenIn is node_open as the brain calls it: a node, never
+// steps. Work is cut by the task that does it (node_steps, task_nodes.go),
+// not by the brain (#864).
 type brainNodeOpenIn struct {
-	nodeOpenFields
-	Parent string `json:"parent,omitempty" jsonschema:"the node it is a part of; empty for a node of its own"`
-	Aside  bool   `json:"aside,omitempty" jsonschema:"only when the user asks for it on the side: opened in the background, the bar stays where it is"`
+	Title       string `json:"title" jsonschema:"a short name of what it is about, in the user's language (Mes mails), never their sentence, no ids"`
+	Description string `json:"description" jsonschema:"what it is for, in one line: what is written in it follows it"`
+	Body        string `json:"body,omitempty" jsonschema:"its first body: a Markdown page (page_format)"`
+	Parent      string `json:"parent,omitempty" jsonschema:"the node it is a part of; empty for a node of its own"`
+	Aside       bool   `json:"aside,omitempty" jsonschema:"only when the user asks for it on the side: opened in the background, the bar stays where it is"`
 }
 
 type brainNodeReadIn struct {
@@ -79,7 +84,7 @@ type settleIn struct {
 	Step    string     `json:"step,omitempty" jsonschema:"the step's node; empty for the work itself"`
 	Outcome string     `json:"outcome" jsonschema:"accept, retry, drop or replan"`
 	Note    string     `json:"note,omitempty" jsonschema:"why; for retry, what to fix (the agent reads it)"`
-	Steps   []stepSpec `json:"steps,omitempty" jsonschema:"for replan: the new steps, as node_open's; after may name the steps that stay by node id"`
+	Steps   []stepSpec `json:"steps,omitempty" jsonschema:"for replan: the new steps, each {key, title, prompt, after, agent, resources, contract}, its resources and contract as run_task's; after names keys, or the steps that stay by node id"`
 }
 
 func registerNodeTools(s *mcp.Server, c *core) {
@@ -153,7 +158,7 @@ func (c *core) brainNode(id string) (nodestore.Summary, error) {
 func (c *core) brainNodeOpen(ctx context.Context, in brainNodeOpenIn) (map[string]any, error) {
 	by := nodeOpener{stepOpener: stepOpener{author: byBrain, tainted: c.turnTaint()}, origin: c.turnOrigin()}
 	parent := strings.TrimSpace(in.Parent)
-	d, steps, err := c.openNode(ctx, in.nodeOpenFields, parent, by)
+	d, _, err := c.openNode(ctx, nodeOpenFields{Title: in.Title, Description: in.Description, Body: in.Body}, parent, by)
 	if d == nil {
 		return nil, err
 	}
@@ -170,9 +175,6 @@ func (c *core) brainNodeOpen(ctx context.Context, in brainNodeOpenIn) (map[strin
 	c.noteWaitingLinks(out, d)
 	if parent != "" {
 		out["parent"] = parent
-	}
-	if steps != nil {
-		out["steps"] = steps
 	}
 	return out, err
 }

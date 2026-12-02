@@ -783,14 +783,13 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		b.catalog("maison", "allumer", map[string]any{"piece": "bureau"}, false)
 		return "C'est allumé."
 	case strings.Contains(said, "style des articles"):
+		// The brain never cuts the work (#864): one node, one task in it,
+		// which cuts it in steps under that node (work, « article »).
 		out := b.self("node_open", map[string]any{"title": "Premier article", "parent": n("substack"),
-			"description": "Un plan du premier article, dans le style de ceux qui marchent",
-			"steps": []any{
-				map[string]any{"key": "style", "title": "Style des articles", "prompt": "Analyse le style des articles qui marchent."},
-				map[string]any{"key": "plan", "title": "Plan du premier article", "after": []any{"style"}, "prompt": "Propose un plan du premier article, dans ce style."},
-			}})
+			"description": "Un plan du premier article, dans le style de ceux qui marchent"})
 		if id, _ := out["id"].(string); id != "" {
 			keep("article", id)
+			b.self("run_task", map[string]any{"title": "Préparer le premier article", "ask": "Analyse le style des articles qui marchent, puis propose un plan du premier article.", "node": id})
 		}
 		return "Je lance l'analyse du style, puis le plan."
 	case strings.Contains(said, "prévu aujourd'hui"):
@@ -1046,6 +1045,8 @@ func askLine(answers ...string) string {
 // workerRole is what a worker task is in the scenario, by its node.
 func workerRole(t *TaskRow) string {
 	switch {
+	case strings.Contains(t.Title, "Préparer"):
+		return "article"
 	case strings.Contains(t.Title, "Style"):
 		return "style"
 	case strings.Contains(t.Title, "Plan"):
@@ -1065,6 +1066,13 @@ func workerRole(t *TaskRow) string {
 // any other (a final check) is done at once.
 func (sc *scenario) work(id, role string) {
 	switch role {
+	case "article":
+		// It cuts its work in steps, right under its node.
+		sc.call(id, nodesServer, "node_steps", map[string]any{"steps": []any{
+			map[string]any{"key": "style", "title": "Style des articles", "prompt": "Analyse le style des articles qui marchent."},
+			map[string]any{"key": "plan", "title": "Plan du premier article", "after": []any{"style"}, "prompt": "Propose un plan du premier article, dans ce style."},
+		}})
+		sc.done(id, "Le style, puis le plan : deux étapes lancées.")
 	case "style":
 		sc.call(id, nodesServer, "progress", map[string]any{"text": "3 articles lus"})
 		sc.waitFinish("style")

@@ -649,3 +649,48 @@ func stepKeyTask(t *testing.T, c *core, parent, key string) string {
 	t.Fatalf("no step %s", key)
 	return ""
 }
+
+// A task cuts its own work with node_steps: the steps go right under the
+// node it works in, no node in between; a bad plan opens nothing; a node
+// it may not write is refused.
+func TestNodeStepsInItsNode(t *testing.T) {
+	c := graphCore(t)
+	page := mustNode(t, c, nodestore.New{Title: "Événements récurrents", Description: "Ce qu'il faut pour des événements récurrents."})
+	task, err := c.runTask(context.Background(), runRequest{Title: "Étudier", Prompt: "Étudie.", inNode: page})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, msg := callNodes(t, c, task.ID, "node_steps", map[string]any{
+		"steps": []any{map[string]any{"key": "a", "title": "A", "prompt": "Fais A.", "after": []any{"z"}}}}); !strings.Contains(msg, "no step of this plan") {
+		t.Fatalf("a bad plan: %q", msg)
+	}
+	if kids, _ := c.nodes.Children(page); len(kids) != 0 {
+		t.Fatalf("a refused plan opened %d nodes", len(kids))
+	}
+	out := mustNodes(t, c, task.ID, "node_steps", map[string]any{"budget_minutes": 30, "steps": []any{
+		map[string]any{"key": "back", "title": "Lire le back", "prompt": "Lis le back."},
+		map[string]any{"key": "web", "title": "Lire le web", "prompt": "Lis le web."},
+		map[string]any{"key": "plan", "title": "Écrire le plan", "prompt": "Écris le plan.", "after": []any{"back", "web"}},
+	}})
+	if out["node"] != page {
+		t.Fatalf("steps in %v, want %s", out["node"], page)
+	}
+	steps, _ := out["steps"].(map[string]any)
+	for _, key := range []string{"back", "web", "plan"} {
+		st := stepNow(t, c, steps[key].(string))
+		if st.Parent != page || st.Opener != "task:"+task.ID {
+			t.Errorf("%s: %+v", key, st)
+		}
+	}
+	if kids, _ := c.nodes.Children(page); len(kids) != 3 {
+		t.Errorf("%d children, want the 3 steps right under the node", len(kids))
+	}
+	if w, _ := c.work(page); w.Budget != 30 {
+		t.Errorf("budget %d", w.Budget)
+	}
+	other := mustNode(t, c, nodestore.New{Title: "Ailleurs", Description: "Un autre sujet."})
+	if _, msg := callNodes(t, c, task.ID, "node_steps", map[string]any{"id": other,
+		"steps": []any{map[string]any{"key": "x", "title": "X", "prompt": "Fais X."}}}); !strings.Contains(msg, "you write where you work") {
+		t.Errorf("steps in a node it may not write: %q", msg)
+	}
+}

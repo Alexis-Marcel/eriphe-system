@@ -237,7 +237,28 @@ func TestNodesReplay(t *testing.T) {
 				c.taskRead(makerTask, "replay")
 			}
 		}
+		// The brain cut its work in steps when this was recorded; a task
+		// does now (#864): its node opens, then its steps as a task's
+		// node_steps opens them.
+		var steps []stepSpec
+		if raw, ok := args["steps"]; ok && call.Tool == "node_open" {
+			b, _ := json.Marshal(raw)
+			json.Unmarshal(b, &steps)
+			delete(args, "steps")
+			delete(args, "budget_minutes")
+		}
 		out, msg := callReplay(t, on, call.Tool, args)
+		if id, _ := out["id"].(string); id != "" && len(steps) > 0 {
+			ids, err := c.openSteps(context.Background(), id, steps, 0, stepOpener{author: "task:" + makerTask, task: makerTask})
+			if err != nil {
+				msg = err.Error()
+			}
+			stepIDs := map[string]any{}
+			for k, v := range ids {
+				stepIDs[k] = v
+			}
+			out["steps"] = stepIDs
+		}
 		ran++
 		if msg != "" {
 			refused++

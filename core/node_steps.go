@@ -1266,7 +1266,7 @@ func (c *core) traceDrop(st Step, gone []string, words, note string) {
 // refused changes nothing.
 func (c *core) replan(ctx context.Context, parent, step, note string, specs []stepSpec, taint []string) (string, error) {
 	if len(specs) == 0 {
-		return "", errors.New("replan gives the new steps: steps, as node_open's")
+		return "", errors.New("replan gives the new steps: steps")
 	}
 	stepMu.Lock()
 	defer c.unlockSteps(ctx)
