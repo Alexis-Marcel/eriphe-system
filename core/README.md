@@ -1056,23 +1056,23 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
   (`card_raisers`: `byBrain`, `task:<id>`, `skill:<name>`, recorded where it is proposed or kept)
   makes that node its only one (`cardLinesHome`, `cardHome`: `node_cards` relinked, a kept call's
   or access's `node` too, so a start does not bring it back); the old node no longer waits for
-  it. Never a card someone else raised, never a call on an item's row, never from a folded callout
+  it. Never a card someone else raised, never from a folded callout
   or a chart. The line never carries what the card says: the page draws the card from the
   records (pending, decided, `gone`). A placed card leaves the page's foot (`cards`); an unplaced
   one waits there. The propose tools return the card's ref (`card`: `cardProposed`), and say how
-  to place it (`cardNote`: a `card:` line). A demand (below) on items is on their rows; on none,
-  its keeper is told its ref and how to place it in a line of the page
+  to place it (`cardNote`: a `card:` line). Code places no card on a page's rows: a demand
+  (below) on items waits once at the foot, folded with those that do the same; on none, its
+  keeper is told its ref and how to place it in a line of the page
   ([the page](../docs/node-format.md#the-page)); one it does not place waits at the foot, code
   writing nothing in the page.
 - **The page's foot only asks.** `nodePageOf` sends at the foot (`cards`) only the cards that still
   ask something (`pendingAsks`: pending, or approved with its call running) and that no
-  row or line answers (any card on a referenced item's row, or placed by a `card:` link:
-  `placed`); the decided ones (done, failed, declined,
+  line places (a `card:` link: `placed`); the decided ones (done, failed, declined,
   withdrawn) go to `settled` (20 at most, the last first), which the page lists in its « ⋯ » menu
   under « Déjà décidé » with each outcome, a failed one with why (`execWhy`, and `execError`: the
   tool's own words, `execErrorExternal` when its server is not trusted, shown marked). A placed
-  card decided is not drawn in the body either (the page skips it), and a row's card leaves its
-  row once its call is done or failed (`callsAsk`).
+  card decided is not drawn in the body either (the page skips it), and a card leaves the foot
+  once its call is done or failed (`callsAsk`).
 - **What came of a yes** (`card_outcome.go`). The orb says it: the yes is the user talking, so how
   it went reaches the brain as the user's act (`nodeEvent`), whose line is the orb's. A call of
   the brain's call tells it at once, with its result (`callToBrain`); a card's other calls (a run's,
@@ -1574,15 +1574,17 @@ sheet (`page_format`).
   servers (`[words][m1]`, `[m1]: mail:<id>`: the scheme a server's name, the id as its tool gave
   it). A call kept for the user (the brain's or a run's) whose server is a reference's, and whose
   input names its id, is kept on that item, in the keeper's node (`access_asks.labels`, each with
-  its `server`): its card waits on the row that references it (the outermost item holding the
-  line, `nodefile.Page.Row`), never on another server's reference of the same id; one in a
-  paragraph, a folded callout or one drawn its own way (figures, agenda…) waits at the foot. Its words are the item as its server reads it (`itemWords`: the
+  its `server`). Code places its card on no row: a button on a row acts on that row alone (a
+  `do:` line), and a card on several items is one card, shown once, at the page's foot or where
+  a `card:` line of its raiser places it. Its words are the item as its server reads it (`itemWords`: the
   server's declared read, `eriphe/open`, a free read only, at the moment the call is kept), never
   the link's; one not read is counted. A reference whose words say nothing of the item read is
   `misleading` (`misleading`: none of its words of three letters or more in the item's title or
   sender): the page warns there, the item as read beside it; one not read is `unread` (« non
-  vérifié »). `nodePageOf` sends `items` (each reference of an item where it is
-  written, with its card and the item as kept) and `placed`; it reads no server.
+  vérifié »), from the item as a call still waiting kept it (`itemReads`), never another
+  server's reference of the same id. `nodePageOf` sends `items` (each reference of an item where
+  it is written, its row, and the item as kept) and `placed` (the cards its `card:` lines
+  place); it reads no server.
 - **Actions on a heading's items** (`page_acts.go`): a `do:` link alone on the first line under a
   heading acts on the references of its section to the tool's server's items (`nodefile.Page.Scope`),
   but those ticked and those a call of the same tool already names in the node (`actedOn`). Its
@@ -1601,8 +1603,9 @@ sheet (`page_format`).
   destination, another tool, a card decided or one whose call runs never folds. Folded when a run
   ends and at each card sync (cards made before fold there; the folded cards go, from their node
   too). The card keeps each call as kept, its own `access_asks` row: Oui runs each exactly as
-  shown and records each decision. Each call is a line with a box, all ticked (on a folded batch,
-  its rows); the yes button says what goes. `POST /cards/{id}/yes` then carries `only` (the calls ticked)
+  shown and records each decision. The card is shown once, never on its items' rows: each call
+  is a line with a box, all ticked; its sentence and the yes button count the items of the calls
+  ticked (`acts`, by item: a call on six mails and one on a seventh say seven). `POST /cards/{id}/yes` then carries `only` (the calls ticked)
   and `left` (unticked), by id: both must be calls of the card that wait, or nothing is decided;
   `only` run, `left` are refused, and a call folded in after the page drew the card waits on, on
   a new card at once (the decided one keeps the words of what it decided). The workspace sends
@@ -1753,16 +1756,18 @@ delete or send), it takes new parameters, or it is new (or not kept) and does mo
 risky: its server first, it first in its server, marked « plus de pouvoir »; a reworded description
 stays quiet. The servers' words are escaped (never a link of their own) and the node is external.
 `eriphe-catalog`, the server Eriphe provides, counts as an item server for the page's references
-(`refItems` accepts `providedServers`): each change waiting is a call of its own on its row
+(`refItems` accepts `providedServers`): each change waiting is a call of its own on its item
 (`reviewCards`: one `catalog_accept` call on that id), all folded into one card (`call_fold.go`)
-whose Oui sits on their rows; a card holding a change that no longer waits is withdrawn (`gone`),
-never read as a no, and the changes it held get a card again. Its Oui accepts them all, each tool
-pinned with exactly the definition listed (a change's id carries its hash; a tool changed again is
-a new change, and an id no longer waiting does nothing); a dropped tool's pin is forgotten. Each
-row has a ✕ that refuses that change alone (`POST /cards/{id}/no` with `left`, `refuseCalls`;
-recorded by `settleChanges` when the page is written again): the change no longer waits, the tool
-stays held (or its pin stays), the card waits on with the others; a later definition is a new
-change. The card's own ✕ refuses them all. The node waits for the user while a card does, as any
+that code places once, on a `card:` line of its own under the page's lead (`reviewPage`,
+`reviewCardRefs`; the line written again whenever the card changes), never on a change's row; a
+card holding a change that no longer waits is withdrawn (`gone`), never read as a no, and the
+changes it held get a card again. Each change is a line of the card with its box, all ticked: its
+Oui accepts those ticked, each tool pinned with exactly the definition listed (a change's id
+carries its hash; a tool changed again is a new change, and an id no longer waiting does
+nothing; a dropped tool's pin is forgotten), and refuses those unticked (recorded by
+`settleChanges` when the page is written again): a refused change no longer waits, the tool stays
+held (or its pin stays), and the server's page in Réglages can still accept it; a later
+definition is a new change. The card's own ✕ refuses them all. The node waits for the user while a card does, as any
 node. The page is written again whenever what a server lists changes and after each card
 (`toolsMoved`, `refreshToolReview`), and at start. No message tells the brain.
 
@@ -1849,20 +1854,17 @@ is kept one way (`keepCall`), the brain's in its turn (`askBrainAccess`) as a sk
 taint, its run). Every kept call is on a card of kind `calls` (`access_asks.batch`), in its
 keeper's node (the turn's, the run's). The same
 call waiting in the same node is the same card. Its keeper is told it did not run, the card's ref,
-and where it waits (`keptSay`): on its items' rows, or a `card:` line to place where it reads best. A page read or a search the brain asks stays an `access` card (its
+and where it waits (`keptSay`): on items, one card with those that do the same, once at the
+foot; on none, a `card:` line to place where it reads best. A page read or a search the brain asks stays an `access` card (its
 yes lets it read), and so does what a task in a container asks for itself (a grant, a release).
 
-**On its rows.** A kept call whose ids are items its keeper's node page references
+**On its items.** A kept call whose ids are items its keeper's node page references
 (`callRows`, `refItemLabels`: the references to the call's server whose id the input names) is
-kept on that node and those items (`access_asks.node`, `item`, `labels`): `nodePageOf` gives each
-row the card's ref (`items`, [Cards on referenced items](../docs/node-format.md#cards-on-referenced-items)),
-so the page draws its Oui on every row it names (one card on several rows: a Oui on any answers it,
-a mark says how many share it, and hovering lights the others; on a row sharing a card, a ✕ that
-refuses only that row's own calls, `refuseCalls`, the card waiting on with the others), and never
-in the page's foot (`placed`). A calls card is on every item its calls act on (one call on several
-items, or several calls folded: `call_fold.go`), an item two cards act on showing the newest. A
-call on no row waits at its node's foot, or on the `card:` line its keeper writes, in the same
-words (in another node, it waits there instead). Decided and run, its rows settle and the node's skills are woken to write the page again
+kept on that node and those items (`access_asks.node`, `item`, `labels`). Code places its card on
+no row (a button on a row acts on that row alone: a `do:` line): a calls card on several items
+(one call on several items, or several calls folded: `call_fold.go`) is one card, shown once at
+the node's foot, or on the `card:` line its keeper writes, in the same
+words (in another node, it waits there instead). Decided and run, its items settle and the node's skills are woken to write the page again
 (`itemCardMoved`, `wakeNodeSkills`): code writes no line of what a yes did; the brain is told.
 Such a card, like a task's access, start or intention card, is linked to the node its run or task
 works in (`cardNodeOf`, `node_cards`) and is about it: it waits on that node's page, which stays
@@ -2272,9 +2274,9 @@ version, read with its diff.
   a demand (`keepCall`, [One demand](#the-approval-card): `access_asks.run`), and the task is told
   it did not run, its card's ref and where it waits, and goes on. They wait until the run ends;
   then they fold with what does the same in the node and show, each on its card (kind `calls`),
-  with its taint: on the rows of the items they name (a value of its input equal to an item's id,
-  of the call's own server; code matches it, the run never says it), else its node's foot (or a `card:` line the run
-  writes).
+  with its taint: on the items they name (a value of its input equal to an item's id, of the
+  call's own server; code matches it, the run never says it), or none, once at its node's foot (or
+  on a `card:` line the run writes), never on a row.
   A run's calls on one item are one card. No message of the run's says them. Their words are
   code's; Oui runs each call once as kept; their results go to the run's note, never to the brain.
 - **Its about**: its runs are about their events' key when it names a thing (a monitor's,
@@ -3940,8 +3942,8 @@ token in `X-CSRF-Token`:
   `callouts.tsx`, `items.tsx`, `acts.tsx`), the page's own renderer, which makes no HTML of it: a
   task's box ticks, an `ask:` link asks (eriphe-core reads its words again in the stored page), a
   `[[link]]` opens the node eriphe-core resolved it to; its lines carry what eriphe-core places there
-  (the cards on the rows of the items it references, a `card:` link's card, an item opened below
-  its row). On an older version nothing is sent.
+  (a `card:` link's card, a warning where a reference's words do not say its item, an item opened
+  below its row; never a card on a row). On an older version nothing is sent.
 - `orb/`: Eriphe in the graph, a small blue orb (`Orb.tsx`), and the bar under it (`Bar.tsx`). The
   bar is the one input, and only a bar: it talks to the page the store's talk names (the last one
   opened or clicked), else to the home (`POST /messages` with `node`). No history, no buttons:
@@ -4035,7 +4037,7 @@ below its subject without being shown, `node_set parent`, `[[links]]` written an
 glance, a mail watch shown first (its subject opened before any read, with how long it took to
 appear, the skill that maintains its page proposed in the turn it is asked (a `run_task` with `make_skills`), no questionnaire, the
 changes offered by ask buttons), approved and valid (its bilan lead, items as references under headings; a `do:` line on a
-heading's items reported), the page written by its skill and the cards on its rows, and, last,
+heading's items reported), the page written by its skill and its cards at its foot, and, last,
 « Tu peux suivre et gérer mes journées ? » asked at the home (the seed's day page archived): its
 subject first, the page written and the skill that maintains it proposed in that turn, no questionnaire, no title made
 of the sentence. A quick question at the home (« Il est quelle heure à Tokyo ? ») opens no node. The test fails on a lost
@@ -4223,8 +4225,8 @@ tied to one; the DOM is our markup, with classes only:
   a unified diff, its files' headers, hunks, added, removed and kept lines each a class, a hunk's
   counts telling a removed `-- x` line from a header. One block per line, every line shown, long
   lines wrapped.
-- `inline.tsx`: a card's Oui on a row (on a row sharing a card, its ✕ refuses only that row's own
-  calls); `opener.tsx`: an item opened below its row ([Opening an item](../docs/node-format.md#opening-an-item));
+- `inline.tsx`: a card's Oui in a line (a `card:` link in a sentence, a `do:` line), saying as
+  many items as its sentence (`yesWord`); `opener.tsx`: an item opened below its row ([Opening an item](../docs/node-format.md#opening-an-item));
   `proposals.ts`: how the views read, answer and follow proposals; `icons.tsx` (a fixed set of
   inline SVG, no font), `format.ts` (numbers and dates in the user's language; a date as its
   writer wrote it, its wall-clock time), `now.ts`.
@@ -4400,8 +4402,8 @@ other store for them.
 
 A proposal shows where it matters (#428), with no code for any tool:
 
-- **Placed.** An author places a card in a node's page with a `card:` link, or code draws it on
-  the rows of the items it acts on. Its Oui and ✕ answer that
+- **Placed.** An author places a card in a node's page with a `card:` link; code places none on
+  a row (one it does not place waits once at the page's foot). Its Oui and ✕ answer that
   proposal and no other (its card, `POST /cards/{id}/yes\|no`). One drawn from external content
   carries a small badge (« extérieur »), its whole sentence on hover and for a screen reader.
 - **Moved.** A card made (`cardProposed`, `cardNow`), decided (`decideCardWith`, the

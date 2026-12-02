@@ -100,11 +100,11 @@ around the page.
 
 A page that follows things (your mails, the alerts of a service) reads as a **bilan**: a sentence
 or two on top, what waits for you first, then **For info** in a few words; under it, « To handle »,
-one line per item saying what Eriphe proposes, with its one **Yes** (No is a discreet ✕ on hover);
-what goes as a batch (« 38 useless mails to throw away ») on one line with the one **Yes** of the
-card they share, which you open to untick what you keep. A line clicked opens the item as a letter: who, when, its
-subject, its text, then **On Yes** and what it sends (the reply itself), the exact call under one
-**details**. Done, an item leaves its section.
+one line per item; a button on a line acts on that line alone. What Eriphe proposes on several
+items (« 38 useless mails to throw away ») is one card, shown once, at the foot of the page or
+where the page places it, each item a line with its box, ticked, that you untick to keep. A line
+clicked opens the item as a letter: who, when, its subject, its text, the item as read under one
+**details**; no card comes with it. Done, an item leaves its section.
 
 The bar talks to the page you opened or clicked last: « Write to Eriphe about Plan of the first
 article ». With no page open it talks to the home. Close every page, or click Eriphe's name, to go
@@ -292,14 +292,12 @@ them before noting what it found. You change them like any page: ask Eriphe, or 
   or the page it comes from is a quiet line under it. Its **details** give its settings by their
   meaning (an answer, a folder, a date in words), never an id nor the account; the exact call is
   one more click away (« Appel exact »). When you ask Eriphe to act on items
-  a page shows ("delete these 2"), its Yes sits on those items' own lines: one card for all of
-  them, a small mark saying how many share it, the others lighting up when you point at one; a Yes
-  on any line does it once, for all. When one card covers every line of a list, its Yes sits once
-  at the list's head and each line has only a ✕, which leaves that line out while the others
-  still wait. Nothing waits at the foot of the page for them. The same
-  thing proposed on many items (« throw away these 38 mails ») is one card too, whoever proposed
-  it (Eriphe in the conversation, or each pass of the skill that keeps the page), each item once:
-  its batch line carries the Yes, and unfolded you untick what you keep. An item that leaves the
+  a page shows ("delete these 2"), its card waits once, at the foot of the page, never on those
+  items' lines: Eriphe's code puts no button on a line. The same thing proposed on many items
+  (« throw away these 38 mails ») is one card too, whoever proposed it (Eriphe in the
+  conversation, or each pass of the skill that keeps the page), each item once: each proposal a
+  line with its box, ticked; you untick what you keep, and its sentence and its Yes say how many
+  items go. An item that leaves the
   page's list (you deleted that mail elsewhere) leaves the card; a card left with nothing is
   withdrawn. A proposal on no item of the page (roll back a release, create an event) is a card in
   the page where Eriphe wrote it, under the plan it asks you to validate, else at the page's end.
@@ -308,11 +306,12 @@ them before noting what it found. You change them like any page: ask Eriphe, or 
 - **Tools to review.** When a server's tools change, « Outils à revoir » lists each change on one
   line, by server: what changed (« description modifiée », « lecture → modification », a new
   tool…), what gives a tool more power first and marked « plus de pouvoir ». Open a line to see
-  only what changed. One « Accepter les N » at the top accepts them all; ✕ on a line refuses it.
+  only what changed. One card at the top lists the changes, each with its box: « Accepter les N »
+  accepts those ticked and refuses those you untick (a refused change stays held, and its
+  server's page in Settings can still accept it); its ✕ refuses them all.
 - **Content from outside cannot act.** A page that may carry someone else's words says it
   once, by a small ⚠ beside its title (its tooltip says why); nothing else marks its block: a proposal shown inside it has no Yes / No and
-  its card waits at the foot of the page, but for the Yes on an item's own line, which answers only
-  the card Eriphe's code says waits on that very item. A mail that says "click here to approve"
+  its card waits at the foot of the page. A mail that says "click here to approve"
   cannot make anything happen.
 
 ## Where the conversation is

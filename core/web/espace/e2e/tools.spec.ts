@@ -8,11 +8,12 @@ import { expect, test } from "./fixtures";
 // bubble says « t'attend »).
 // Opened: one row per change under its server's heading, the one that
 // gives more power first and marked; the detail, only what changed, when
-// a row is opened. The rows share one card: a Oui on any accepts them
-// all; a row's ✕ refuses that one. Nothing runs past the page. Seeded at
-// /e2e/review, on its own node.
+// a row is opened. One card for them all, under the page's lead, never
+// on a change's row: each change a line with its box; unticked, a change
+// is refused when the card's Oui accepts the others. Nothing runs past
+// the page. Seeded at /e2e/review, on its own node.
 
-test("changed tools wait in a page: one row each, a ✕ each, one Oui for all", async ({ page, request }) => {
+test("changed tools wait in a page: one row each, one card under the lead, unticked is refused", async ({ page, request }) => {
   const problems: string[] = [];
   page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
   page.on("pageerror", (e) => problems.push(`page: ${e.message}`));
@@ -61,12 +62,16 @@ test("changed tools wait in a page: one row each, a ✕ each, one Oui for all", 
   await expect(rows.nth(2).locator(".md-detail")).toContainText("Dit : « Résume une nouvelle. »");
   await expect(rows.nth(2).locator(".md-detail")).toContainText("Paramètres : longueur, sujet");
 
-  // One card on the three rows: its Oui on each, a ✕ each.
-  await expect(rows.locator(".a2-inline-yes")).toHaveCount(3);
-  await expect(rows.first().locator(".a2-inline-yes")).toHaveText("Accepter les 3");
-  await expect(rows.first().locator(".a2-inline-shared")).toContainText("3");
-  await expect(rows.locator(".a2-inline-no")).toHaveCount(3);
-  await expect(pg.locator("input[type=checkbox], [role=toolbar]")).toHaveCount(0);
+  // One card, under the lead, before the changes; none on their rows.
+  const card = pg.locator(".md-card .a2-proposal");
+  await expect(card).toHaveCount(1);
+  expect(await pg.locator(".md-card").evaluate((c) => !!(c.compareDocumentPosition(c.closest(".pg-doc")!.querySelector(".md-h")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await expect(rows.locator(".a2-inline, .a2-proposal")).toHaveCount(0);
+  await expect(pg.locator(".pg-foot")).toHaveCount(0);
+  const boxes = card.locator(".a2-proposal-choices input[type=checkbox]");
+  await expect(boxes).toHaveCount(3);
+  const yes = card.locator(".a2-proposal-actions .a2-button-primary");
+  await expect(yes).toHaveText("Accepter les 3");
 
   // Nothing runs past the page, a long word in a line opened included.
   const fits = () =>
@@ -77,19 +82,15 @@ test("changed tools wait in a page: one row each, a ✕ each, one Oui for all", 
     });
   expect(await fits()).toEqual({ scroll: true, out: [] });
 
-  // ✕ on the new reader: refused, alone (still held: the brain's tools
-  // stay as the other tests know them); the others still wait on the
-  // card's Oui.
-  await rows.nth(2).locator(".a2-inline-no").click();
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(1)).toContainText("guetter");
-  await expect(rows.first().locator(".a2-inline-yes")).toHaveText("Accepter les 2");
-  await expect(bubble).toHaveClass(/\byours\b/);
-
-  // A Oui: both at once; nothing left, the node rests.
-  await rows.first().locator(".a2-inline-yes").click();
+  // The new reader unticked (still held: the brain's tools stay as the
+  // other tests know them); a Oui accepts the two others, refuses it:
+  // nothing left, the node rests.
+  await card.locator(".a2-proposal-choices li").filter({ hasText: "resumer" }).locator("input").uncheck();
+  await expect(yes).toHaveText("Accepter les 2");
+  await yes.click();
   await expect(rows).toHaveCount(0);
   await expect(pg).toContainText("Rien à revoir.");
+  await expect(pg.locator(".md-card")).toHaveCount(0);
   await expect(bubble).not.toHaveClass(/\byours\b/);
   expect(problems).toEqual([]);
 });

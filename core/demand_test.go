@@ -60,8 +60,8 @@ func TestOneDemandForRunsAndBrain(t *testing.T) {
 
 	keep(c, r.Task, "p1", "mcp__monitor__move", move("m1"))
 	items, _ := c.store.inbox(r.Task)
-	if len(items) != 1 || !strings.Contains(fmt.Sprint(items[0].Data["message"]), "sur les lignes") {
-		t.Fatalf("the run is not told its call waits on its rows: %+v", items)
+	if len(items) != 1 || !strings.Contains(fmt.Sprint(items[0].Data["message"]), "une seule carte") {
+		t.Fatalf("the run is not told its call waits once, folded: %+v", items)
 	}
 	endTurn(t, c, r.Task, "Un mail à archiver.")
 	for _, ids := range [][]string{{"m2", "m3"}, {"m3", "m4"}} {
@@ -84,10 +84,10 @@ func TestOneDemandForRunsAndBrain(t *testing.T) {
 		}
 	}
 	ref := proposalRef(cardCalls, batch)
-	cards := rowCards(c, node)
+	cards := itemCards(c, node)
 	for i := 1; i <= 5; i++ {
 		if cards[fmt.Sprintf("m%d", i)] != ref {
-			t.Errorf("rows %v, want %s on each", cards, ref)
+			t.Errorf("items %v, want %s on each", cards, ref)
 		}
 	}
 	if got := c.proposalOf(cardCalls, batch).Text("fr"); got != moveWords("5 mails") {

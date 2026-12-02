@@ -20,21 +20,22 @@ import (
 //
 //   - A call kept for the user's yes (demand.go) whose server is the
 //     reference's, and whose input names the reference's id (a string, or
-//     in a list of them), acts on that item: kept with the call (its
-//     labels), it waits on the line that references it, on the item's row
-//     the reader sees (nodefile's Row: the outermost item holding the
-//     line). A reference to another server's id is not its item. Calls
+//     in a list of them), acts on that item: it is kept with the call (its
+//     labels). A reference to another server's id is not its item. Calls
 //     that do the same thing to other items of the node fold into one
-//     card (call_fold.go), the same rule as before.
+//     card (call_fold.go).
+//   - Code places no card on a page's lines: a card waits where a card:
+//     line of its raiser places it (cardLinesHome), else once at the foot
+//     of the page. A button on a row acts on that row alone (a do: line,
+//     page_acts.go); an action on several items is one card, shown once.
 //   - A card's words come from the item as its server reads it (its
 //     declared read, item_open.go), at the moment the call is kept: a free
 //     read, bounded in time; never from the link's words. An item no free
 //     read names is counted, never named.
 //   - The link's words that do not say the item read are misleading: the
 //     page shows them with a warning (the prototype's case: « Pub Maison
-//     Lune » pointing at a mail of Sam's).
-//   - A card no line carries (its reference in a paragraph, or the page
-//     no longer references it) waits at the foot of the page.
+//     Lune » pointing at a mail of Sam's), from the item as a waiting call
+//     kept it (itemReads) or as a do: line read it (page_acts.go).
 //
 // A block's source (until node format 3 converts it) still lists its items
 // the old way (call_words.go, item_cards.go).
@@ -175,25 +176,18 @@ func pageMisleads(p *nodefile.Page, label string, l itemLabel) bool {
 	return false
 }
 
-// itemWait is a card that waits on an item of a node, and the item as it
-// was kept with the call.
-type itemWait struct {
-	card string
-	item itemLabel
-}
-
-// itemWaits are the cards on a node's items that still ask something
-// (callsAsk), each item once with its newest card: a card whose calls act
-// on several items (call_fold.go) is on each of them.
-func (c *core) itemWaits(node string) []itemWait {
-	var out []itemWait
+// itemReads are the items of a node that calls still waiting on the
+// user's yes (callsAsk) act on, each once as its newest call kept it (its
+// server's read), by server and id: what the page says of a reference's
+// words.
+func (c *core) itemReads(node string) map[string]itemLabel {
+	out := map[string]itemLabel{}
 	if node == "" {
 		return out
 	}
 	asks := c.asksWhere(`node = ? AND batch != 0 AND (item != '' OR labels != '')
 		AND (state = ? OR state = ? AND decided >= ?) ORDER BY batch DESC, id`, node, startProposed, startApproved, time.Now().Add(-itemCardsKept).Unix())
 	asking := map[int64]bool{}
-	seen := map[string]bool{}
 	for _, a := range asks {
 		yes, ok := asking[a.Batch]
 		if !ok {
@@ -205,9 +199,8 @@ func (c *core) itemWaits(node string) []itemWait {
 		}
 		for _, l := range askItems(a) {
 			key := l.Server + "\x00" + l.ID
-			if !seen[key] {
-				seen[key] = true
-				out = append(out, itemWait{card: proposalRef(cardCalls, a.Batch), item: l})
+			if _, seen := out[key]; !seen && l.Server != "" {
+				out[key] = l
 			}
 		}
 	}
@@ -221,19 +214,18 @@ type pageItem struct {
 	Label string `json:"label"` // its label, lowercased
 	Text  string `json:"text"`  // the reference's words, as the page writes them
 	// Row is the item's row the reader sees holding the line (nodefile's
-	// Row), which carries its card and opens it; 0 for none (a paragraph's,
-	// a table's): its card waits at the foot.
+	// Row), which opens it; 0 for none (a paragraph's, a table's).
 	Row int    `json:"row,omitempty"`
-	ID  string `json:"id"` // the item's id, as the page writes it: what a card's choices name
+	ID  string `json:"id"` // the item's id, as the page writes it
 	// Open: its server reads one item by id (item_open.go): a click on its
 	// row opens it below.
 	Open bool `json:"open,omitempty"`
-	// Card is the card that waits on the item; Title and Detail the item
-	// as its server read it when the card's call was kept (External: its
-	// words someone else's); Misleading when the reference's words do not
-	// say it; Unread when it could not be read (no free read, a failure):
-	// the reference's words are not checked, which the page says.
-	Card       string `json:"card,omitempty"`
+	// Title and Detail are the item as its server read it when a call
+	// still waiting on it was kept (External: its words someone else's);
+	// Misleading when the reference's words do not say it; Unread when it
+	// could not be read (no free read, a failure): the reference's words
+	// are not checked, which the page says. None of them when no call
+	// waits on it.
 	Title      string `json:"title,omitempty"`
 	Detail     string `json:"detail,omitempty"`
 	External   bool   `json:"external,omitempty"`
@@ -243,7 +235,7 @@ type pageItem struct {
 
 // pageItems are the references of node id's page p to catalog servers'
 // items, each where it is written. Nothing is read from a server: an
-// item's words are those kept with the card that waits on it.
+// item's words are those kept with a call that waits on it.
 func (c *core) pageItems(id string, p *nodefile.Page) []pageItem {
 	out := []pageItem{}
 	refs := c.refItems(p)
@@ -254,12 +246,7 @@ func (c *core) pageItems(id string, p *nodefile.Page) []pageItem {
 	for _, r := range refs {
 		byLabel[r.Label] = r
 	}
-	waits := map[string]itemWait{}
-	for _, w := range c.itemWaits(id) {
-		if w.item.Server != "" {
-			waits[w.item.Server+"\x00"+w.item.ID] = w
-		}
-	}
+	reads := c.itemReads(id)
 	opens := map[string]bool{}
 	for _, u := range p.Uses {
 		r, ok := byLabel[u.Label]
@@ -272,37 +259,28 @@ func (c *core) pageItems(id string, p *nodefile.Page) []pageItem {
 			opens[r.Server] = open
 		}
 		it := pageItem{Line: u.Line, Label: u.Label, Text: u.Text, Row: p.Row(u.Item), ID: r.ID, Open: open}
-		if w, ok := waits[r.Server+"\x00"+r.ID]; ok {
-			it.Card, it.Title, it.Detail, it.External = w.card, w.item.Title, w.item.Detail, w.item.External
-			it.Misleading = misleading(u.Text, w.item)
-			it.Unread = w.item.Title == "" && w.item.Detail == ""
+		if l, ok := reads[r.Server+"\x00"+r.ID]; ok {
+			it.Title, it.Detail, it.External = l.Title, l.Detail, l.External
+			it.Misleading = misleading(u.Text, l)
+			it.Unread = l.Title == "" && l.Detail == ""
 		}
 		out = append(out, it)
 	}
 	return out
 }
 
-// pagePlaced are the cards node id's page carries on its lines: those on
-// an item's row, and those a card: link places (one of the node's own
-// cards, never another's: a page forges nothing; not in a folded callout
-// or a chart, where no reader sees it). Their place is there, not the
-// foot of the page. A card's raiser makes it the node's by writing its
-// card: line (cardLinesHome).
-func (c *core) pagePlaced(id string, p *nodefile.Page, items []pageItem) []string {
+// pagePlaced are the cards node id's page places with a card: line (one
+// of the node's own cards, never another's: a page forges nothing; not in
+// a folded callout or a chart, where no reader sees it). Their place is
+// there, not the foot of the page. A card's raiser makes it the node's by
+// writing its card: line (cardLinesHome). Code places none by itself: a
+// card no line places waits once at the foot, however many items it acts
+// on.
+func (c *core) pagePlaced(id string, p *nodefile.Page) []string {
 	out := []string{}
-	add := func(ref string) {
-		if !slices.Contains(out, ref) {
-			out = append(out, ref)
-		}
-	}
-	for _, it := range items {
-		if it.Card != "" && it.Row != 0 {
-			add(it.Card)
-		}
-	}
 	for _, l := range p.Links {
-		if l.Kind == nodefile.LinkCard && l.Target != "" && !p.Unseen(l.Line) && c.nodeHasCard(id, l.Target) {
-			add(l.Target)
+		if l.Kind == nodefile.LinkCard && l.Target != "" && !p.Unseen(l.Line) && !slices.Contains(out, l.Target) && c.nodeHasCard(id, l.Target) {
+			out = append(out, l.Target)
 		}
 	}
 	return out

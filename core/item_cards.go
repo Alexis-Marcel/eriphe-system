@@ -10,7 +10,8 @@ import (
 )
 
 // Cards bound to a node's items (#575, #631, #782): an action on items a
-// node's page references (page_items.go) (archive these mails, answer that invitation), is a card on their rows,
+// node's page references (page_items.go) (archive these mails, answer that
+// invitation) is one card, shown once where it waits (never on their rows),
 // its Oui running exactly the calls it keeps.
 //
 //   - A kept call is an access_asks row, on a card (its batch): the brain's
@@ -137,7 +138,7 @@ func (c *core) callsProposal(p proposal) proposal {
 	p.Fields = append(shown, details...)
 	p.origin = func(lang string) cardOrigin { return c.callsOrigin(first, items, lang) }
 	// The account or folder they act in, quietly beside the words, when
-	// it is one; on items, its server alone says nothing their rows do not.
+	// it is one; on items, its server alone says nothing their lines do not.
 	p.context = func(lang string) string {
 		out := ""
 		for i, a := range asks {
@@ -296,7 +297,7 @@ func (c *core) decideCalls(ctx context.Context, batch int64, approve bool) error
 
 // callsAsk tells whether a calls card still asks something of the user:
 // one of its calls waits for a yes, or one it said yes to is about to
-// run or running. Done or failed, it is decided: it leaves its rows
+// run or running. Done or failed, it is decided: it leaves its page
 // (card_outcome.go).
 func (c *core) callsAsk(batch int64) bool {
 	for _, a := range c.batchAsks(batch) {
@@ -313,9 +314,9 @@ func (c *core) callsAsk(batch int64) bool {
 // callEnded tells a call's state (callState) that is over: done or failed.
 func callEnded(state, _ string) bool { return state == callDone || state == callFailed }
 
-// itemCardsKept is how long after its yes a card on an item may still be
-// about to run or running on its row: an older one asks nothing more
-// there.
+// itemCardsKept is how long after its yes a card on items may still be
+// about to run or running, what it read of them kept for the page: an
+// older one asks nothing more.
 const itemCardsKept = 7 * 24 * time.Hour
 
 // itemCardMoved is a calls card on items that was decided, or whose yes

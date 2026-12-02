@@ -41,12 +41,19 @@ func writeBody(t *testing.T, c *core, node, body string) {
 	}
 }
 
-// rowCards are the cards that wait on node's items, by the item's id.
-func rowCards(c *core, node string) map[string]string {
+// itemCards are the cards still asking (callsAsk) whose calls act on
+// node's items, by the item's id, the newest card of each: which card
+// holds an item, wherever the page shows it.
+func itemCards(c *core, node string) map[string]string {
 	out := map[string]string{}
-	for _, w := range c.itemWaits(node) {
-		if _, ok := out[w.item.ID]; !ok {
-			out[w.item.ID] = w.card
+	for _, a := range c.asksWhere(`node = ? AND batch != 0 ORDER BY batch DESC, id`, node) {
+		if !c.callsAsk(a.Batch) {
+			continue
+		}
+		for _, l := range askItems(a) {
+			if _, ok := out[l.ID]; !ok {
+				out[l.ID] = proposalRef(cardCalls, a.Batch)
+			}
 		}
 	}
 	return out

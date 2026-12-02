@@ -333,7 +333,7 @@ func (c *core) cardNow(kind string, id int64, text, source string) {
 	ref := proposalRef(kind, id)
 	c.cardRaisedFor(source, ref) // a node's: linked to it (node_turn.go)
 	if kind == cardCalls {
-		c.itemCardMoved(id) // its item's row (item_cards.go)
+		c.itemCardMoved(id) // its items settled (item_cards.go)
 	}
 	var shown int
 	c.store.db.QueryRow(`SELECT COUNT(*) FROM convo_cards WHERE ref = ? AND seq > 0 AND state = ?`, ref, cardPending).Scan(&shown)
@@ -643,7 +643,7 @@ func (c *core) resolveByText(ctx context.Context, seq int) (convoCard, bool) {
 	}
 	x, p := c.liveCard(cards[0])
 	if x.State != cardPending || p.Tainted != "" || x.Kind == cardAccess || x.Kind == cardCalls {
-		return none, false // an access card comes at any moment, an item's is answered on its row: a yes may be for something else, so their buttons only
+		return none, false // an access card comes at any moment, a calls card is answered where it waits: a yes may be for something else, so their buttons only
 	}
 	x, err = c.decideCard(ctx, x.ID, yes, byText)
 	if err != nil {

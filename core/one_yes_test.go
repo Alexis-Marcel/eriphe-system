@@ -24,7 +24,7 @@ func TestOneWayToSayYes(t *testing.T) {
 		"decideCallsChosen": {"decideCardChosen"},
 		"decideCalls":       {"decideProposal"},
 		"decideRunCalls":    {"decideProposal"},
-		"decideAccess":      {"decideProposal", "decideCalls", "decideRunCalls", "decideCallsChosen", "refuseCalls"}, // refuseCalls: a row's ✕, some calls of a card that waits on, its words said again
+		"decideAccess":      {"decideProposal", "decideCalls", "decideRunCalls", "decideCallsChosen", "refuseCalls"}, // refuseCalls: a skill page's no on one call, the card waiting on, its words said again
 		"decides":           {"decideProposal"},                                                                      // a kind's decider, from its row (proposal_kinds.go)
 		"decideSetting":     {"init"},                                                                                // the rows of kindsOf
 		"decideSkill":       {"init"},

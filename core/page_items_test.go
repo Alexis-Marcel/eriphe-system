@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -71,11 +72,12 @@ func itemsOn(items []pageItem, line int) []pageItem {
 	return out
 }
 
-// A call on monitor:m1 waits on the line that references it, its words
-// the mail as its server read it; a second on m2 folds into the same card,
-// on m2's row; neither takes the line of agenda:m1, another server's item,
-// nor goes to the foot. The label « Pub » on Sam's mail is misleading.
-func TestCardsOnReferencedLines(t *testing.T) {
+// A call on monitor:m1 and a second on m2 fold into one card, its words
+// the mails as their server read them. Code places it on no row: it waits
+// once, at the page's foot. The references keep what the calls read: the
+// label « Pub » on Sam's mail is misleading; agenda:m1, another server's
+// item, reads nothing of monitor's.
+func TestCardOnReferencedItemsWaitsOnceAtTheFoot(t *testing.T) {
 	c, fm, node := refsCore(t)
 	move := func(ids ...string) map[string]any { return moveMail("sam@example.org", "archive", ids...) }
 	a := keptIn(t, c, node, "p1", "mcp__monitor__move", move("m1"))
@@ -114,36 +116,50 @@ func TestCardsOnReferencedLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	m1, m2, m2d, a1, m3 := itemsOn(pg.Items, 2), itemsOn(pg.Items, 3), itemsOn(pg.Items, 4), itemsOn(pg.Items, 5), itemsOn(pg.Items, 7)
-	if len(m1) != 1 || m1[0].Card != ref || m1[0].Row != 2 || m1[0].ID != "m1" || m1[0].Misleading || !m1[0].Open {
+	if len(m1) != 1 || m1[0].Row != 2 || m1[0].ID != "m1" || m1[0].Title != "Facture de novembre" || m1[0].Misleading || m1[0].Unread || !m1[0].Open {
 		t.Errorf("m1's line %+v", m1)
 	}
-	if len(m2) != 1 || m2[0].Card != ref || m2[0].Row != 3 || !m2[0].Misleading || m2[0].Title != "Les clés pour samedi" {
+	if len(m2) != 1 || m2[0].Row != 3 || !m2[0].Misleading || m2[0].Title != "Les clés pour samedi" {
 		t.Errorf("m2's line %+v: Sam's mail, its label misleading", m2)
 	}
-	if len(m2d) != 1 || m2d[0].Row != 3 || m2d[0].Card != ref {
+	if len(m2d) != 1 || m2d[0].Row != 3 || m2d[0].Title != "Les clés pour samedi" {
 		t.Errorf("m2 in its row's detail %+v", m2d)
 	}
-	if len(a1) != 1 || a1[0].Card != "" || a1[0].ID != "m1" {
-		t.Errorf("agenda:m1 took monitor's card: %+v", a1)
+	if len(a1) != 1 || a1[0].Title != "" || a1[0].Unread || a1[0].ID != "m1" {
+		t.Errorf("agenda:m1 took monitor's read: %+v", a1)
 	}
-	if len(m3) != 1 || m3[0].Row != 0 || m3[0].Card != "" {
+	if len(m3) != 1 || m3[0].Row != 0 || m3[0].Title != "" {
 		t.Errorf("a paragraph's reference %+v", m3)
 	}
-	if !slices.Equal(pg.Placed, []string{ref}) || slices.ContainsFunc(pg.Cards, func(v proposalView) bool { return v.Ref == ref }) {
-		t.Errorf("placed %v, at the foot %+v", pg.Placed, pg.Cards)
+	foot := 0
+	for _, v := range pg.Cards {
+		if v.Ref == ref {
+			foot++
+		}
+	}
+	if len(pg.Placed) != 0 || foot != 1 {
+		t.Errorf("placed %v, %d times at the foot: once, at the foot", pg.Placed, foot)
+	}
+	raw, _ := json.Marshal(pg.Items)
+	if strings.Contains(string(raw), `"card"`) {
+		t.Errorf("a row carries a card: %s", raw)
 	}
 
-	// A call of agenda on m1 is agenda:m1's, on its own line.
+	// A call of agenda on m1 is agenda:m1's: its reference says what
+	// agenda read, monitor's m1 keeps its own.
 	x := keptIn(t, c, node, "p3", "mcp__agenda__move", move("m1"))
 	if len(x.Labels) != 1 || x.Labels[0].Server != "agenda" {
 		t.Fatalf("agenda's labels %+v", x.Labels)
 	}
 	pg, _ = (&web{c: c}).nodePageOf(node, 0, "fr")
-	if a1 := itemsOn(pg.Items, 5); len(a1) != 1 || a1[0].Card != proposalRef(cardCalls, x.Batch) {
-		t.Errorf("agenda's card %+v", a1)
+	if a1 := itemsOn(pg.Items, 5); len(a1) != 1 || a1[0].Title != x.Labels[0].Title || a1[0].Unread != (x.Labels[0].Title == "") {
+		t.Errorf("agenda's item %+v", a1)
 	}
-	if m1 := itemsOn(pg.Items, 2); m1[0].Card != ref {
-		t.Errorf("m1's card moved: %+v", m1)
+	if m1 := itemsOn(pg.Items, 2); m1[0].Title != "Facture de novembre" {
+		t.Errorf("m1's read moved: %+v", m1)
+	}
+	if len(pg.Placed) != 0 || !slices.ContainsFunc(pg.Cards, func(v proposalView) bool { return v.Ref == proposalRef(cardCalls, x.Batch) }) {
+		t.Errorf("agenda's card: placed %v, foot %+v", pg.Placed, pg.Cards)
 	}
 }
 
@@ -179,7 +195,7 @@ func TestUnreadItemIsNotNamed(t *testing.T) {
 		t.Error("the card says the link's words")
 	}
 	pg, _ := (&web{c: c}).nodePageOf(node, 0, "fr")
-	if m2 := itemsOn(pg.Items, 3); len(m2) != 1 || !m2[0].Unread || m2[0].Misleading || m2[0].Card == "" {
+	if m2 := itemsOn(pg.Items, 3); len(m2) != 1 || !m2[0].Unread || m2[0].Misleading {
 		t.Errorf("m2's line %+v", m2)
 	}
 }

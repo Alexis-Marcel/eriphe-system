@@ -47,8 +47,8 @@ type keeper struct {
 // batch is its card.
 func (c *core) keepCall(ctx context.Context, k keeper, tool string, input map[string]any) accessQuestion {
 	raw, _ := json.Marshal(input)
-	// Its node: its keeper's, on the rows of the items its page
-	// references that the call names (callRows).
+	// Its node: its keeper's, the one whose page references the items
+	// the call names (callRows).
 	node, labels := c.callRows(ctx, k.node, tool, input)
 	if node == "" {
 		node = k.node
@@ -77,7 +77,7 @@ func (c *core) keepCall(ctx context.Context, k keeper, tool string, input map[st
 	return a
 }
 
-// newDemand writes a kept call: on its items' rows when it names some
+// newDemand writes a kept call: on its items when it names some
 // (its labels), else its node's; on its own card, but a run's call on an
 // item its other calls on that item are on.
 func (c *core) newDemand(ctx context.Context, k keeper, node string, labels []itemLabel, tool string, input map[string]any, raw string) accessQuestion {
@@ -133,7 +133,7 @@ func (c *core) sameCallWaiting(node, tool, input string) (accessQuestion, bool) 
 const (
 	keptByBrain = "Pas exécutée pour l'instant : la carte %s la demande à %s. Ne la relance pas et continue, tu restes disponible. S'il dit oui, eriphe-core l'exécute telle quelle et te donne le résultat."
 	keptByRun   = "Pas exécutée maintenant : eriphe-core la garde telle quelle sur la carte %s, que %s verra à la fin de ton tour ; s'il dit oui, elle sera exécutée. N'insiste pas et continue ; dis-le dans ton message final."
-	keptOnRows  = " Elle attend sur les lignes des éléments qu'elle touche."
+	keptOnItems = " Avec celles qui font la même chose à d'autres éléments du nœud, elle forme une seule carte, que le code ne pose sur aucune ligne : elle attend une fois en bas de sa page."
 	keptBlock   = " Pour la placer dans la page du nœud %s là où elle se lit le mieux (sur la ligne de l'élément qu'elle concerne, sous le plan qu'elle valide), écris-y un lien [ses mots](card:%s) ; sinon elle attend en bas de la page."
 )
 
@@ -146,7 +146,7 @@ func (c *core) keptSay(k keeper, a accessQuestion) string {
 	}
 	switch {
 	case len(askItems(a)) > 0:
-		s += keptOnRows
+		s += keptOnItems
 	case a.Node != "":
 		s += fmt.Sprintf(keptBlock, a.Node, ref)
 	}

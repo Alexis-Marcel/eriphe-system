@@ -116,6 +116,27 @@ describe("a card of several calls", () => {
     expect(left?.textContent).toBe("« La lettre » · news@example.orglaissé");
   });
 
+  it("counts the items of the calls ticked, never the calls: six and one are seven", async () => {
+    const say = (n: number) => `Archiver ${n} mail${n > 1 ? "s" : ""}`;
+    shown = {
+      ...pending,
+      text: say(7),
+      choices: [
+        { id: 4, text: "six mails", n: 6, state: "proposed" },
+        { id: 5, text: "un mail", n: 1, state: "proposed" },
+      ],
+      acts: [1, 2, 3, 4, 5, 6, 7].map(say),
+    };
+    await draw("n1");
+    expect(el.querySelector(".a2-proposal-text")?.textContent).toBe(say(7));
+    expect(yes().textContent).toBe(say(7));
+    await act(async () => boxes()[1].click());
+    expect(yes().textContent).toBe(say(6));
+    await act(async () => boxes()[1].click());
+    await act(async () => boxes()[0].click());
+    expect(yes().textContent).toBe(say(1));
+  });
+
   it("one call: no box, its yes says its verb", async () => {
     shown = { ...pending, text: "Archiver 1 mail", verb: "Archiver", choices: [pending.choices![0]], acts: undefined };
     await draw("n1");

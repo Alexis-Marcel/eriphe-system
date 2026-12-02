@@ -24,8 +24,8 @@ func TestFailedYesLeavesThePage(t *testing.T) {
 		t.Fatalf("cards %+v", c.pendingProposals())
 	}
 	ref := proposalRef(cardCalls, calls[0].ID)
-	if rowCards(c, node)["m2"] != ref {
-		t.Fatalf("the card is not on its row: %v", rowCards(c, node))
+	if itemCards(c, node)["m2"] != ref {
+		t.Fatalf("the card does not hold m2: %v", itemCards(c, node))
 	}
 
 	fm.mu.Lock()
@@ -50,8 +50,8 @@ func TestFailedYesLeavesThePage(t *testing.T) {
 	if v := p.Settled[i]; v.Exec != callFailed || v.ExecWhy != callWhyError || !strings.Contains(v.ExecError, "403 Forbidden") || !v.ExecErrorExt {
 		t.Errorf("settled %+v", v)
 	}
-	if card, ok := rowCards(c, node)["m2"]; ok {
-		t.Errorf("the failed card stays on its row: %s", card)
+	if card, ok := itemCards(c, node)["m2"]; ok {
+		t.Errorf("the failed card still asks: %s", card)
 	}
 	if raw, _ := c.nodes.Trace(node); !strings.Contains(string(raw), "Échec") || !strings.Contains(string(raw), "403 Forbidden") {
 		t.Errorf("the trace does not keep why:\n%s", raw)
