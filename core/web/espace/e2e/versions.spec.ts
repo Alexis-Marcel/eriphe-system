@@ -161,7 +161,8 @@ test("pages with 17 versions, two open on a narrow screen", async ({ page, reque
   const mail = page.locator("article.pg").filter({ has: page.locator(".pg-title-tx", { hasText: title }) });
   await expect(mail).toContainText("Le texte de la version 17.");
   // « Mails », which a skill maintains, opened beside it: its ∞ by its title.
-  await page.locator('.gr-node:not(.external) .gr-core[aria-label^="Mails"]').first().click({ modifiers: ["Meta"] });
+  // Clicked as an event: on a narrow screen the bar may lie over it.
+  await page.locator('.gr-node:not(.external) .gr-core[aria-label^="Mails"]').first().dispatchEvent("click", { metaKey: true });
   const mails = page.locator("article.pg").filter({ has: page.locator(".pg-title-tx", { hasText: /^Mails$/ }) });
   await expect(mails).toContainText("Le texte de la version 17.");
   await expect(mails.locator(".pg-maintained")).toBeVisible();

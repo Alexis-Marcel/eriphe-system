@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,12 +58,13 @@ func TestOneNodeOpen(t *testing.T) {
 	}
 }
 
-// run_task with no node works under the turn's node; at the home, at the
-// top; under an archived turn's node, at the top too.
-func TestRunTaskUnderTurnNode(t *testing.T) {
+// run_task with no node works in the turn's node, a node of the user's,
+// and opens none; at the home, it opens its own at the top; when the
+// turn's node is archived, at the top too.
+func TestRunTaskInTurnNode(t *testing.T) {
 	c := nodeCore(t)
 	ctx := context.Background()
-	run := func() nodestore.Summary {
+	run := func() (string, nodestore.Summary) {
 		t.Helper()
 		out, err := c.brainRunTask(ctx, launchRequest{Title: "Recherche", Ask: "Cherche."})
 		if err != nil {
@@ -72,31 +74,35 @@ func TestRunTaskUnderTurnNode(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return sum
+		return out["task"].(string), sum
 	}
-	if sum := run(); sum.Parent != "" {
-		t.Errorf("at the home: under %q", sum.Parent)
+	if _, sum := run(); sum.Parent != "" || sum.Title != "Recherche" {
+		t.Errorf("at the home: %q under %q", sum.Title, sum.Parent)
 	}
 	d, err := c.nodes.Create(nodestore.New{Title: "Vacances", Author: byBrain})
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := d.Node.Meta.ID
+	before, _ := c.nodes.Children(id)
 	c.turnNode(id)
-	sum := run()
-	if sum.Parent != id {
-		t.Errorf("in the turn's node: under %q", sum.Parent)
+	task, sum := run()
+	if sum.ID != id {
+		t.Errorf("in the turn's node: works in %s %q", sum.ID, sum.Title)
 	}
-	if task := c.nodeTasks(sum.ID); len(task) != 1 {
-		t.Fatalf("tasks %v", task)
-	} else if tk, _ := c.store.task(task[0]); tk.About != nodeRef(id) {
+	if after, _ := c.nodes.Children(id); len(after) != len(before) {
+		t.Errorf("a node opened under the turn's: %d children, were %d", len(after), len(before))
+	}
+	if !slices.Contains(c.nodeTasks(id), task) {
+		t.Errorf("tasks of the node %v, want %s", c.nodeTasks(id), task)
+	} else if tk, _ := c.store.task(task); tk.About != nodeRef(id) {
 		t.Errorf("about %q", tk.About)
 	}
 	if err := c.nodes.Archive(id, byUser); err != nil {
 		t.Fatal(err)
 	}
-	if sum := run(); sum.Parent != "" {
-		t.Errorf("an archived turn's node: under %q", sum.Parent)
+	if _, sum := run(); sum.Parent != "" || sum.ID == id {
+		t.Errorf("an archived turn's node: %s under %q", sum.ID, sum.Parent)
 	}
 }
 

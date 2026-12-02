@@ -72,7 +72,7 @@ func taskNodesTools() []string {
 }
 
 // nodesInstruction is what a worker with a node is told of it.
-const nodesInstruction = "You work in a node of your own on Eriphe's graph, with the tools of " + nodesServer + ": your node is your work; the graph is your context: read what you need (node_read, node_find). Write your result in your node as you go (node_write, node_edit, node_append); what belongs in another node where you work (the node you work for, one linked to it), write it there. Say where you are with progress. Your final message is kept whole in the node's trace."
+const nodesInstruction = "You work in a node of Eriphe's graph, with the tools of " + nodesServer + ": your node is the user's page of what you work on; the graph is your context: read what you need (node_read, node_find). Write your result in your node as you go (node_write, node_edit, node_append), so that its page says where things stand: keep what is there and still true, it is the user's note. A result that is a thing of its own (a research, a study, a part that will last) gets its own node: open it under yours (node_open), write it there, and link it from your page with a line. What belongs in another node where you work (one linked to yours), write it there. Never open a node that repeats yours. Say where you are with progress. Your final message is kept whole in the node's trace."
 
 type nodeReadIn struct {
 	ID       string `json:"id,omitempty" jsonschema:"a node's id (node_find gives it); leave it out for your own node"`
