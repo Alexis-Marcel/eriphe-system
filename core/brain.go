@@ -39,6 +39,13 @@ const taskEndedEvent = "La tâche %s (appareil %s) est maintenant %s."
 // notifyBrain queues an event for the brain when a worker task changes state
 // in a way that may need it.
 func (c *core) notifyBrain(id, state string) {
+	if state == stateIdle && c.waitsForSteps(id) {
+		// It sleeps until its steps wake it: it opened them, it hears of
+		// them (node_steps_opener.go). Its turn is not judged: its contract
+		// holds once the work is done, not before; the brain is not told.
+		c.taskNodeMoved(id, state)
+		return
+	}
 	var outcome turnOutcome
 	if state == stateIdle {
 		if t, err := c.store.task(id); err == nil && t.Kind == "worker" {

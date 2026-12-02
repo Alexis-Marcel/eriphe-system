@@ -299,13 +299,13 @@ func TestSettleAcceptDropReplan(t *testing.T) {
 	if _, err := c.settleStep(ctx, parent, ids["b"], settleReplan, "Autre chemin."); err == nil {
 		t.Error("a replan without its steps")
 	}
-	if _, err := c.replan(ctx, parent, ids["b"], "Autre chemin.", []stepSpec{{Key: "b2", Title: "B autrement", Prompt: "Fais B autrement.", After: []string{ids["c"]}}}, nil); err == nil {
+	if _, err := c.replan(ctx, parent, ids["b"], "Autre chemin.", []stepSpec{{Key: "b2", Title: "B autrement", Prompt: "Fais B autrement.", After: []string{ids["c"]}}}, stepOpener{author: byBrain}); err == nil {
 		t.Error("a new step after one the replan drops")
 	}
 	if stepNow(t, c, ids["b"]).Status != stepRunning || stepNow(t, c, ids["c"]).Status != stepWaiting {
 		t.Fatal("a refused replan dropped steps")
 	}
-	note, err := c.replan(ctx, parent, ids["b"], "Autre chemin.", []stepSpec{{Key: "b2", Title: "B autrement", Prompt: "Fais B autrement.", After: []string{ids["a"]}}}, nil)
+	note, err := c.replan(ctx, parent, ids["b"], "Autre chemin.", []stepSpec{{Key: "b2", Title: "B autrement", Prompt: "Fais B autrement.", After: []string{ids["a"]}}}, stepOpener{author: byBrain})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +529,7 @@ func TestFinalCheck(t *testing.T) {
 		t.Fatalf("after the second check: %+v", w)
 	}
 	// A replan on the work itself adds steps, after those it keeps: it runs again.
-	if _, err := c.replan(ctx, parent, "", "Une page de plus.", []stepSpec{{Key: "faq", Title: "FAQ", Prompt: "Écris la FAQ.", After: []string{ids["page"]}}}, nil); err != nil {
+	if _, err := c.replan(ctx, parent, "", "Une page de plus.", []stepSpec{{Key: "faq", Title: "FAQ", Prompt: "Écris la FAQ.", After: []string{ids["page"]}}}, stepOpener{author: byBrain}); err != nil {
 		t.Fatal(err)
 	}
 	if w, _ = c.work(parent); w.State != workRunning {

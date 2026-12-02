@@ -123,7 +123,7 @@ func registerNodeTools(s *mcp.Server, c *core) {
 			id, step, outcome := strings.TrimSpace(in.ID), strings.TrimSpace(in.Step), strings.ToLower(strings.TrimSpace(in.Outcome))
 			c.turnNode(id)
 			if outcome == settleReplan {
-				note, err := c.replan(ctx, id, step, strings.TrimSpace(in.Note), in.Steps, c.turnTaint())
+				note, err := c.replan(ctx, id, step, strings.TrimSpace(in.Note), in.Steps, stepOpener{author: byBrain, tainted: c.turnTaint()})
 				return map[string]any{"note": note}, err
 			}
 			note, err := c.settleStep(ctx, id, step, outcome, in.Note)

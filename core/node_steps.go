@@ -754,6 +754,7 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 		c.setWork(parent, map[string]any{"budget": budget})
 	}
 	keys := slices.Sorted(maps.Keys(ids))
+	c.noteWorkOpener(parent, by) // node_steps_opener.go
 	c.traceWork(parent, fmt.Sprintf("Étapes ouvertes par %s : %s.", by.author, strings.Join(keys, ", ")), strings.Join(by.tainted, ", "))
 	c.advanceLocked(ctx, parent)
 	return ids, failed
@@ -1034,9 +1035,13 @@ func (c *core) stopStepTask(ctx context.Context, task string) {
 	}
 }
 
-// wakeForWork wakes the brain for an exception of a work: an event of
-// the conversation, taint what its words make the turn that reads it.
+// wakeForWork wakes whoever opened a work for its exception: the task
+// that opened it, by a message (node_steps_opener.go), else the brain, by
+// an event of the conversation; taint is what its words make the reader.
 func (c *core) wakeForWork(parent, text string, taint []string) {
+	if c.wakeOpener(parent, text, taint) {
+		return
+	}
 	c.nodeEvent(parent, text, false, taint...)
 }
 
@@ -1065,6 +1070,7 @@ func (c *core) finishWork(ctx context.Context, w work, steps []Step) {
 	if goal == "" {
 		c.setWork(w.Parent, map[string]any{"state": workDone, "spent": int64(w.elapsed(time.Now()) / time.Second), "since": 0})
 		c.traceWork(w.Parent, "Toutes les étapes sont acceptées.", "")
+		c.workDoneWake(w.Parent, "Toutes tes étapes sont acceptées.")
 		return
 	}
 	if err := c.startFinal(w, goal, steps); err != nil {
@@ -1175,6 +1181,7 @@ func (c *core) finalChanged(w work, id, state string, outcome turnOutcome) {
 	if proven(r) {
 		c.setWork(w.Parent, map[string]any{"state": workDone, "spent": int64(w.elapsed(time.Now()) / time.Second), "since": 0})
 		c.traceWork(w.Parent, "Objectif vérifié par un agent neuf : "+r.verdict(), strings.Join(taint, ", "))
+		c.workDoneWake(w.Parent, "Toutes tes étapes sont acceptées et un agent neuf a vérifié l'objectif : "+r.verdict()+".")
 		return
 	}
 	why := state
@@ -1260,11 +1267,11 @@ func (c *core) traceDrop(st Step, gone []string, words, note string) {
 	}
 }
 
-// replan is the brain's new plan for a work: the step named and the
-// steps after it are dropped (none for no step), and the steps given are
-// opened in their place, by the brain, tainted by its turn. A plan
-// refused changes nothing.
-func (c *core) replan(ctx context.Context, parent, step, note string, specs []stepSpec, taint []string) (string, error) {
+// replan is a new plan for a work, by the brain or the task that opened
+// it (node_steps_opener.go): the step named and the steps after it are
+// dropped (none for no step), and the steps given are opened in their
+// place, by its author, tainted as it is. A plan refused changes nothing.
+func (c *core) replan(ctx context.Context, parent, step, note string, specs []stepSpec, by stepOpener) (string, error) {
 	if len(specs) == 0 {
 		return "", errors.New("replan gives the new steps: steps")
 	}
@@ -1304,14 +1311,14 @@ func (c *core) replan(ctx context.Context, parent, step, note string, specs []st
 		return "", err
 	}
 	for _, sp := range plan {
-		if err := c.checkStepRequest(sp, taint); err != nil {
+		if err := c.checkStepRequest(sp, by.tainted); err != nil {
 			return "", err
 		}
 	}
 	if step != "" {
 		c.traceDrop(st, c.dropStep(ctx, st), "abandonnée pour un nouveau plan", note)
 	}
-	ids, err := c.openStepsLocked(ctx, parent, specs, 0, stepOpener{author: byBrain, tainted: taint})
+	ids, err := c.openStepsLocked(ctx, parent, specs, 0, by)
 	if err != nil {
 		return "", err
 	}
