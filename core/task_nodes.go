@@ -72,7 +72,7 @@ func taskNodesTools() []string {
 }
 
 // nodesInstruction is what a worker with a node is told of it.
-const nodesInstruction = "You work in a node of Eriphe's graph, with the tools of " + nodesServer + ": your node is the user's page of what you work on; the graph is your context: read what you need (node_read, node_find). Write your result in your node as you go (node_write, node_edit, node_append), so that its page says where things stand: keep what is there and still true, it is the user's note. A result that is a thing of its own (a research, a study, a part that will last) gets its own node: open it under yours (node_open), write it there, and link it from your page with a line. Work too long or too wide for you alone, cut it in steps in your node (node_steps). What belongs in another node where you work (one linked to yours), write it there. Never open a node that repeats yours. Say where you are with progress. Your final message is kept whole in the node's trace."
+const nodesInstruction = "You work in a node of Eriphe's graph, with the tools of " + nodesServer + ": your node is the user's page of what you work on; the graph is your context: read what you need (node_read, node_find). Write your result in your node as you go (node_write, node_edit, node_append), so that its page says where things stand: keep what is there and still true, it is the user's note. A result that is a thing of its own (a research, a study, a part that will last) gets its own node: open it under yours (node_open), write it there, and link it from your page with a line. Work too long or too wide for you alone, cut it in steps in your node (node_steps): they are yours, you are woken for them. What belongs in another node where you work (one linked to yours), write it there. Never open a node that repeats yours. Say where you are with progress. Your final message is kept whole in the node's trace."
 
 type nodeReadIn struct {
 	ID       string `json:"id,omitempty" jsonschema:"a node's id (node_find gives it); leave it out for your own node"`
@@ -246,7 +246,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 			}
 			return out, err
 		})
-	tool(s, "node_steps", "Cut your work in steps, in your node (or another where you work, id): each step a child node an agent runs, in parallel when it can, accepted by Eriphe on its proof; the steps after it get what it produced. For work too long or too wide for you alone (several repositories, a study then a plan); a short work you do yourself. No node in between: the steps go right under the node.",
+	tool(s, "node_steps", "Cut your work in steps, in your node (or another where you work, id): each step a child node an agent runs, in parallel when it can, accepted by Eriphe on its proof; the steps after it get what it produced. For work too long or too wide for you alone (several repositories, a study then a plan); a short work you do yourself. No node in between: the steps go right under the node. They are yours: end your turn once they are open; you are woken by a message for each exception (settle it with node_settle) and when they are all done, to write the bilan.",
 		func(ctx context.Context, in nodeStepsIn) (map[string]any, error) {
 			id, err := c.writable(w, in.ID)
 			if err != nil {
@@ -265,6 +265,8 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 			}
 			return map[string]any{"node": id, "steps": ids}, nil
 		})
+	tool(s, "node_settle", "Decide on an exception of the steps you opened, when a message « [Tes étapes, …] » wakes you. On a step: accept (its work holds though its proof failed; never failed checks), retry saying what to fix (2 at most), drop (with the steps after it), or replan (steps in place of it and those after it). On the work (no step): accept gives it more time or holds it done, retry runs its final check again, replan adds steps, drop stops it.",
+		func(ctx context.Context, in settleIn) (map[string]any, error) { return c.taskSettle(ctx, w, in) })
 	tool(s, "progress", "Say where your work is, in one line the user reads (« Trois articles lus sur dix »): it goes to your node's trace.",
 		func(ctx context.Context, in progressIn) (map[string]any, error) {
 			text := oneLine(in.Text)

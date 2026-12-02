@@ -61,6 +61,9 @@ func (c *core) notifyBrain(id, state string) {
 	if c.skillTaskChanged(id, state, outcome) {
 		return // a triggered skill's: it tells the user itself (skill_runs.go)
 	}
+	if state == stateIdle && c.waitsForSteps(id) {
+		return // it sleeps until its steps wake it: it opened them, it hears of them (node_steps_opener.go)
+	}
 	c.pushTaskEnded(id, state) // and on the user's devices (push.go)
 	if c.stepTaskChanged(id, state, outcome) {
 		return // a step's: the brain hears of it only as an exception (node_steps.go)
