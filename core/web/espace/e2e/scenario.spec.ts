@@ -700,7 +700,8 @@ async function home(page: Page) {
       })
       .toBe(true);
     if (left) continue;
-    await x!.click();
+    // Clicked as an event: the graph and the orb re-render round it.
+    await x!.dispatchEvent("click");
     await expect(pages).toHaveCount(n - 1);
   }
 }
