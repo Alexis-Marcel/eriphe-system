@@ -2229,7 +2229,7 @@ turn is not tainted. Its front matter:
 | Key | |
 |---|---|
 | `when` | an event kind of the [journal](#events) (`monitor.new key=mails`, `monitor.changed key=getout-prod`), with filters on its key or payload (`monitor.received key=getout status=firing`), or a payload number compared (`user.returned away_minutes>=180`, `<=` too); or up to 5 kinds, by commas, that share the filters (`monitor.failed, monitor.recovered key=getout-prod`: one skill for one way of reacting, its run says each event's kind); or `time` and a schedule (`time weekdays 08:00`, `time every 2h 08:00-20:00`, as rules' schedules); or both, the schedule then `;` and the events (`time daily 06:00; user.returned away_minutes>=180`): it runs at its times and on its events |
-| `every` | batching, 5m to 1d: the period starts with the first event waiting; then one task gets all of them. Without it, at once |
+| `every` | batching, 5m to 1d: the period starts with the first event waiting; then one task gets all of them. Without it, at once. The user's gestures in its `node` (a card decided there) never wait for it: they run it once they pause (10 s) |
 | `model` | the agent of its tasks (Settings → Agents); the default one otherwise. Any skill's, with or without `when` ([Skills](#skills)) |
 | `tools` | the catalog servers its tasks are lent (10 at most); each call still goes through the grid. Any skill's |
 | `repos` | its repositories, `owner/name`, by commas or a list (10 at most): its runs' steps may borrow them, a clean run's step on them starting without a card ([Work in steps](#work-in-steps-node_stepsgo)); a run itself is not lent them. Any skill's |

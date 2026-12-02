@@ -491,3 +491,28 @@ func TestWriteSkill(t *testing.T) {
 		t.Fatalf("card fields %+v", fields)
 	}
 }
+
+// The user's gesture in a skill's node (a yes on its card) runs it once
+// the gestures pause, whatever its period; its events from the mailbox
+// still wait for their period.
+func TestSkillGestureSkipsPeriod(t *testing.T) {
+	c, now := skillCore(t, withGraph(t))
+	home := mustNode(t, c, nodestore.New{Title: "Mes mails"})
+	addTriggered(t, c, "---\nname: tri\ndescription: le tri\nwhen: monitor.new\nevery: 15m\ntools: [monitor]\nnode: "+home+"\n---\nTiens la page.\n")
+	ctx := context.Background()
+	c.emit(journalEvent{Kind: "monitor.new", Key: "perso", Source: "monitor:mails", At: *now})
+	c.emit(journalEvent{Kind: evNodeGesture, Key: nodeRef(home), Source: byUser, At: now.Add(time.Minute), Payload: map[string]any{"node": home, "gesture": "card"}})
+	c.tickSkills(ctx, now.Add(time.Minute+5*time.Second))
+	if rs := runsOfSkill(t, c, "tri"); len(rs) != 0 {
+		t.Fatalf("before the gestures pause: %+v", rs)
+	}
+	c.tickSkills(ctx, now.Add(time.Minute+gestureQuiet))
+	rs := runsOfSkill(t, c, "tri")
+	if len(rs) != 1 || len(rs[0].Events) != 1 || rs[0].Key != nodeRef(home) {
+		t.Fatalf("the gesture's run: %+v", rs)
+	}
+	c.tickSkills(ctx, now.Add(15*time.Minute))
+	if rs := runsOfSkill(t, c, "tri"); len(rs) != 2 {
+		t.Fatalf("the mailbox's run once its period is over: %d runs", len(rs))
+	}
+}
