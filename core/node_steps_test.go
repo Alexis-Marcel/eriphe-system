@@ -694,3 +694,23 @@ func TestNodeStepsInItsNode(t *testing.T) {
 		t.Errorf("steps in a node it may not write: %q", msg)
 	}
 }
+
+// Every tool a task's eriphe-nodes gives is allowed in advance: one left
+// out would ask the user for a permission the task's own work needs.
+func TestTaskNodesToolsAllowed(t *testing.T) {
+	c := graphCore(t)
+	task, err := c.runTask(context.Background(), runRequest{Title: "Étudier", Prompt: "Étudie."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := connectServer(t, c.taskNodesServer(task))
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tl := range tools.Tools {
+		if !slices.Contains(nodesTools, tl.Name) {
+			t.Errorf("%s is not allowed in advance (nodesTools)", tl.Name)
+		}
+	}
+}

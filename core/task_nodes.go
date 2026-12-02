@@ -58,7 +58,7 @@ const (
 // skill_propose is only a task's that follows a skill (skill_propose.go),
 // since only a skill's run's (since.go), the skills' and monitors' tools
 // only a task's that makes skills (skill_maker.go).
-var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "progress", "page_format", "skill_propose", "since",
+var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "progress", "page_format", "skill_propose", "since",
 	"list_skills", "read_skill", "skill_runs", "monitors", "write_skill", "write_monitor", "try_monitor"}
 
 // taskNodesTools are its tools as the task's agent names them: allowed in
