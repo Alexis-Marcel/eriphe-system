@@ -6,15 +6,15 @@ import { rest } from "./rest";
 // TestEspaceScenario: the bilan on top, drawn larger; the mails of two
 // accounts (mail/bilan) as references, the page written after an external
 // read (one sign in the page's head, nothing on its lines); « À traiter »
-// whose rows say the mails, Sam's with its one Oui (a reply its skill
-// drafted, a card on the mail); « À jeter » whose three rows share one
-// card (a trash per mail, folded): a Oui on any answers it. The user reads
-// Sam's mail as a letter with what Oui sends, says yes on the row, says
-// yes to the trash, then enlarges and resizes the page. Seeded at
+// whose rows say the mails; the reply its skill drafted for Sam and « À
+// jeter »'s trashes (a trash per mail, folded into one card, each mail a
+// line with its box) wait once each at the page's foot, never on a row.
+// The user reads Sam's mail as a letter, says yes to the reply, yes to
+// the trash, then enlarges and resizes the page. Seeded at
 // /e2e/bilan, on its own node.
 
 
-test("a page as a bilan: a proposal's Oui, a shared card, an item read as a letter, a page as a window", async ({ page, request }) => {
+test("a page as a bilan: its cards once at the foot, an item read as a letter, a page as a window", async ({ page, request }) => {
   const problems: string[] = [];
   page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
   page.on("pageerror", (e) => problems.push(`page: ${e.message}`));
@@ -37,54 +37,54 @@ test("a page as a bilan: a proposal's Oui, a shared card, an item read as a lett
   await expect(pg.locator(".a2-inline-ext")).toHaveCount(0);
   await expect(pg.getByText("extérieur", { exact: true })).toHaveCount(0);
 
-  // « À traiter »: Sam's row with its one yes, its verb.
+  // « À traiter »: the rows say the mails, no card on any; the reply its
+  // skill drafted for Sam and the trash of « À jeter » wait once each, at
+  // the page's foot.
   const rows = pg.locator(".md-item");
   const todo = rows.filter({ hasText: "Devis terrasse" });
   const lease = rows.filter({ hasText: "Avenant au bail" });
   await expect(todo).toHaveCount(1);
-  await expect(todo.locator(".a2-inline-yes")).toHaveText("Envoyer");
-  await expect(todo.locator(".a2-inline-yes")).toHaveAttribute("title", "Envoyer la réponse · « Devis terrasse » · Sam");
-  await expect(lease.locator(".a2-inline-yes")).toHaveCount(0);
-  await expect(pg.locator(".pg-foot")).toHaveCount(0); // the cards are on their rows, not at the foot
+  await expect(rows.locator(".a2-inline, .a2-proposal")).toHaveCount(0);
+  const cards = pg.locator(".pg-foot .a2-proposal");
+  await expect(cards).toHaveCount(2);
+  const reply = cards.filter({ hasText: "Envoyer la réponse" });
+  await expect(reply.locator(".a2-proposal-text")).toHaveText("Envoyer la réponse · « Devis terrasse » · Sam");
+  await expect(reply).toContainText("tu peux lancer la commande");
   await shots(page, "1-bilan");
 
-  // Sam's mail, opened: a letter, then what Oui sends, the reply itself.
+  // Sam's mail, opened: a letter, and no card with it.
   await todo.locator(".md-title").click();
   const read = todo.locator(".a2-read");
   await expect(read.locator(".a2-read-from")).toContainText("Sam");
   await expect(read.locator(".a2-read-addr")).toHaveText("sam@example.org");
   await expect(read.locator(".a2-read-title")).toHaveText("Devis terrasse");
   await expect(read.locator(".a2-read-text")).toContainText("Peux-tu me dire avant vendredi");
-  const onYes = read.locator(".a2-onyes");
-  await expect(onYes.locator(".a2-onyes-kicker")).toHaveText("Si tu acceptes");
-  await expect(onYes.locator("figcaption")).toHaveText("Texte");
-  await expect(onYes.locator(".a2-onyes-text")).toContainText("tu peux lancer la commande");
-  await expect(read.locator("summary")).toHaveText(["détails"]);
+  await expect(read.locator(".a2-inline-yes, .a2-proposal")).toHaveCount(0);
   await expect(read.locator(".a2-taint")).toHaveCount(0); // the page's head says it
   await shots(page, "2-mail-opened");
   await todo.locator(".md-title").click();
   await expect(read).toHaveCount(0);
 
-  // Its Oui on the row: the reply goes, the row says it is done.
-  await todo.locator(".a2-inline-yes").first().click();
+  // The reply's Oui: it goes, its card leaves.
+  await reply.locator(".a2-proposal-actions .a2-button-primary").click();
   await expect.poll(async () => (await (await request.get("/e2e/tools")).json()).replied).toEqual(["a1"]);
-  await expect(todo.locator(".a2-inline-yes")).toHaveCount(0);
+  await expect(reply).toHaveCount(0);
   await expect(lease).toHaveCount(1);
 
-  // « À jeter »: three rows share one card, each says how many share it;
-  // a Oui on any of them answers it: the three mails go.
-  const junk = rows.filter({ has: page.locator('.a2-inline-shared') });
-  await expect(junk).toHaveCount(3);
-  await expect(junk.first().locator(".a2-inline-shared")).toContainText("3");
-  await expect(junk.first().locator(".a2-inline-yes")).toHaveText("Mettre 3 mails à la corbeille");
-  await shots(page, "3-shared");
-  await junk.first().locator(".a2-inline-yes").click();
+  // « À jeter »: its three trashes are one card, once, each mail a line
+  // with its box; its sentence and its Oui say the three.
+  const junk = cards.filter({ hasText: "Mettre 3 mails à la corbeille" });
+  await expect(junk).toHaveCount(1);
+  await expect(junk.locator(".a2-proposal-choices input[type=checkbox]")).toHaveCount(3);
+  await expect(junk.locator(".a2-proposal-actions .a2-button-primary")).toHaveText("Mettre 3 mails à la corbeille");
+  await shots(page, "3-folded");
+  await junk.locator(".a2-proposal-actions .a2-button-primary").click();
   // Its own calls, each as it was kept: the test core is shared with the
   // other files (view-calls.spec.ts trashes too).
   const mine = (all: string[]) => all.filter((x) => /:[aij]\d/.test(x)).sort();
   await expect.poll(async () => mine((await (await request.get("/e2e/tools")).json()).trashed)).toEqual(["perso:j1", "perso:j2", "perso:j3"]);
-  // Decided, the rows ask nothing more.
-  await expect(pg.locator(".a2-inline-yes")).toHaveCount(0);
+  // Decided, nothing asks any more.
+  await expect(pg.locator(".pg-foot")).toHaveCount(0);
   await shots(page, "5-after-actions");
 
   // The ⋯ menu: what was decided.

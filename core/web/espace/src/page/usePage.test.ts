@@ -5,19 +5,19 @@ import { concerns } from "./usePage";
 const card = (ref: string): ProposalView => ({ ref, card: 1, state: "pending", text: ref, verb: "Faire" });
 
 // A page as eriphe-core sends it: a card at its foot, one decided, a card
-// a card: link places, a card on an item's row.
+// a card: link places.
 const page = {
   node: { id: "n1" },
   cards: [card("card:1")],
   settled: [card("card:2")],
   placed: ["card:3"],
-  items: [{ line: 3, label: "m1", text: "Le mail", id: "m", card: "card:4" }],
+  items: [{ line: 3, label: "m1", text: "Le mail", id: "m" }],
 } as unknown as NodePage;
 
 describe("a page reads itself again", () => {
   it("only when proposals it shows, or its node's cards, moved", () => {
     const moved = (refs: string[], more: { nodes?: string[]; all?: boolean } = {}) => ({ n: 1, refs, ...more });
-    for (const ref of ["card:1", "card:2", "card:3", "card:4"]) expect(concerns(moved([ref]), "n1", page), ref).toBe(true);
+    for (const ref of ["card:1", "card:2", "card:3"]) expect(concerns(moved([ref]), "n1", page), ref).toBe(true);
     // a new card of its node, in no page yet
     expect(concerns(moved(["card:9"], { nodes: ["n1"] }), "n1", null)).toBe(true);
     // the stream fell behind: everything

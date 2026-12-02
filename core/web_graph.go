@@ -199,10 +199,9 @@ type nodePage struct {
 	// ticks are this body's, as nodefile.ReadPage counts them).
 	Body string `json:"body"`
 	// Items are the body's references to catalog servers' items, each
-	// where it is written, with the card that waits on it (page_items.go);
-	// Placed the cards its lines carry (on an item's row, or where a
-	// card: link places one): their place, not the foot. Go places
-	// them; the page draws them there.
+	// where it is written, with the item as a waiting call read it
+	// (page_items.go); Placed the cards its card: lines place: their
+	// place, not the foot. Code places no card on a row by itself.
 	Items  []pageItem `json:"items"`
 	Placed []string   `json:"placed"`
 	// Cards: those that still ask, at its foot (but those placed);
@@ -373,7 +372,7 @@ func (w *web) nodePageOf(id string, version int, lang string) (nodePage, error) 
 		pg := nodefile.ReadPage(body)
 		names = append(names, embedNames(pg.Blocks)...)
 		p.Items = c.pageItems(id, pg)
-		p.Placed = c.pagePlaced(id, pg, p.Items)
+		p.Placed = c.pagePlaced(id, pg)
 	}
 	if found, err := c.nodes.Resolve(id, names); err == nil {
 		for name, x := range found {

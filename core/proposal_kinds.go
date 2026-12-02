@@ -102,7 +102,7 @@ func init() {
 				}
 				return ""
 			},
-			decided: func(c *core, id int64, _ bool, _ string) { c.itemCardMoved(id) }}, // its item's row
+			decided: func(c *core, id int64, _ bool, _ string) { c.itemCardMoved(id) }}, // its items settled
 		cardMonitor: {read: (*core).monitorProposal, waiting: (*core).proposedMonitors, outcome: told("la surveillance tourne", "elle est écartée"), // monitors.go
 			decides: func(c *core, _ context.Context, id int64, yes bool) error { return c.decideMonitor(id, yes) }},
 	}

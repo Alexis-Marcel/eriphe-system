@@ -1,14 +1,14 @@
 import { useContext, useEffect, useState } from "react";
 import { Icon as IconView } from "../a2ui/icons";
 import { Markdown as MarkdownView } from "../a2ui/markdown";
-import { HomeNode, useMoved, useProposals, type ProposalView } from "../a2ui/proposals";
+import { HomeNode, useMoved, useProposals, yesWord, type ProposalView } from "../a2ui/proposals";
 import { stillAsks } from "../data/api";
 import { useWords } from "../i18n";
 
 // Card draws one proposal of Eriphe's, read from eriphe-core by its ref
 // (kind:id), and again when it moved: code's own, never a block's (no
 // component of the catalog says yes). Its one Oui and its discreet ✕
-// answer that proposal's card, as anywhere else (its row, a channel, a
+// answer that proposal's card, as anywhere else (its card: line, a channel, a
 // word). A card of several calls lists each with a box, all ticked: Oui
 // runs those ticked, refuses the others, and says what it does for them.
 // On its own node's page (HomeNode: the page's node, code's), where it
@@ -57,7 +57,7 @@ export function Card({ refText, surface }: { refText: string; surface: string })
       live = false;
     };
   }, [src, ref]);
-  // Answered elsewhere (its row, a channel, another page): read again.
+  // Answered elsewhere (a channel, another page): read again.
   const moved = useMoved(src, [ref]);
   useEffect(() => {
     if (!moved) return;
@@ -119,7 +119,7 @@ export function Card({ refText, surface }: { refText: string; surface: string })
     p.from
   );
   const from = p.from && (p.node ? <a href={`/espace?open=node-${p.node}`}>{said}</a> : said);
-  const yesWord = choosing && p.acts && count > 0 ? p.acts[Math.min(count, p.acts.length) - 1] : p.verb;
+  const yes = yesWord(p, left);
   const raw = (p.fields ?? []).filter((f) => f.detail && f.raw);
   const details = Boolean(p.fields?.some((f) => f.detail) || (home && (aside || p.from || (pending && p.yes))));
   const icon = pending ? "star" : "clock";
@@ -209,7 +209,7 @@ export function Card({ refText, surface }: { refText: string; surface: string })
       {pending && (
         <div className="a2-proposal-actions">
           <button type="button" className={`btn a2-button a2-button-primary${busy === "yes" ? " is-busy" : ""}`} disabled={!!busy || (choosing && count === 0)} aria-busy={busy === "yes"} onClick={() => answer(true)}>
-            {yesWord}
+            {yes}
           </button>
           <button
             type="button"

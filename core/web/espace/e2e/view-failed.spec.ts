@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 // page of the mailbox (/e2e/courrier) is open; the user says « supprime
 // ces 2 »; the scripted brain calls mail/trash on two rows, whose trash
 // now answers with an error (/e2e/trash-fails). Oui: nothing is trashed;
-// the card is decided, so it leaves its rows and the page's foot; the
+// the card, once at the page's foot, is decided, so it leaves it; the
 // page's ⋯ menu lists it under « Déjà décidé », failed, with the tool's
 // own words; the orb says the failure in plain words. No Retry button.
 
@@ -30,13 +30,13 @@ test("a failed yes leaves the page; the ⋯ menu keeps why, the orb says it", as
     await pg.locator(".md-p").first().click(); // the bar talks to it
     await input.fill("supprime ces 2");
     await input.press("Enter");
-    const colis = rows.filter({ hasText: "Votre colis est arrivé" });
-    await expect(colis.locator(".a2-inline-yes")).toBeVisible();
-    await colis.locator(".a2-inline-yes").click();
+    const card = pg.locator(".pg-foot .a2-proposal");
+    await expect(card.locator(".a2-proposal-actions .a2-button-primary")).toBeVisible();
+    await card.locator(".a2-proposal-actions .a2-button-primary").click();
 
     // The orb says what came of it, in plain words.
     await expect(page.locator(".orb-say.on, .orb-line")).toContainText("Échec : le serveur du courrier a refusé");
-    // Nothing went; the card left the rows, and is at no foot.
+    // Nothing went; the card left the foot.
     expect((await (await request.get("/e2e/tools")).json()).trashed).not.toContain("perso:c2,c4");
     await expect(rows).toHaveCount(4);
     await expect(pg.locator(".a2-inline-yes")).toHaveCount(0);

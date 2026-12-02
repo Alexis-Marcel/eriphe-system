@@ -30,7 +30,9 @@ import (
 // references its change ([c1]: eriphe-catalog:<id>), an item of
 // eriphe-catalog's (page_items.go): each change is a call of
 // catalog_accept kept on that item (reviewCards), all folded into one
-// card: its Oui accepts them all; a row's ✕ refuses that one. No message
+// card that code places once, under the page's lead (a card: line), never
+// on a change's row: each change a line with a box, its Oui accepts those
+// ticked and refuses those unticked; its Non refuses them all. No message
 // tells the brain: the node waits for the user while its card waits, as
 // any node does, and rests when none does.
 //
@@ -47,7 +49,8 @@ import (
 //     about: accepting one pins that very definition; one the server
 //     changed again since is a new change, and an id no longer waiting
 //     does nothing.
-//   - Refused (its row's ✕, or the card's), a change no longer waits: the tool stays
+//   - Refused (unticked on the card's Oui, or the card's Non), a change
+//     no longer waits: the tool stays
 //     held (a new or changed one) or its pin stays (one dropped); the
 //     server's page still shows it held, and accepting the server there
 //     accepts it too (its card, waiting on nothing, is withdrawn). A later
@@ -520,8 +523,8 @@ func (c *core) toolsMoved(string) {
 }
 
 // cardsMovedOn is a card on items of node that moved: « Outils à revoir »
-// follows its own (a row's ✕ refuses its change); another node's skill
-// follows them (itemCardMoved).
+// follows its own (a change refused, its card's line written again);
+// another node's skill follows them (itemCardMoved).
 func (c *core) cardsMovedOn(node string) {
 	if node != "" && node == c.store.get(reviewNodeKey) {
 		c.toolsMoved("")
@@ -531,9 +534,10 @@ func (c *core) cardsMovedOn(node string) {
 // reviewMu makes one refresh of « Outils à revoir » at a time.
 var reviewMu sync.Mutex
 
-// refreshToolReview follows the changes waiting: the user's ✕ said since,
-// a card for each new change, and the page as code writes it now (a new
-// version, by code, when it differs).
+// refreshToolReview follows the changes waiting: the user's no said
+// since, a card for each new change, and the page as code writes it now,
+// its card's line under its lead (a new version, by code, when it
+// differs).
 func (c *core) refreshToolReview() {
 	reviewMu.Lock()
 	defer reviewMu.Unlock()
@@ -546,10 +550,13 @@ func (c *core) refreshToolReview() {
 	if err != nil {
 		return
 	}
+	lang := c.userLang()
+	chs := c.toolChanges(lang)
+	body := reviewPage(lang, chs, c.reviewCardRefs(id, chs))
 	_, err = c.nodes.Change(id, d.Version.Hash, nodeByCode, func(n *nodefile.Node) error {
 		was, _ := n.Bytes()
 		n.Meta.External = true // the servers' words
-		if err := n.AuthorBody(reviewPage(c.userLang(), c.toolChanges(c.userLang()))); err != nil {
+		if err := n.AuthorBody(body); err != nil {
 			return err
 		}
 		if now, _ := n.Bytes(); bytes.Equal(was, now) {
@@ -577,7 +584,7 @@ func (c *core) ensureToolReview() (string, error) {
 		}
 	}
 	lang := c.userLang()
-	d, err := c.nodes.Create(nodestore.New{Title: tr(lang, "review.title"), Description: reviewDescription, Body: reviewPage(lang, nil),
+	d, err := c.nodes.Create(nodestore.New{Title: tr(lang, "review.title"), Description: reviewDescription, Body: reviewPage(lang, nil, nil),
 		External: true, TitleTrusted: true, OpenedBy: &nodefile.Origin{By: nodefile.OpenedEriphe}, Author: nodeByCode})
 	if err != nil {
 		return "", err
@@ -591,17 +598,22 @@ func (c *core) ensureToolReview() (string, error) {
 // errSameBody is a write that would change nothing.
 var errSameBody = errors.New("the same body")
 
-// reviewPage is « Outils à revoir »'s page, in lang's words: its lead, then
-// the changes waiting, by server (a heading over its first), a line each
-// (what changed and what the tool does now, marked when risky) that
-// references its change, only what changed under it. The words are the
-// servers': escaped, never a link of their own, and the node is external.
-func reviewPage(lang string, chs []toolChange) string {
+// reviewPage is « Outils à revoir »'s page, in lang's words: its lead,
+// the card that waits on the changes (cards, by ref: most often one) on a
+// line of its own, then the changes waiting, by server (a heading over its
+// first), a line each (what changed and what the tool does now, marked
+// when risky) that references its change, only what changed under it. The
+// words are the servers': escaped, never a link of their own, and the
+// node is external. The card's line is code's, its words too.
+func reviewPage(lang string, chs []toolChange, cards []string) string {
 	var b strings.Builder
 	b.WriteString(tr(lang, "review.lead") + "\n")
 	if len(chs) == 0 {
 		b.WriteString("\n" + tr(lang, "review.empty") + "\n")
 		return b.String()
+	}
+	for _, ref := range cards {
+		fmt.Fprintf(&b, "\n[%s](card:%s)\n", tr(lang, "review.card"), ref)
 	}
 	var refs []string
 	for i, ch := range chs {
@@ -623,12 +635,13 @@ func reviewPage(lang string, chs []toolChange) string {
 	return b.String()
 }
 
-// reviewCards keeps a card on each change waiting, on its row of « Outils
-// à revoir »: a call of catalog_accept on that change alone, kept for the
-// user's yes like any card on an item (item_cards.go), the calls of the
-// changes folded into one card (call_fold.go): its Oui accepts them all,
-// a row's ✕ refuses that row's. A call the user refused (the card's ✕,
-// or a row's) refuses its change; a card holding a change that waits no
+// reviewCards keeps a call on each change waiting in « Outils à revoir »:
+// catalog_accept on that change alone, kept for the user's yes like any
+// call on an item (item_cards.go), the calls of the changes folded into
+// one card (call_fold.go), shown once under the page's lead: its Oui
+// accepts the changes ticked and refuses those unticked. A call the user
+// refused (unticked, or the card's Non) refuses its change; a card
+// holding a change that waits no
 // more (accepted in Réglages, its server gone) is withdrawn, never read
 // as a no, and the changes it held still waiting get a card again. Called
 // each time the page is written: its cards follow it.
@@ -675,8 +688,26 @@ func (c *core) reviewCards(ctx context.Context) {
 	}
 }
 
-// reviewAsks are the calls kept on « Outils à revoir »'s rows, the newest
-// of each change.
+// reviewCardRefs are the cards that wait on the changes listed, each once,
+// in the changes' order: most often the one card they fold into, which
+// the page places under its lead.
+func (c *core) reviewCardRefs(node string, chs []toolChange) []string {
+	newest := c.reviewAsks(node)
+	var out []string
+	for _, ch := range chs {
+		a, ok := newest[ch.ID]
+		if !ok || a.State != startProposed {
+			continue
+		}
+		if ref := proposalRef(cardCalls, a.Batch); !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// reviewAsks are the calls kept on « Outils à revoir »'s changes, the
+// newest of each change.
 func (c *core) reviewAsks(node string) map[string]accessQuestion {
 	newest := map[string]accessQuestion{}
 	for _, a := range c.asksWhere(`node = ? AND server = ? AND batch != 0 ORDER BY id`, node, reviewServer) {
@@ -686,14 +717,15 @@ func (c *core) reviewAsks(node string) map[string]accessQuestion {
 }
 
 // acceptSays is how a card says a call of catalog_accept: « Accepter les
-// 6 » for the changes its rows list.
+// 6 » for the changes its lines list.
 var acceptSays = map[string]any{
 	"text":  map[string]any{"fr": "Accepter {count}", "en": "Accept {count}"},
 	"items": map[string]any{"fr": []any{"le changement", "les {n}"}, "en": []any{"the change", "all {n}"}},
 	"done":  map[string]any{"fr": []any{"1 accepté", "{n} acceptés"}, "en": []any{"1 accepted", "{n} accepted"}},
 }
 
-// reviewCard makes a change's card: catalog_accept on its id, on its row.
+// reviewCard keeps a change's call: catalog_accept on its id, on its own
+// card until it folds into the others' (call_fold.go).
 func (c *core) reviewCard(node string, ch toolChange) {
 	tool := claudeToolName(reviewServer, "catalog_accept")
 	input := map[string]any{"ids": []string{ch.ID}}
