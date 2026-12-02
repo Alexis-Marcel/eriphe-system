@@ -26,7 +26,7 @@ type launchRequest struct {
 	Ask       string        `json:"ask" jsonschema:"one or two sentences: the user's request as said, or « move this node forward ». Never the node's content: the task starts with its surroundings and reads the graph"`
 	Skill     string        `json:"skill,omitempty" jsonschema:"an approved skill that fits (list_skills): its instructions are the task's method; the tools, repository and model it declares, the defaults (the result says what is lent)"`
 	Node      string        `json:"node,omitempty" jsonschema:"the node it works in, the page of what it is for: it writes its result there, and opens a child itself for a result of its own; empty for this turn's node"`
-	Resources []ResourceRef `json:"resources,omitempty" jsonschema:"what it is lent, as node_open's steps' resources: only what it needs, the least access; given, they replace the skill's"`
+	Resources []ResourceRef `json:"resources,omitempty" jsonschema:"what it is lent: only what it needs, the least access; given, they replace the skill's"`
 	Agent     string        `json:"agent,omitempty" jsonschema:"from list_agents; empty for the skill's model, else the default"`
 	Device    string        `json:"device,omitempty" jsonschema:"empty: the scheduler chooses"`
 	// MakeSkills: the task writes the user's skills and monitors
@@ -34,7 +34,7 @@ type launchRequest struct {
 	MakeSkills bool `json:"make_skills,omitempty" jsonschema:"true for a task that creates or changes the user's skills or monitors: it gets their tools (read them and their runs, try a monitor, propose them on cards); never otherwise"`
 	// Contract: what must be true at the end, for a task that changes
 	// something (contract.go); none for a search or a read.
-	Contract *taskContract `json:"contract,omitempty" jsonschema:"for a task that changes something, as node_open's steps' contract; none for a read. Approval is never in it"`
+	Contract *taskContract `json:"contract,omitempty" jsonschema:"for a task that changes something: what must be true at the end, with its checks; none for a read. Approval is never in it"`
 }
 
 // launchAskMax is the most runes of an ask: a sentence or two, not a prompt.

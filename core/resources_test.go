@@ -261,8 +261,7 @@ func TestTaintedResources(t *testing.T) {
 	}
 }
 
-// Resources are taught once, in node_open's steps; run_task names them
-// there.
+// Resources are taught in run_task, the brain's only way to start work.
 func TestRunTaskSchema(t *testing.T) {
 	c := newCatalogCore(t)
 	cs := connectTo(t, newMCPServer(c))
@@ -276,12 +275,9 @@ func TestRunTaskSchema(t *testing.T) {
 		schemas[tl.Name] = string(raw)
 	}
 	for _, want := range []string{`"resources"`, `"kind"`, `"access"`, "place"} {
-		if !strings.Contains(schemas["node_open"], want) {
-			t.Errorf("node_open's schema lacks %s: %s", want, schemas["node_open"])
+		if !strings.Contains(schemas["run_task"], want) {
+			t.Errorf("run_task's schema lacks %s: %s", want, schemas["run_task"])
 		}
-	}
-	if s := schemas["run_task"]; !strings.Contains(s, `"resources"`) || !strings.Contains(s, "node_open's steps' resources") {
-		t.Errorf("run_task's resources: %s", s)
 	}
 }
 
@@ -308,7 +304,8 @@ func TestSharedShapesCheckedWhole(t *testing.T) {
 			raw, _ := json.Marshal(res.Content)
 			msg = string(raw)
 		}
-		if !strings.Contains(msg, "invalid arguments") {
+		// Refused by code (a shared shape) or by its schema (said in full).
+		if !strings.Contains(msg, "invalid arguments") && !strings.Contains(msg, "unexpected additional properties") {
 			t.Errorf("%s: refused for another reason: %s", name, msg)
 		}
 	}

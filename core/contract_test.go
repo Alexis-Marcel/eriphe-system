@@ -84,8 +84,8 @@ func TestRunTaskContract(t *testing.T) {
 	}
 }
 
-// The contract is taught once, in node_open's steps (the brain's and the
-// workers'); run_task names it there, and neither has approval in it.
+// The contract is taught in run_task, the brain's only way to start work
+// (it opens no steps, #864); neither it nor node_open has approval in it.
 func TestRunTaskContractSchema(t *testing.T) {
 	c := newCatalogCore(t)
 	cs := connectTo(t, newMCPServer(c))
@@ -99,11 +99,14 @@ func TestRunTaskContractSchema(t *testing.T) {
 		schemas[tl.Name] = string(raw)
 	}
 	for _, want := range []string{`"contract"`, `"objective"`, `"checks"`, `"exists"`, `"budget"`, `"attempts"`} {
-		if !strings.Contains(schemas["node_open"], want) {
-			t.Errorf("node_open's schema lacks %s", want)
+		if !strings.Contains(schemas["run_task"], want) {
+			t.Errorf("run_task's schema lacks %s", want)
 		}
 	}
-	if s := schemas["run_task"]; !strings.Contains(s, `"contract"`) || !strings.Contains(s, "node_open's steps' contract") || !strings.Contains(s, "Approval is never in it") {
+	if strings.Contains(schemas["node_open"], `"steps"`) {
+		t.Errorf("the brain's node_open takes steps: %s", schemas["node_open"])
+	}
+	if s := schemas["run_task"]; !strings.Contains(s, "Approval is never in it") {
 		t.Errorf("run_task's contract: %s", s)
 	}
 	for _, name := range []string{"run_task", "node_open"} {

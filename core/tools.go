@@ -262,7 +262,6 @@ func checkWhole(whole *jsonschema.Resolved, raw json.RawMessage) error {
 // its field's description naming the tool that says it. Code checks them
 // whole when it reads the call.
 var sharedShapes = map[string][]reflect.Type{
-	"run_task":    {reflect.TypeFor[taskContract](), reflect.TypeFor[[]ResourceRef]()}, // node_open's steps
-	"node_settle": {reflect.TypeFor[[]stepSpec]()},                                     // node_open's
-	"write_skill": {reflect.TypeFor[writeMonitorIn]()},                                 // write_monitor's
+	"node_settle": {reflect.TypeFor[[]stepSpec]()},     // run_task's contract and resources
+	"write_skill": {reflect.TypeFor[writeMonitorIn]()}, // write_monitor's
 }
