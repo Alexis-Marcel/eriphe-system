@@ -65,7 +65,7 @@ func registerSkillMakerTools(s *mcp.Server, c *core, task string, grant []string
 	registerSkillRunsTool(s, c) // skill_runs (skill_report.go)
 	registerMonitorTools(s, c)  // monitors
 	raise := c.taskRaise(task)
-	tool(s, "write_skill", "Propose one of the user's skills, or a new version of one: know-how followed when asked, or, with when, run by itself as a task in the background, on events or at times, in a node of its own or in its home node, which it maintains. Nothing runs before the user's yes on its card; a version you propose replaces one still waiting. Its runs never talk to the user: a run's last message notifies only when its receipt weighs it (attention, 1 to 5), and its actions wait on cards.",
+	tool(s, "write_skill", "Propose one of the user's skills, or a new version of one: know-how followed when asked, or, with when, run by itself as a task in the background, on events or at times, in a node of its own or in its home node, which it maintains. Nothing runs before the user's yes on its card; a version you propose replaces one still waiting. Its runs never talk to the user: a run's last message notifies only when its receipt weighs it (attention, 1 to 5). A skill that keeps a page proposes its actions as do: lines written where the user should see them (page_format), so its tools include those they name; a call kept for a yes is a permission question, not a way to propose.",
 		func(ctx context.Context, in writeSkillIn) (map[string]any, error) {
 			return c.writeSkill(in, c.taskTaint(task), raise)
 		})

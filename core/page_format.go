@@ -22,7 +22,7 @@ var pageFormat string
 
 // registerPageFormat adds page_format to an MCP server.
 func registerPageFormat(s *mcp.Server) {
-	tool(s, "page_format", "How a node's page is written, in French: a Markdown page whose file holds all it shows; items, references to a tool's items, cards, actions on a heading's items, probable replies, lines that follow events, callouts, line edits. Read it before writing a page.",
+	tool(s, "page_format", "How a node's page is written, in French: a Markdown page whose file holds all it shows; items, references to a tool's items, actions you propose as do: lines (on a heading's items or one item's line), cards, probable replies, lines that follow events, callouts, line edits. Read it before writing a page.",
 		func(ctx context.Context, _ struct{}) (map[string]any, error) {
 			return map[string]any{"format": pageFormat}, nil
 		})
