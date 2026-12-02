@@ -489,7 +489,7 @@ func skillRunPrompt(sk triggeredSkill, home string, events []journalEvent, now t
 	b.WriteString(skillMethod(sk.Name, sk.Manifest) + "\n\n") // task_launch.go
 	if home != "" {
 		fmt.Fprintf(&b, "[tu entretiens le node « %s », ta maison (le but de ce node dit ce qu'on y écrit) : lis-le (node_read), tiens chaque élément sur sa ligne, avec sa référence, sous le titre de son groupe (node_edit, une ligne à la fois ; page_format dit comment), "+
-			"et ouvre un enfant (node_open) pour ce qui demande un travail, un brouillon par exemple ; ce que tu ferais qui change quelque chose attend son oui sur une carte]\n\n", home)
+			"et ouvre un enfant (node_open) pour ce qui demande un travail, un brouillon par exemple ; ce que tu proposes qui change quelque chose s'écrit en ligne `do:`, au bout de la ligne de l'élément ou sous le titre de son lot : le code ne pose aucun bouton]\n\n", home)
 	}
 	if s := skillCanText(sk.Trigger); s != "" {
 		b.WriteString(strings.TrimSpace(s) + "\n\n")

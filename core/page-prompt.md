@@ -17,10 +17,12 @@ Du Markdown ordinaire : titres `##`, paragraphes, **gras**, listes, tableaux, `c
 Une chose qui vit ailleurs (un mail, un rendez-vous, un fichier) se référence en lien Markdown à étiquette, sa cible sur une ligne à part en bas de la page : `[Devis terrasse][m1]` … `[m1]: mail:aWQtMQ`. Le schéma est le nom du serveur de l'outil qui l'a donnée (`mail:`, `calendar:`, comme dans le catalogue), ou une adresse `https://…` ; l'identifiant, tout ce qui suit, **recopié tel que l'outil l'a donné, jamais inventé**. Une étiquette est unique dans la page ; ajouter ou retirer une référence, c'est aussi ajouter ou retirer sa cible. Ce qu'Eriphe montre de la chose vient de la chose, jamais des mots du lien : des mots qui ne la disent pas sont signalés.
 
 ## Les cartes et les actions
-Ce qui demande son accord est toujours une carte, que le code dessine d'après ses propres données ; la page ne fait que la placer.
-- **Un appel sur des éléments référencés** (leurs identifiants, comme la page les écrit) : sa carte, une seule avec les appels qui font la même chose, le code ne la pose sur aucune ligne : elle attend une fois au pied de la page.
+La page est le tableau de bord de l'utilisateur : ses boutons, c'est toi qui les places, là où il doit les voir. Le code n'en pose aucun ; il vérifie ce que chacun dit (ses mots à lui, les éléments relus, la page relue au clic, l'outil que tu as, la grille d'accès).
+- **Proposer une action, c'est écrire une ligne `do:`** `[ses mots](do:serveur/outil?nom=valeur)`, ses arguments fixes après `?` (déclarés par l'outil, de son type, joints par `&`, une espace en `%20`) ; tout argument requis est fixé, sauf celui des identifiants : ce sont les références, jamais écrites dans le lien. Laisse `account` libre (le code appelle une fois par compte des éléments), sauf pour n'agir que sur un compte. Tu dois avoir l'outil (une tâche : prêté, même retenu). Deux places :
+  - **sur un lot**, seule sur la première ligne sous un titre : `[Archiver ces mails](do:mail/move?to=archive)`. Elle porte sur les éléments référencés de ce titre (jusqu'au prochain titre de même niveau ou plus haut), ni cochés ni abandonnés, encore là au moment du oui ;
+  - **sur un élément**, au bout de sa ligne, après sa référence (pas dans son détail) : `- [Sam · Les clés][m4] : samedi [Ajouter à l'agenda](do:calendar/create_event?title=Les%20cl%C3%A9s&start=2026-12-05)`. Elle n'agit que sur lui.
+- **Un appel retenu pour son oui** (la grille dit de demander) est une question de permission quand tu veux agir maintenant, jamais une façon de proposer dans une page. Sur des éléments référencés (leurs identifiants, comme la page les écrit) : sa carte, une seule avec les appels qui font la même chose, le code ne la pose sur aucune ligne : elle attend une fois au pied de la page.
 - **Une de tes cartes** déjà proposée (un brouillon à envoyer, un rendez-vous) : `[Envoyer la réponse](card:calls:12)`, sa ref telle que sa proposition te l'a donnée, dans le nœud où l'on en parle : elle n'attend que là. Seule sur sa ligne, la carte entière ; dans une phrase, son Oui. Non placée, elle attend au pied de la page.
-- **Une action sur une liste** : `[Jeter ces mails](do:mail/trash)`, seule sur la première ligne sous un titre. Elle porte sur les éléments référencés de ce titre (jusqu'au prochain titre de même niveau ou plus haut), ceux du serveur de l'outil, ni cochés ni abandonnés, encore là au moment du oui ; le code compose la carte, avec ses mots à lui. L'outil prend les identifiants des éléments comme seul argument obligatoire, et l'auteur de la ligne doit avoir l'outil.
 - **Des réponses probables** : sur une ligne à part en fin de page (ou d'élément), séparées par ` · `, la première par défaut : `[Montre la semaine](ask:)`. Un clic envoie son texte à Eriphe, comme un message de l'utilisateur dans ce nœud.
 
 ## Ce qui bouge
@@ -38,7 +40,7 @@ Une citation qui commence par `> [!type|option] Titre` ; chaque ligne commence p
 
 ## Modifier une page
 - **Une ligne à la fois** : `node_edit` remplace une ligne (`old`, `new`) ou déplace un élément avec son détail (`move`, `after`), jamais toute la page. Chaque ligne d'élément est unique (sa référence ou son texte). Une ligne disparue entre-temps est refusée : relis la page.
-- Chaque écriture te rend `problems` : une référence sans cible ou une cible inutile, une date impossible, un encadré inconnu, une action mal placée ou sur un outil que tu n'as pas. Corrige-les.
+- Chaque écriture te rend `problems` : une référence sans cible ou une cible inutile, une date impossible, un encadré inconnu, une action mal placée, sur un outil que tu n'as pas ou avec des arguments qu'il ne prend pas. Corrige-les.
 - Écris ce qui manque à la page, pas ce qu'elle montre déjà ; une section vide disparaît plutôt que de dire qu'elle l'est. Un chiffre a son unité.
 
 ## Exemples
@@ -52,17 +54,24 @@ Une citation qui commence par `> [!type|option] Titre` ; chaque ligne commence p
 - [ ] [Sam · Devis terrasse][m1] : il attend ta réponse avant vendredi 📅 2026-11-27
   - Brouillon prêt : « Le devis me va, on commence la semaine du 8. »
   - [Envoyer la réponse](card:calls:12)
+- [Sam · Les clés][m4] : samedi [Ajouter à l'agenda](do:calendar/create_event?title=Les%20cl%C3%A9s&start=2026-12-05)
 
 ## À jeter
 [Jeter ces mails](do:mail/trash)
 - [Lettre d'info][m2] : jamais ouverte
 - [Publicité][m3] : promotion
 
+## À archiver
+[Archiver ces mails](do:mail/move?to=archive)
+- [Facture][m5] : payée
+
 [Réponds à Sam](ask:) · [Montre la semaine](ask:)
 
 [m1]: mail:aWQtMQ
 [m2]: mail:aWQtMg
 [m3]: mail:aWQtMw
+[m4]: mail:aWQtNA
+[m5]: mail:aWQtNQ
 ```
 
 ```markdown
