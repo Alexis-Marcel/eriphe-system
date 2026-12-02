@@ -139,6 +139,7 @@ func (c *core) itemWords(ctx context.Context, server string, ls []itemLabel) {
 			ls[i].Title = truncate(oneLine(out.Title), 200)
 		}
 		ls[i].Detail = truncate(oneLine(cmp.Or(out.From, out.Date)), 200)
+		ls[i].Account = out.Account
 	}
 }
 

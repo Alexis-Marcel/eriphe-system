@@ -46,6 +46,9 @@ type itemLabel struct {
 	// External: read from a server the user does not trust, its words
 	// someone else's: shown marked
 	External bool `json:"external,omitempty"`
+	// Account: the account its read says it is of (itemWords), for a do:
+	// (page_acts.go); not kept.
+	Account string `json:"-"`
 }
 
 // callLabelsMax is the most items one call keeps by name; callLinesMax
@@ -378,6 +381,12 @@ func (c *core) callDetails(a accessQuestion, shown []string, lang string) []card
 	if says == nil {
 		says = &toolSays{}
 	}
+	name := func(k string) string {
+		if n := says.argName(k, lang); n != "" {
+			return n
+		}
+		return paramName(k, props, lang)
+	}
 	ids := map[string]bool{}
 	for _, l := range c.labelsOf(a) {
 		ids[l.ID] = true
@@ -395,7 +404,7 @@ func (c *core) callDetails(a accessQuestion, shown []string, lang string) []card
 		if w == "" {
 			continue
 		}
-		out = append(out, cardField{Name: paramName(k, props, lang), Value: w, Detail: true})
+		out = append(out, cardField{Name: name(k), Value: w, Detail: true})
 	}
 	return append(out, callDetail(a, shown))
 }

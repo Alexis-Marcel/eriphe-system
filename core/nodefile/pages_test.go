@@ -51,7 +51,7 @@ func TestPageFixtures(t *testing.T) {
 				has = func(tool string) bool { return slices.Contains(want.Tools, tool) }
 			}
 			p := ReadPage(string(src))
-			got := pageFixture{Tools: want.Tools, Page: p, Problems: p.Check(has)}
+			got := pageFixture{Tools: want.Tools, Page: p, Problems: p.Check(has, nil)}
 			var buf bytes.Buffer
 			enc := json.NewEncoder(&buf)
 			enc.SetEscapeHTML(false)

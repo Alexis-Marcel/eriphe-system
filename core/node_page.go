@@ -28,8 +28,9 @@ var onLast = writeOn{last: true}
 
 // pageProblems is what is wrong in the page a write made, as its author
 // reads it: nil when nothing is. hasTool tells the tools the author has,
-// for the page's do: links.
-func pageProblems(d *nodestore.Doc, hasTool func(string) bool) []nodefile.Problem {
+// for the page's do: links, whose fixed arguments are checked against
+// their tool's input (doArgsWrong).
+func (c *core) pageProblems(d *nodestore.Doc, hasTool func(string) bool) []nodefile.Problem {
 	if d == nil {
 		return nil
 	}
@@ -37,7 +38,7 @@ func pageProblems(d *nodestore.Doc, hasTool func(string) bool) []nodefile.Proble
 	if err != nil {
 		return nil
 	}
-	if pr := p.Check(hasTool); len(pr) > 0 {
+	if pr := p.Check(hasTool, c.doArgsWrong); len(pr) > 0 {
 		return pr
 	}
 	return nil

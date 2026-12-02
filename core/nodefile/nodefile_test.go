@@ -252,7 +252,7 @@ func TestDocExamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pr := p.Check(func(string) bool { return true }); len(pr) > 0 {
+	if pr := p.Check(func(string) bool { return true }, nil); len(pr) > 0 {
 		t.Errorf("problems %+v", pr)
 	}
 	if len(p.Refs) != 2 || len(p.Links) != 3 {

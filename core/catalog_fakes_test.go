@@ -249,14 +249,14 @@ func (m *fakeMonitor) server() *mcp.Server {
 			m.opened = append(m.opened, name+":"+in.ID)
 			for _, g := range m.got {
 				if g["id"] == in.ID {
-					return nil, map[string]any{"message": map[string]any{"subject": g["subject"], "from": g["from"], "date": "2026-11-04T09:00:00Z", "body": "Le texte de " + in.ID}}, nil
+					return nil, map[string]any{"message": map[string]any{"subject": g["subject"], "from": g["from"], "account": g["account"], "date": "2026-11-04T09:00:00Z", "body": "Le texte de " + in.ID}}, nil
 				}
 			}
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "no such message"}}}, nil, nil
 		}
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "message", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closedWorld},
-		Meta: mcp.Meta{openMetaKey: map[string]any{"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body"}}}, readOne("message"))
+		Meta: mcp.Meta{openMetaKey: map[string]any{"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body", "account": "account"}}}, readOne("message"))
 	// thread reads a message by its id and its folder, both required: no
 	// item is opened by its id alone with it.
 	mcp.AddTool(s, &mcp.Tool{Name: "thread", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closedWorld}},

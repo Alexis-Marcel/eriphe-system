@@ -85,6 +85,40 @@
             "text": "[Pub][m3] : publicité [Envoyer](card:)"
           }
         ]
+      },
+      {
+        "kind": "heading",
+        "line": 16,
+        "end": 16,
+        "level": 2,
+        "text": "Arguments"
+      },
+      {
+        "kind": "paragraph",
+        "line": 17,
+        "end": 17,
+        "text": "[Archiver](do:mail/move?to=archive&to=inbox)"
+      },
+      {
+        "kind": "list",
+        "line": 18,
+        "end": 19,
+        "items": [
+          {
+            "line": 18,
+            "end": 19,
+            "task": " ",
+            "text": "[Relevé][m4] : à garder [Archiver](do:mail/move?to=archive)",
+            "detail": [
+              {
+                "kind": "paragraph",
+                "line": 19,
+                "end": 19,
+                "text": "[Archiver le détail](do:mail/move?to=archive)"
+              }
+            ]
+          }
+        ]
       }
     ],
     "refs": [
@@ -93,21 +127,28 @@
         "target": "mail:aWQtMQ",
         "scheme": "mail",
         "id": "aWQtMQ",
-        "line": 16
+        "line": 21
       },
       {
         "label": "m2",
         "target": "mail:aWQtMg",
         "scheme": "mail",
         "id": "aWQtMg",
-        "line": 17
+        "line": 22
       },
       {
         "label": "m3",
         "target": "mail:aWQtMw",
         "scheme": "mail",
         "id": "aWQtMw",
-        "line": 18
+        "line": 23
+      },
+      {
+        "label": "m4",
+        "target": "mail:aWQtNA",
+        "scheme": "mail",
+        "id": "aWQtNA",
+        "line": 24
       }
     ],
     "uses": [
@@ -128,6 +169,13 @@
         "text": "Pub",
         "line": 14,
         "item": 14
+      },
+      {
+        "label": "m4",
+        "text": "Relevé",
+        "line": 18,
+        "item": 18,
+        "task": " "
       }
     ],
     "links": [
@@ -185,6 +233,31 @@
         "line": 14,
         "item": 14,
         "heading": 12
+      },
+      {
+        "kind": "do",
+        "label": "Archiver",
+        "target": "mail/move?to=archive&to=inbox",
+        "line": 17,
+        "alone": true,
+        "heading": 16
+      },
+      {
+        "kind": "do",
+        "label": "Archiver",
+        "target": "mail/move?to=archive",
+        "line": 18,
+        "item": 18,
+        "heading": 16
+      },
+      {
+        "kind": "do",
+        "label": "Archiver le détail",
+        "target": "mail/move?to=archive",
+        "line": 19,
+        "alone": true,
+        "item": 18,
+        "heading": 16
       }
     ]
   },
@@ -192,17 +265,12 @@
     {
       "line": 1,
       "code": "do-place",
-      "what": "a do: link acts on the references of a heading: on its own line, the first under the heading"
+      "what": "a do: link acts on the references of a heading (alone on its line, the first under the heading) or on those of an item's line (on that line, not in its detail), on a row the reader sees"
     },
     {
       "line": 5,
       "code": "do-place",
-      "what": "a do: link acts on the references of a heading: on its own line, the first under the heading"
-    },
-    {
-      "line": 6,
-      "code": "do-place",
-      "what": "a do: link acts on the references of a heading: on its own line, the first under the heading"
+      "what": "a do: link acts on the references of a heading (alone on its line, the first under the heading) or on those of an item's line (on that line, not in its detail), on a row the reader sees"
     },
     {
       "line": 9,
@@ -218,6 +286,16 @@
       "line": 14,
       "code": "link-target",
       "what": "a card: or on: link names what it places (card:<ref>)"
+    },
+    {
+      "line": 17,
+      "code": "do-arg",
+      "what": "a do: link's fixed arguments are name=value after ?, joined by &, each name once, a space or a parenthesis percent-encoded (do:mail/move?to=archive)"
+    },
+    {
+      "line": 19,
+      "code": "do-place",
+      "what": "a do: link acts on the references of a heading (alone on its line, the first under the heading) or on those of an item's line (on that line, not in its detail), on a row the reader sees"
     }
   ]
 }

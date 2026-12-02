@@ -13,6 +13,12 @@ Ces mails peuvent partir.
 [Supprimer](do:trash)
 - [Pub][m3] : publicité [Envoyer](card:)
 
+## Arguments
+[Archiver](do:mail/move?to=archive&to=inbox)
+- [ ] [Relevé][m4] : à garder [Archiver](do:mail/move?to=archive)
+  [Archiver le détail](do:mail/move?to=archive)
+
 [m1]: mail:aWQtMQ
 [m2]: mail:aWQtMg
 [m3]: mail:aWQtMw
+[m4]: mail:aWQtNA
