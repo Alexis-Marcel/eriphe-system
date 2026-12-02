@@ -332,13 +332,17 @@ Agents.
 
 Long or heavy work (a research, code to change, a page to capture) runs as a **task** on one of your
 **devices**: the machines you joined to your Eriphe (the NAS, a Mac, a PC), each running
-eriphe-device, listed in Settings → Devices. A task works in a bubble of its own under the page you
-asked from: it writes there as it goes, says where it is under the bubble's name, and keeps its full
-report in the page's **Trace**. It starts knowing where its bubble sits (the pages above it, below
-it and linked to it) and reads any other page it needs. It writes where it works: its bubble and
-what is under it, the page you asked from, and the pages someone else linked to or from these (a
-link the task wrote itself does not count); never an archived page, and it never marks a page done
-or archives it. Anywhere else it says what it found in its bubble, or asks. A page that may
+eriphe-device, listed in Settings → Devices. A task works in the page you asked from: the bubble
+turns while it works, it writes its result in the page as it goes, says where it is under the
+bubble's name, and keeps its full report in the page's **Trace**; a result of its own (a research)
+gets a page it opens under it, linked from yours. A long work it cuts itself in steps, pages under
+it that other tasks run; it settles them and writes the bilan, while Eriphe stays free for you. It
+starts knowing where its page sits (the pages above it, below it and linked to it) and reads any
+other page it needs. It writes and links any page, as you would ask it to (a person's card linked
+to the team it works on); every change is a version, nothing is lost. Once it read someone else's
+words (a mail, a web page), it keeps to where it works: its page and what is under it, and the
+pages someone else linked to or from these; anywhere else it says what it found, or asks. Never
+an archived page, and it never marks a page done or archives it. A page that may
 hold someone else's words, read by a task, makes what it writes marked as such, as when Eriphe
 reads it. A task that captures a web page (most sites cannot be shown inside
 another page) keeps the image in its bubble.

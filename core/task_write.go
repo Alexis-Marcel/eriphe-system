@@ -9,7 +9,12 @@ import (
 	"github.com/Alexis-Marcel/eriphe-system/core/nodestore"
 )
 
-// Where a task writes (#768): where it works. Its node and every node
+// Where a task writes (#866): a task that read nothing of someone else's
+// (not tainted, task_taint.go) writes and links any node of the graph, as
+// the user would ask it to: every write is a version of the node, by its
+// author, nothing is lost. A tainted task keeps to where it works (#768),
+// since what it read may talk it into rewriting the user's notes:
+// where it works. Its node and every node
 // under it; the node it was launched for, its node's parent, when its
 // node is its own (the brain's launches; a skill's run works in its home
 // node, a step in its step node, and writes those); and the nodes linked
@@ -63,6 +68,9 @@ func (c *core) writable(w nodeWriter, id string) (string, error) {
 	if w.node == "" {
 		return "", errors.New("this task has no node")
 	}
+	if len(c.taskTaint(w.task)) == 0 {
+		return id, nil // a clean task writes anywhere
+	}
 	launch := c.launchNode(w)
 	base := func(x string) bool { return x == launch || c.under(x, w.node) }
 	if base(id) || c.underOpened(id, w.task) {
@@ -89,7 +97,7 @@ func (c *core) writable(w nodeWriter, id string) (string, error) {
 	if launch != "" {
 		where += ", the node you work for " + launch
 	}
-	return "", fmt.Errorf("you write where you work: %s, and the nodes someone else linked to or from them; not %s. Say what you found in your node; what should change there, ask for it in your final message: Eriphe or the user writes it", where, id)
+	return "", fmt.Errorf("you write where you work: %s, and the nodes someone else linked to or from them; not %s, since you read someone else's words (%s). Say what you found in your node; what should change there, ask for it in your final message: Eriphe or the user writes it", where, id, strings.Join(c.taskTaint(w.task), ", "))
 }
 
 // launchNode is the node a task was launched for: its node's parent when

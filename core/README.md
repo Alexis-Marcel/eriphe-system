@@ -756,7 +756,7 @@ whatever address it dials) and one client certificate per device.
 | `list_agents` | agents, when to use each, and whether a device can run them now |
 | `list_tools` | the tool catalog: servers, status, `use`, tools, which need the user to connect them |
 | `list_devices` | machines, online or not, what each reports (CPUs, memory, labels, runtimes, volumes, images), active tasks |
-| `run_task` | start a task with a node, a skill and a short ask (`task_launch.go`): `ask` (one or two sentences, 1,000 characters at most: the user's request as said, or « move this node forward »; the brain never copies the node into it), `skill` (optional: one of the user's active skills, its method given to the task, its tools, repository and model the defaults; [skills](#skills)), title (what the user reads; else its contract's objective, else the ask's first line), [resources](#resources) (a repository, the user's folders, catalog tools; given, they replace the skill's), agent (or the skill's model, or the default), device (or let the scheduler choose), an optional [contract](#contracts-contractgo), `make_skills` (a task that creates or changes the user's skills and monitors gets their tools, [Making skills](#making-skills-skill_makergo)), `node` (its own node is a child of that node, else of the turn's node, else at the top). Code builds the task's first prompt: the ask, the skill's method, [its surroundings](#a-tasks-node-task_nodego-task_nodesgo), then the start card of its node; the standing worker instructions are its system prompt. The task's kept prompt is the ask; with a skill, the result says what is lent (`lent`) |
+| `run_task` | start a task with a node, a skill and a short ask (`task_launch.go`): `ask` (one or two sentences, 1,000 characters at most: the user's request as said, or « move this node forward »; the brain never copies the node into it), `skill` (optional: one of the user's active skills, its method given to the task, its tools, repository and model the defaults; [skills](#skills)), title (what the user reads; else its contract's objective, else the ask's first line), [resources](#resources) (a repository, the user's folders, catalog tools; given, they replace the skill's), agent (or the skill's model, or the default), device (or let the scheduler choose), an optional [contract](#contracts-contractgo), `make_skills` (a task that creates or changes the user's skills and monitors gets their tools, [Making skills](#making-skills-skill_makergo)), `node` (the task works **in** that node, else in the turn's node, else at the home in a node of its own at the top: [A task's node](#a-tasks-node-task_nodego-task_nodesgo)). Code builds the task's first prompt: the ask, the skill's method, [its surroundings](#a-tasks-node-task_nodego-task_nodesgo), then the start card of its node; the standing worker instructions are its system prompt. The task's kept prompt is the ask; with a skill, the result says what is lent (`lent`) |
 | `list_repos` | the GitHub repositories the app's connections reach: `repo`, its `cases` (`read`, `change`, `delete`, `send`: `free`, `approval` or `never`) and `own_rules` when it has cases of its own (listed first); a task is lent only one of these |
 | `list_folders` | the user's folders: name, machine (online or not), access (`read` or `write`, as shared on its machine), `rights` (`read`, `change`: free, approval or never), `copyable`, where a task finds it, and `machines`: every machine holding it (its own, then its copies), each `online` and `up_to_date` or not; a task may run on any up to date |
 | `list_skills` | the user's [skills](#skills), approved and on: name, description, files, whether it has scripts |
@@ -766,9 +766,9 @@ whatever address it dials) and one client certificate per device.
 | `answer_task` | reply to the agent's question (a permission is never the brain's: it is refused); `release` asks the user on a card to release the tools it was lent [held back](#resources). For a task with a node, the reply goes to its node's trace (« Eriphe a répondu : … »), so the user can see and contradict it; display only |
 | `stop_task` | stop the agent |
 | `withdraw_proposal` | withdraw a card the brain made that still waits and the work made obsolete (`ref`): nothing of it runs, nothing is decided for the user; never a task's own ask or start ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
-| `node_settle` | decide on an exception of a work cut in steps, when woken by `[nœud <id> « title »]`: on a step `accept`, `retry` (with what to fix), `drop` or `replan` (with the `steps` that replace it); on the work, no step, `accept` (more time, or done after a final check that fails), `retry` (the final check again), `replan` (with `steps` to add) or `drop` ([Work in steps](#work-in-steps-node_stepsgo)) |
+| `node_settle` | decide on an exception of a work cut in steps that no living task opened (a task settles its own), when woken by `[nœud <id> « title »]`: on a step `accept`, `retry` (with what to fix), `drop` or `replan` (with the `steps` that replace it); on the work, no step, `accept` (more time, or done after a final check that fails), `retry` (the final check again), `replan` (with `steps` to add) or `drop` ([Work in steps](#work-in-steps-node_stepsgo)) |
 | `page_format` | how a node's page is written, in French: the Markdown page and its conventions ([The page format tool](#the-page-format-tool-page_formatgo)) |
-| `node_open` | open a work node, for a new subject the brain's first call, before any read (a short title, a one-line « En cours : … » body, filled as the work goes): `title`, `parent` (a child of that node), `description` (required: one line, what it is for, which guides what is written in it; `node_find` and the brain's node list give it), `body` (a Markdown page), `steps` and `budget_minutes` ([Work in steps](#work-in-steps-node_stepsgo)), `aside` (opened in the background: not shown, the bar stays); its `title` a short name of what it is about, never the user's sentence; written in a tainted turn, the node is external and its title marked; asked for a page, the brain opens it here, no card, and launches the task that composes it (a skill may then maintain it: [Live pages](#live-pages-node_homego)); its text held to 800 runes in a brain turn ([The brain's budget](#the-brains-budget-brain_budgetgo)); the same `openNode` as a task's `node_open`; by default it opens in front of the user (from the home, the bar moves into it) ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
+| `node_open` | open a work node, for a new subject the brain's first call, before any read (a short title, a one-line « En cours : … » body, filled as the work goes): `title`, `parent` (a child of that node), `description` (required: one line, what it is for, which guides what is written in it; `node_find` and the brain's node list give it), `body` (a Markdown page), `aside` (opened in the background: not shown, the bar stays); its `title` a short name of what it is about, never the user's sentence; written in a tainted turn, the node is external and its title marked; asked for a page, the brain opens it here, no card, and launches the task that composes it (a skill may then maintain it: [Live pages](#live-pages-node_homego)); its text held to 800 runes in a brain turn ([The brain's budget](#the-brains-budget-brain_budgetgo)); the same `openNode` as a task's `node_open`, without steps: the brain never cuts work, the task it launches does (#864); by default it opens in front of the user (from the home, the bar moves into it) ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
 | `node_find` | find nodes by words of their title, description, tags or content (any word of three letters or more is enough, the nodes that hold the most first), each with its `status`, found by words its `rank` (higher is better) and its best `passages` (3 at most, so that one node does not flood the list: `anchor`, `label`, `snippet`, the words found in `**`; [passages](../docs/node-format.md#passages)), a node whose content may be someone else's words (external, or a callout an event wrote in) giving its passages `withheld` (no excerpt, no heading; a page's or lines' anchor kept) unless `include_external`, `description` (one line; an external node's only with `include_external`, as its columns) and `maintained` (the skills that maintain it); and/or by their `tags` (each, or one below it) and properties (`where`: `{key, op, value}`, `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing`; a number compares as a number, a date as a date, a text without case; `=` on a list holds when one value is equal), sorted (`sort` a property, `title`, `created` or `changed`; `desc`), the properties asked (`columns`) written beside each node's fields, `limit` (30, 200 at most); with neither words nor filters, those running or waiting, the heaviest first ([weight](#the-graph-workspace-the-home-page-)), then the last changed, the nodes that carry a file left out (many: words, tags or properties find them); `archived` the archived ones too; a title that may be someone else's words (an external node's, not `title_trusted`) says `title_external`, and is quoted only with `include_external`, which taints the turn (as `node_read` of such a node does); an external node's columns are `withheld` the same way. A task calls the same on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)), which taints the task instead. |
 | `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), description, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end, `file` (`type`, `kind`, `size`) for a node that carries one; for the brain, an image file is given as an image after the JSON, a scanned PDF whole when its agent reads PDFs ([A message's files](#a-messages-files-are-file-nodes-message_filesgo)); an external node taints the turn |
 | `node_write`, `node_edit` | replace a node's body on the version read (`expect`); or, with no version, replace a line or a piece of text found once (`old`, `new`) or move an item with its detail (`move`, `after`), refused once the line is gone ([the page](../docs/node-format.md#the-page)); each write answers what is wrong in the page (`problems`, nodefile's check: references, callouts, dates, `do:` links); `node_open`, `node_write` and `node_edit` list the `[[links]]` of the text that name no node yet (`links_waiting`): a stale write is refused, so is one on an archived node and one that changes code's fields (`external`: [node-format](../docs/node-format.md#codes-fields)); a `[its words](card:<ref>)` line places one of the node's cards ([the brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
@@ -1388,10 +1388,14 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
 
 ## A task's node (`task_node.go`, `task_nodes.go`)
 
-Every worker task works in a node of its own (#629). `run_task` takes `node`: the task's node is
-opened as a child of it, else, for the brain's `run_task`, of its turn's node (one archived is passed over), else at the top (an unknown or archived node named refuses the start). The node
-is titled as the task, its description its contract's objective or its prompt's (a launch's ask's) first line, `external`
-when the task starts on a tainted turn. Code keeps which task works in which node (`task_nodes`).
+Every worker task works in a node (#629, #863). The brain's `run_task` runs it **in** the node it
+names, else in its turn's node (one archived is passed over): that node is the page of what it is
+for, where the task writes its result; it opens a child itself when its result is a thing of its
+own (a research), linked from the page, and code opens none for it. At the home (no node) it opens
+a node of its own at the top, titled as the task, its description its contract's objective or its
+ask's first line, `external` when the task starts on a tainted turn (an unknown or archived node
+named refuses the start). A step works in its step node, a skill's run in its home node. Several
+tasks may work in one node. Code keeps which task works in which node (`task_nodes`).
 
 **A node's status** (`node_status.go`) is computed each time it is read, never stored: the graph,
 the page, `node_find`, `node_read`, `since`, `where_now` and the context pack read the same one.
@@ -1411,7 +1415,7 @@ decided), and a run or a step that ends, or the node archived, drops its progres
 
 - **`eriphe-nodes`**, an MCP server Eriphe provides, relayed by the device
   (the name is reserved in the catalog): every worker with a node has it, its tools allowed in
-  advance; it is not lent. **Its node is its work; the graph is its context** (#766): `node_read`
+  advance; it is not lent. **Its node is the user's page of its work; the graph is its context** (#766): `node_read`
   reads any node of the graph, its own when it names none (as the brain's: a version, its hash,
   its body, its parent, children, links and backlinks, the end of its trace; 50 children and 50 backlinks at most, `children_more` and
   `backlinks_more` counting the rest; an archived node, and archived children, only with
@@ -1424,11 +1428,15 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   line edit and `node_append` are made on the last version (`ChangeLast`), a line edit refused
   once its line is gone. Each answers what is wrong in the page (`problems`), a `do:` link on a
   tool the task is not lent included. `node_open`
-  opens a child (title, description, body) of its node, or of a node where it works (`parent`); with `steps`, its work cut in steps ([below](#work-in-steps-node_stepsgo)). `page_format` gives how a page is written ([below](#the-page-format-tool-page_formatgo)). `progress` adds one line to its trace. A task that follows a skill has
-  `skill_propose` too ([Skills improve with use](#skills)). It never starts a task, and never
+  opens a child (title, description, body) of its node, or of a node where it works (`parent`); with `steps`, its work cut in steps ([below](#work-in-steps-node_stepsgo)). `node_steps` cuts its work in steps right under its node (or a node where it works), no node in between, and `node_settle` settles the exceptions of the steps it opened. `page_format` gives how a page is written ([below](#the-page-format-tool-page_formatgo)). `progress` adds one line to its trace. A task that follows a skill has
+  `skill_propose` too ([Skills improve with use](#skills)). It never starts a task (its steps do), and never
   archives, approves or closes a node (no `node_set`); it sets a node's properties and tags with a
   front matter at the top of the page it writes, folded into the node's (`nodefile.AuthorBody`).
-- **Where it writes** (#768, `writable` in `task_write.go`, read at each call): its node and every
+- **Where it writes** (`writable` in `task_write.go`, read at each call): a task not tainted
+  (`taskTaint` empty) writes and links **any node** of the graph (#866), as the user would ask it
+  to (a person's card under « Mon entourage » linked to the team it works on); every write is a
+  version, by its author, nothing is lost. A tainted task, since what it read may talk it into
+  rewriting the user's notes, keeps to where it works (#768): its node and every
   node under it; the node it was launched for, its node's parent, when its node was opened for it
   (the brain's launches: a skill's run works in its home node, a step in its step node, and
   neither writes the node above); the nodes linked to or from these, one hop; and every node it
@@ -1441,7 +1449,7 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   node the task never wrote is not walked; else no further back than the version before its
   first); a link to one of them counts when that node is the task's node, the node it works for,
   or one not opened by the task's author, since a `[[Name]]` waiting anywhere resolves to a node
-  the task opens with that name. Elsewhere, and on an archived node, the write is refused with a hint: say it in its node,
+  the task opens with that name. Elsewhere, and on an archived node, the write is refused with a hint naming what tainted it: say it in its node,
   or ask for it in its final message. What holds for its own node holds wherever it writes:
   `expect`, the user's marks and code's values kept, its author, external when
   it is tainted. Two writers of one node (the brain, another task) are kept apart by `expect` for a whole body, and by the line itself for a line edit.
@@ -1461,10 +1469,10 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   its node (id, status, title, description), its ancestors, the nearest first (8 at most), and an index of
   its children, links and backlinks (id, status, title, description; archived ones left out), within
   6,000 characters (about 2,000 tokens), each index ending in « … n more » when it is cut. A task
-  in a node of its own (the brain's, a work's final task) gets, within the same cap, the node it
+  in a node of its own (a work's final task) gets, within the same cap, the node it
   works for's other children (« Beside it, under <id>, the node it works for ») and that node's
-  links (« <id> links to »): the subject it works for. A skill's run gets its home node's, a step
-  its own, without those. The task's start card (its about card, below) then leaves out the line
+  links (« <id> links to »): the subject it works for. A task in the node it was given (the
+  brain's, a skill's run, a step) gets that node's, without those. The task's start card (its about card, below) then leaves out the line
   of a node its surroundings give, its own or an ancestor (`aroundHolds`): one place for it. Nothing about the user, no memory: the task
   reads more with `node_read` and `node_find`. No one else's words in it: a title that may be
   (written after an external read) is named, not quoted, and an external node's description is left out,
@@ -1477,13 +1485,15 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   doc is said to the brain, which reads it whole with `task_status`.
 - **The brain is woken short**: the task's title, its receipt's verdict (status, checks passed or
   failed, what waits for approval), the report's first line, and its node. A step's task does not
-  wake it: the engine judges it ([below](#work-in-steps-node_stepsgo)). What Eriphe or the user
+  wake it: the engine judges it ([below](#work-in-steps-node_stepsgo)); nor a task whose turn ends
+  while a work it opened runs: it sleeps until its steps wake it. What Eriphe or the user
   settles for a task (`answer_task`, a release's card) is a line of its node's trace.
 
 ## Work in steps (`node_steps.go`)
 
-A piece of work cut in steps is a node whose children are the steps (#630). The brain or a task opens them,
-through the one `node_open` (`openNode`), with `steps` (each a `key`, a `title`, the `after` keys it needs, a `prompt`, and,
+A piece of work cut in steps is a node whose children are the steps (#630). A task opens them
+(the brain never cuts work, #864): with `node_steps`, right under the node it works in, or with
+`node_open`'s `steps` under a child it opens, each with `steps` (each a `key`, a `title`, the `after` keys it needs, a `prompt`, and,
 as `run_task`'s, an `agent`, `resources`, a `contract`, a `device`), with the work's
 `budget_minutes` (60 by default, a day at most). The plan is checked before any node is made:
 keys unique, what each comes `after` a step of the plan or of the work, no cycle, 20 unfinished
@@ -1503,14 +1513,19 @@ The **engine** is code, without a model:
 - It **accepts a proven step on its own** (`proven`): its receipt says done, no check of its
   contract failed, nothing it claims is denied by what the device saw. The step's node is done
   (but the work's result, below), its result kept, the decision a line of the work's trace, and the next steps start. No brain turn.
-- The brain is **woken only for an exception**, once, by an event `[nœud <id> « title »] …`
-  (`wakeForWork`): a failed proof (`failed`), a blocked step (its task could not start, failed,
+- **Whoever opened the steps receives** (#865, `node_steps_opener.go`): the task that opened them
+  (kept as `work_opener:<node>`) sleeps once its turn ends (idle, no tokens, the brain not told) and
+  is woken by a message in its inbox, `[Tes étapes, [nœud <id> « title »]] …`, for each exception,
+  and once the work is done (every step accepted, the goal checked) to write the bilan; it settles
+  with its own `node_settle`, only on a work it opened. A work the brain or code opened, or whose
+  task is over, wakes the brain instead.
+- The opener is **woken only for an exception**, once (`wakeForWork`): a failed proof (`failed`), a blocked step (its task could not start, failed,
   stopped or was lost), the budget spent (the work is `held`: nothing new starts, the running steps
   finish), the final check not holding. It decides with **`node_settle`** `{id, step?, outcome,
   note}`: on a step, `accept` (a failed proof whose work holds; never failed checks), `retry`
   with what to fix (2 at most: it answers the idle task, or starts a new one), `drop` (with the
   steps that come after it), `replan` with `steps` (drop them and open those in their place, by
-  the brain, tainted by its turn; a plan refused changes nothing); on the work, no step, `accept`
+  whoever settles, tainted as it is; a plan refused changes nothing); on the work, no step, `accept`
   gives it half its budget more (30 minutes at least) or holds it done after a final check that
   fails, `retry` runs the final check again (2 at most), `replan` with `steps` adds them, `drop`
   stops it.
