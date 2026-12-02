@@ -437,9 +437,10 @@ the heading's items; on an item's line, after its reference, on that item alone:
   code fills in nothing else.
 - **The account**: a tool that takes an `account` the link does not fix is called once per account
   of its items, each as the item's read says it (the server's read declares which field says it:
-  `eriphe/open`'s `account`), so the grid judges each call by its account; when the accounts'
-  grids differ and an item's account could not be read, the action acts on nothing rather than
-  guess. A link that fixes `account=` acts on that account's items only.
+  `eriphe/open`'s `account`), so the grid judges each call by its account. When the accounts' grids
+  differ, an item whose account could not be read is left out rather than guessed (as is one of an
+  account the grid never allows), the others acted on; with none left, the action acts on
+  nothing. A link that fixes `account=` acts on that account's items only.
 - **Its author must have the tool**: whoever wrote its line, by the node's versions (the oldest of
   the last versions that all hold it under the same heading: a copy elsewhere is its copier's; an
   item's line is known without its box, so a tick of the user since does not change who wrote it).

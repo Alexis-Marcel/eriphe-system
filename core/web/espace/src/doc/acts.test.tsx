@@ -138,8 +138,8 @@ describe("a do: under a heading", () => {
     await draw();
     const own = row(5).querySelector<HTMLElement>(".md-do.md-do-row[data-line='5']")!;
     expect(own.querySelector(".a2-inline-what")?.textContent).toBe("Déplacer 1 mail vers les archives");
-    expect(own.querySelector(".md-do-arg")?.textContent).toBe("Destination : les archives");
-    expect(own.querySelector<HTMLElement>(".md-do-arg")?.title).toBe("archive");
+    expect(own.querySelector(".md-do-arg")?.textContent).toBe("Destination : les archivesarchive");
+    expect(own.querySelector(".md-do-arg .md-do-raw")?.textContent).toBe("archive");
     expect(own.textContent).not.toContain("Ranger");
     // Its only box is the heading's.
     expect(row(5).querySelectorAll("input.md-do-tick")).toHaveLength(1);

@@ -49,7 +49,9 @@ import (
 //     the link does not fix is called once per account of its items, each
 //     as its server's read of the item says it (the read tool's declared
 //     account, item_open.go): the grid then judges each call by its
-//     account. An item whose account could not be read is never guessed.
+//     account. An item whose account could not be read is never guessed:
+//     where the accounts' grids differ, it is left out, as is one of an
+//     account the grid never allows; none left, the action acts on nothing.
 //     A link that fixes account= acts on the items of that account only.
 //   - The author of its line must have the tool (the page check says it
 //     at the write, do-tool): who wrote the line, by the node's versions
@@ -259,13 +261,25 @@ func (c *core) composeAct(ctx context.Context, id string, ref nodefile.LineRef, 
 			return it.account != "" && !strings.EqualFold(it.account, fixedAccount)
 		})
 	}
+	// Each call as the grid says it: the items of one it refuses (an
+	// account it never allows, or one not read where the accounts differ)
+	// are left out; the action acts on nothing when none is left.
+	why, kept := "", map[string]bool{}
 	for _, call := range a.calls(a.Items) {
 		switch f := c.pool.facts(a.name, a.input(call)); {
 		case f.noAccount:
-			return refuse(actAccount)
+			why = actAccount
 		case f.value == gridNever && !f.gesture:
-			return refuse(actGrid)
+			why = actGrid
+		default:
+			for _, it := range call.items {
+				kept[it.ID] = true
+			}
 		}
+	}
+	a.Items = slices.DeleteFunc(a.Items, func(it actItem) bool { return !kept[it.ID] })
+	if len(a.Items) == 0 && why != "" {
+		return refuse(why)
 	}
 	if count := len(a.Items); count > 0 {
 		q := a.question(a.Items)
@@ -385,16 +399,19 @@ func actArg(schema map[string]any, fixed map[string]any) (arg string, list, bare
 }
 
 // fixedInput is a do:'s fixed arguments as its tool's input takes them:
-// each a property its schema declares, never one named for ids (the
-// items are the page's references, read), its value of the property's
-// type (a string, an integer, a number, true or false; one of its enum
-// when it has one). ok is false otherwise: nothing is made to fit.
+// each a property its schema declares, never the items' ids (the items
+// are the page's references, read): neither one named for ids nor the one
+// the tool takes them by when nothing is fixed (actArg); its value of the
+// property's type (a string, an integer, a number, true or false; one of
+// its enum when it has one). ok is false otherwise: nothing is made to
+// fit.
 func fixedInput(schema map[string]any, args []nodefile.DoArg) (map[string]any, bool) {
 	props, _ := schema["properties"].(map[string]any)
+	ids, _, _, _ := actArg(schema, nil)
 	out := map[string]any{}
 	for _, x := range args {
 		p, known := props[x.Name].(map[string]any)
-		if !known || idArg(x.Name, nil, nil) {
+		if !known || idArg(x.Name, nil, nil) || x.Name == ids {
 			return nil, false
 		}
 		var v any

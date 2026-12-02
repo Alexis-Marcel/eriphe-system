@@ -143,16 +143,17 @@ function DoTick({ ln, items, on, toggle }: { ln: number; items: ActItem[]; on: b
 }
 
 // DoArgs are the arguments a do: fixes, in code's words: each by its
-// name and value as its tool declares them, the value as written in its
-// tooltip when those words say it otherwise.
+// name and value as its tool declares them, the value as written beside
+// when those words say it otherwise (named, shortened): all of it, seen.
 function DoArgs({ a }: { a: PageAct }) {
   const { t } = useWords();
   if (!a.args?.length) return null;
   return (
     <span className="md-do-args">
       {a.args.map((x, i) => (
-        <span key={i} className="md-do-arg" title={x.raw ?? x.value}>
+        <span key={i} className="md-do-arg">
           {t("espace.md.do.arg", x.name, x.value)}
+          {x.raw && <code className="md-do-raw">{x.raw}</code>}
         </span>
       ))}
     </span>
@@ -181,7 +182,7 @@ function DoLine({ id, k, l, a, left, card, ran }: { id: string; k: string; l: Pa
     );
   if (a.refused) return quiet(a.why ?? "");
   if (a.bare && !n) return quiet(t("espace.md.do.made"));
-  if (!a.bare && !a.items.length) return quiet(t("espace.md.do.none"));
+  if (!a.bare && !a.items.length) return quiet(t(a.item ? "espace.md.do.here" : "espace.md.do.none"));
   const going = a.items.filter((x) => !left?.has(x.id));
   const kept = a.items.length - going.length;
   const say = n ? (a.acts?.[n - 1] ?? "") : t("espace.md.do.nothing");

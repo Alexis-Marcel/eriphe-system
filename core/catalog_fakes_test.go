@@ -147,6 +147,18 @@ func (m *fakeMonitor) server() *mcp.Server {
 			raw, _ := json.Marshal(map[string]any{"invitations": list})
 			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: "monitor://invitations", Text: string(raw)}}}, nil
 		})
+	// note writes a note: no item, two arguments it requires (as the
+	// calendar server's create_event).
+	mcp.AddTool(s, &mcp.Tool{Name: "note", Annotations: &mcp.ToolAnnotations{OpenWorldHint: closedWorld, DestructiveHint: closedWorld}},
+		func(_ context.Context, _ *mcp.CallToolRequest, in struct {
+			Title string `json:"title"`
+			When  string `json:"when"`
+		}) (*mcp.CallToolResult, map[string]any, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			m.sent = append(m.sent, map[string]any{"tool": "note", "title": in.Title, "when": in.When})
+			return nil, map[string]any{"ok": true}, nil
+		})
 	// send replies to a message, respond answers an invitation: actions on
 	// an item, by its id. send has a title of its own; reply's schema names
 	// its text.

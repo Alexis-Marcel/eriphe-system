@@ -421,6 +421,7 @@ func TestActFixedArguments(t *testing.T) {
 		"monitor/move?to=archive&to=x",     // twice
 		"monitor/move?to=%zz",              // not percent-decoded
 		"monitor/move?account=perso&to=1&", // an empty pair
+		"monitor/silence?uid=m4",           // the one argument it takes ids by
 	} {
 		body := strings.Replace(actPage, "do:monitor/discard", "do:"+target, 1)
 		c, _, node := actCore(t, body, byBrain)
@@ -457,7 +458,7 @@ func TestFixedInput(t *testing.T) {
 		"title": map[string]any{"type": []any{"string", "null"}},
 		"uid":   map[string]any{"type": "string"},
 		"ids":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-	}}
+	}, "required": []any{"uid"}}
 	arg := func(k, v string) []nodefile.DoArg { return []nodefile.DoArg{{Name: k, Value: v}} }
 	for _, tc := range []struct {
 		args []nodefile.DoArg
@@ -473,7 +474,7 @@ func TestFixedInput(t *testing.T) {
 		{arg("kind", "c"), nil, false},
 		{arg("tags", "a"), nil, false},
 		{arg("title", "Les clés"), "Les clés", true},
-		{arg("uid", "u1"), "u1", true},
+		{arg("uid", "u1"), nil, false}, // the one argument it would take ids by
 		{arg("ids", "m1"), nil, false},
 		{arg("other", "m1"), nil, false},
 	} {
@@ -608,13 +609,25 @@ func TestActPerAccount(t *testing.T) {
 	}
 
 	// An item whose account could not be read (m6's read fails): the
-	// accounts differ, so the action acts on nothing rather than guess.
-	unread := strings.Replace(body, "- [Pub Maison Lune][m2] : publicité\n", "- [Pub Maison Lune][m2] : publicité\n- [Inconnu][m6]\n", 1) + "[m6]: monitor:m6\n"
-	if _, err := c.nodes.ChangeLast(node, byBrain, func(n *nodefile.Node) error { return n.AuthorBody(unread) }); err != nil {
+	// accounts differ, so it is left out rather than guessed; the others
+	// stay. Alone, the action acts on nothing.
+	unread := strings.Replace(actPage, "- [Pub Maison Lune][m2] : publicité\n", "- [Pub Maison Lune][m2] : publicité\n- [Inconnu][m6]\n", 1) + "[m6]: monitor:m6\n"
+	c3, fm3, node3 := actCore(t, strings.Replace(unread, "do:monitor/discard", "do:monitor/move?to=archive", 1), byBrain)
+	fm3.mu.Lock()
+	fm3.got[0]["account"] = "perso@example.org"
+	fm3.got[1]["account"] = "pro@example.org"
+	fm3.mu.Unlock()
+	c3.pool.sync(setServer(c3, "monitor", func(s *Server) { s.AccountGrids = c.conf().Servers["monitor"].AccountGrids }))
+	waitStatus(t, c3.pool.get("monitor"), statusReady)
+	if a, err := c3.composeAct(context.Background(), node3, line, 0, false, "fr"); err != nil || a.Refused != "" || !slices.Equal(actItemIDs(a), []string{"m1", "m2"}) {
+		t.Fatalf("an unread account %+v %v", a, err)
+	}
+	alone := strings.Replace(strings.Replace(unread, "- [Facture de Sam][m1] : payée\n- [Pub Maison Lune][m2] : publicité\n", "", 1), "do:monitor/discard", "do:monitor/move?to=archive", 1)
+	if _, err := c3.nodes.ChangeLast(node3, byBrain, func(n *nodefile.Node) error { return n.AuthorBody(alone) }); err != nil {
 		t.Fatal(err)
 	}
-	if a, err := c.composeAct(context.Background(), node, line, 0, false, "fr"); err != nil || a.Refused != actAccount || a.Why == "" {
-		t.Fatalf("an unread account %+v %v", a, err)
+	if a, err := c3.composeAct(context.Background(), node3, line, 0, false, "fr"); err != nil || a.Refused != actAccount || a.Why == "" {
+		t.Fatalf("an unread account alone %+v %v", a, err)
 	}
 }
 
@@ -622,14 +635,14 @@ func TestActPerAccount(t *testing.T) {
 // acts on no item: one call of its fixed arguments, said by its words,
 // not offered again once asked.
 func TestActBare(t *testing.T) {
-	body := strings.Replace(actPage, "- [Pub Maison Lune][m2] : publicité\n", "- [Pub Maison Lune][m2] : publicité [Revenir](do:monitor/rollback?version=1.2%20b)\n", 1)
-	c, _, node := actCore(t, body, byBrain)
-	line := nodefile.LineRef{Line: 5, Text: "- [Pub Maison Lune][m2] : publicité [Revenir](do:monitor/rollback?version=1.2%20b)"}
+	body := strings.Replace(actPage, "- [Pub Maison Lune][m2] : publicité\n", "- [Pub Maison Lune][m2] : publicité [Noter](do:monitor/note?title=Les%20cl%C3%A9s&when=2026-12-05)\n", 1)
+	c, fm, node := actCore(t, body, byBrain)
+	line := nodefile.LineRef{Line: 5, Text: "- [Pub Maison Lune][m2] : publicité [Noter](do:monitor/note?title=Les%20cl%C3%A9s&when=2026-12-05)"}
 	a, err := c.composeAct(context.Background(), node, line, 0, true, "fr")
 	if err != nil || a.Refused != "" || !a.Bare || len(a.Items) != 0 || len(a.Acts) != 1 || len(a.Verbs) != 1 {
 		t.Fatalf("act %+v %v", a, err)
 	}
-	if len(a.Args) != 1 || a.Args[0].Value != "1.2 b" {
+	if len(a.Args) != 2 || a.Args[0].Value != "Les clés" || a.Args[1].Name != "when" {
 		t.Errorf("its arguments %+v", a.Args)
 	}
 	ref, err := c.actYes(context.Background(), node, line, 0, nil, "web")
@@ -637,10 +650,16 @@ func TestActBare(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, batch, _ := parseProposalRef(ref)
-	if asks := c.batchAsks(batch); len(asks) != 1 || asks[0].Input != `{"version":"1.2 b"}` {
+	if asks := c.batchAsks(batch); len(asks) != 1 || asks[0].Input != `{"title":"Les clés","when":"2026-12-05"}` {
 		t.Fatalf("its call %+v", asks)
 	}
 	c.yeses.Wait()
+	fm.mu.Lock()
+	sent := slices.Clone(fm.sent)
+	fm.mu.Unlock()
+	if len(sent) != 1 || sent[0]["title"] != "Les clés" {
+		t.Errorf("ran %v", sent)
+	}
 	if a, _ := c.composeAct(context.Background(), node, line, 0, false, "fr"); len(a.Acts) != 0 {
 		t.Errorf("offered again %+v", a)
 	}

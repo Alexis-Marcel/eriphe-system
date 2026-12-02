@@ -1594,8 +1594,8 @@ sheet (`page_format`).
   one call, a string in a call each); a tool whose required arguments are all fixed and that takes
   no ids makes one call of them (`bare`). A tool that takes an `account` the link does not fix is
   called once per account of its items, each as the item's read says it (`eriphe/open`'s
-  `account`); one item whose account could not be read, when the accounts' grids differ, makes the
-  action act on nothing. Its card says every fixed argument in code's words (`actArgWords`: the
+  `account`); an item whose account could not be read, when the accounts' grids differ, or of an
+  account the grid never allows, is left out (none left: the action acts on nothing). Its card says every fixed argument in code's words (`actArgWords`: the
   tool's `names` and `values`, else the schema's title, the value as written beside). Its author,
   whoever wrote its line by the node's versions (`lineAuthor`; an item's line known without its
   box), must have the tool (`authorHasTool`); the grid applies to each call (a tool never allowed
