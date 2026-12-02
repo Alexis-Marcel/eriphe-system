@@ -128,6 +128,14 @@ func TestActYesRunsWhatIsStillThere(t *testing.T) {
 	if !slices.Equal(actItemIDs(again), []string{"m4"}) {
 		t.Errorf("after the yes, it acts on %v", actItemIDs(again))
 	}
+	// Its card is its line's, never the foot's.
+	if again.Card != ref {
+		t.Errorf("its line's card %q, want %q", again.Card, ref)
+	}
+	pg, _ := (&web{c: c}).nodePageOf(node, 0, "fr")
+	if !slices.Contains(pg.Placed, ref) || slices.ContainsFunc(pg.Cards, func(v proposalView) bool { return v.Ref == ref }) {
+		t.Errorf("placed %v, at the foot %+v", pg.Placed, pg.Cards)
+	}
 	if _, err := c.actYes(context.Background(), node, actLine, 0, []string{"m1"}, "web"); !errors.Is(err, errActNone) {
 		t.Errorf("m1 again: %v", err)
 	}

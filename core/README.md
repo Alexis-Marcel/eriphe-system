@@ -1603,7 +1603,9 @@ sheet (`page_format`).
   `POST /api/nodes/{id}/do` composes it from the stored page (its items read for its words,
   `composeAct`); `POST /api/nodes/{id}/do/yes` with the ids ticked reads the page again and runs
   those still in its scope as one calls card, kept on the node and said yes to at once (`actYes`,
-  `decideCardChosen`). ([The format](../docs/node-format.md#actions-the-page-places).)
+  `decideCardChosen`); its calls keep the do: they came from (`access_asks.act`, `actKey`), so its
+  line shows that card (`card`, `actCard`) and the page's `placed` holds it, never the foot
+  (`actPlaced`). ([The format](../docs/node-format.md#actions-the-page-places).)
 - **Same-kind calls wait as one card** (`call_fold.go`): calls cards that wait untouched in the
   same node, whose calls do the same thing to other items (same server and tool, same arguments
   but one list whose values are ids of the items the call acts on, as its node's page references
@@ -3840,7 +3842,7 @@ token in `X-CSRF-Token`:
 - `POST /api/nodes/{id}/do` `{line, text, n}`: the `n`th `do:` of the line (from 0) as code
   composes it from the stored page (`page_acts.go`): `{line, n, text, tool, item, bare, args:
   [{name, value, raw}], items: [{id, label, line, row, title, detail, external, misleading,
-  unread}], acts, verbs, tainted}`, its items read by their server for its words (`item`: the line
+  unread}], acts, verbs, tainted, card}`, its items read by their server for its words (`item`: the line
   of the item it acts on alone; `bare`: no item, one call of its fixed arguments, `acts` empty once
   asked), or `refused` (`place`, `tool`, `author`, `args`, `compose`, `grid`, `account`) and `why`.
   A line gone, there twice, or no such `do:` is `409`.

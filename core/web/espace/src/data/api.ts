@@ -363,6 +363,8 @@ export type PageAct = {
   acts?: string[];
   verbs?: string[];
   tainted?: boolean;
+  // card: the card its last yes made, shown on its line (never at the foot).
+  card?: string;
 };
 
 // composeAct is the nth do: (from 0) of a page's line, the line as the

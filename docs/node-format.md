@@ -456,7 +456,9 @@ the heading's items; on an item's line, after its reference, on that item alone:
   only the items ticked that are still in its scope run, never one added since it was drawn. The
   calls are then kept as one calls card on the node, said yes to at once by that yes: its run, its
   outcome, its record (« Déjà décidé ») and the node's skill woken to write the page again are a
-  card's. A do: that acts on nothing is drawn as its words, why in its tooltip.
+  card's. That card shows on the do:'s line while it runs and once it ran (seven days), never at
+  the foot of the page (the page's `placed` holds it). A do: that acts on nothing is drawn as its
+  words, why in its tooltip.
 - **Not a format change.** A `do:` link is a Markdown link whose target is the scheme's own text:
   the arguments and the item's line change what code composes from it, not how a file is read or
   written ([Format version](#format-version)). A file written before reads the same; an older

@@ -156,6 +156,16 @@ describe("a do: under a heading", () => {
     expect(el.querySelector(".md-do[data-line='9']")).toBeNull();
   });
 
+  it("shows on its line the card its last yes made, read again", async () => {
+    trash.card = "calls:21";
+    try {
+      await draw();
+      expect(el.querySelector(".md-do[data-line='2'] .a2-inline-state")?.textContent).toBe("Fait");
+    } finally {
+      delete trash.card;
+    }
+  });
+
   it("acts on nothing on an older version", async () => {
     await draw(false);
     expect(el.querySelector(".md-do")).toBeNull();

@@ -97,7 +97,7 @@ export function usePageActs(page: NodePage, latest: boolean): PageActs {
         const key = actKey(l.line, n);
         const a = acts.get(key);
         if (!a) return undefined;
-        return <DoLine id={id} k={key} l={l} a={a} left={left.get(key)} card={done.get(key)} ran={ran} />;
+        return <DoLine id={id} k={key} l={l} a={a} left={left.get(key)} card={done.get(key) ?? a.card} ran={ran} />;
       },
       item: (it) => {
         const out: ReactNode[] = [];

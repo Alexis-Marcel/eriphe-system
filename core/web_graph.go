@@ -374,6 +374,11 @@ func (w *web) nodePageOf(id string, version int, lang string) (nodePage, error) 
 		names = append(names, embedNames(pg.Blocks)...)
 		p.Items = c.pageItems(id, pg)
 		p.Placed = c.pagePlaced(id, pg, p.Items)
+		for _, ref := range c.actPlaced(id, pg, body) { // a do:'s card shows on its line (page_acts.go)
+			if !slices.Contains(p.Placed, ref) {
+				p.Placed = append(p.Placed, ref)
+			}
+		}
 	}
 	if found, err := c.nodes.Resolve(id, names); err == nil {
 		for name, x := range found {

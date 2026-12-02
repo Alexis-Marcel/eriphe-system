@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,6 +70,15 @@ import (
 //     (catalogCall): one the grid never allows is refused before, and
 //     fails if it changed since.
 
+// A do:'s yes keeps its calls with the do: they came from (access_asks's
+// act: actKey), so that its line, not the foot of the page, shows its
+// card while it runs and once it ran (actCard, actPlaced).
+func init() {
+	schemaFixes = append(schemaFixes, func(db *sql.DB) error {
+		return addColumn(db, "access_asks", "act", "TEXT NOT NULL DEFAULT ''")
+	})
+}
+
 // Why a do: acts on nothing, as the page says it (its words in actWhy).
 const (
 	actPlace   = "place"   // not alone on its line under a heading, nor on an item's line
@@ -113,7 +123,11 @@ type pageAct struct {
 	Verbs []string `json:"verbs,omitempty"`
 	// Tainted: the page is someone else's words (the node is external).
 	Tainted bool `json:"tainted,omitempty"`
+	// Card is the card its last yes made, within itemCardsKept: its line
+	// shows it, the foot of the page does not.
+	Card string `json:"card,omitempty"`
 
+	key       string         // the do: as its calls keep it (actKey)
 	name      string         // its call's name (mcp__server__tool)
 	arg       string         // the argument of its ids
 	list      bool           // a list of them: one call
@@ -199,6 +213,8 @@ func (c *core) composeAct(ctx context.Context, id string, ref nodefile.LineRef, 
 		return refuse(actPlace)
 	}
 	a.Item = sec.Item
+	a.key = actKey(p, l, lines)
+	a.Card = c.actCard(id, a.key)
 	server, name, _ := strings.Cut(tool, "/")
 	a.name = claudeToolName(server, name)
 	schema := c.inputSchema(a.name)
@@ -607,6 +623,40 @@ func doSig(p *nodefile.Page, l nodefile.PageLink, lines []string) string {
 	return strings.TrimSpace(heading) + "\x00" + nodefile.LineText(line)
 }
 
+// actKey is a do: as the calls of its yes keep it: its line (doSig) and
+// its target, which tells it from another do: of the same line.
+func actKey(p *nodefile.Page, l nodefile.PageLink, lines []string) string {
+	return doSig(p, l, lines) + "\x00" + l.Target
+}
+
+// actCard is the calls card the last yes on the do: key of node id made,
+// kept within itemCardsKept; "" for none.
+func (c *core) actCard(id, key string) string {
+	var batch int64
+	err := c.store.db.QueryRow(`SELECT batch FROM access_asks WHERE node = ? AND act = ? AND batch != 0 AND created >= ? ORDER BY id DESC LIMIT 1`,
+		id, key, time.Now().Add(-itemCardsKept).Unix()).Scan(&batch)
+	if err != nil || batch == 0 {
+		return ""
+	}
+	return proposalRef(cardCalls, batch)
+}
+
+// actPlaced are the cards the do: lines of node id's page show (actCard):
+// their place is there, never the foot of the page.
+func (c *core) actPlaced(id string, p *nodefile.Page, body string) []string {
+	lines := strings.Split(body, "\n")
+	var out []string
+	for _, l := range p.Links {
+		if _, ok := p.Scope(l); !ok {
+			continue
+		}
+		if ref := c.actCard(id, actKey(p, l, lines)); ref != "" && !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
 // doSigs are the do: links of a body placed to act (Scope), by doSig.
 func doSigs(body string) map[string]bool {
 	p := nodefile.ReadPage(body)
@@ -751,9 +801,9 @@ func (c *core) actYes(ctx context.Context, id string, ref nodefile.LineRef, n in
 		if len(group) == 1 {
 			item = group[0].ID
 		}
-		res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, permission_id, server, category, account, call, input, tainted, created, node, item, labels, batch)
-			VALUES ('', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, n.Server, n.Category, n.Account, a.name+" "+string(fields), string(raw),
-			a.taint, time.Now().Unix(), id, item, string(labels), batch)
+		res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, permission_id, server, category, account, call, input, tainted, created, node, item, labels, batch, act)
+			VALUES ('', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, n.Server, n.Category, n.Account, a.name+" "+string(fields), string(raw),
+			a.taint, time.Now().Unix(), id, item, string(labels), batch, a.key)
 		aid, err := rowsID(res, err)
 		if err != nil {
 			return "", err
