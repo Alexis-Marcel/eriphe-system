@@ -83,7 +83,7 @@ func newMCPServer(c *core) *mcp.Server {
 			return out, nil
 		})
 
-	tool(s, "run_task", "Start a task: an agent works on ask, with the skill's method if given, in a fresh container on a device, with what it is lent. It works in a node of its own, a child of node, else of this turn's node, and starts with its surroundings: never copy the node into ask. Its end wakes you with an event. Without an online device that can run it, it waits (pending_reason) until one comes online; stop_task cancels it.",
+	tool(s, "run_task", "Start a task: an agent works on ask, with the skill's method if given, in a fresh container on a device, with what it is lent. It works in node, else in this turn's node (at the home, in a node of its own it opens, its subject's): it writes its result in that node's page, and opens a child itself when its result is a thing of its own (a research), linked from the page. It starts with its surroundings: never copy the node into ask. Its end wakes you with an event. Without an online device that can run it, it waits (pending_reason) until one comes online; stop_task cancels it.",
 		func(ctx context.Context, in launchRequest) (map[string]any, error) {
 			return c.brainRunTask(ctx, in) // node_turn.go
 		})

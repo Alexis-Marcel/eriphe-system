@@ -469,10 +469,11 @@ func (c *core) callToBrain(a accessQuestion, text, taint string) {
 	c.nodeEvent(node, text, true, taint)
 }
 
-// brainRunTask starts the task the brain asks for, in a node of its own,
-// a child of the node it names, else of the turn's node (at the top when
-// the turn is about none, or its node is archived): what it does is
-// written in the graph, under what it is for. Its start's card goes with
+// brainRunTask starts the task the brain asks for in the node it names,
+// else in the turn's node: the task works in that node, the page of what
+// it is for, and opens a child itself when its result is a thing of its
+// own (#863). At the home (no node, or the turn's archived) it opens a
+// node of its own at the top, the node of its subject. Its start's card goes with
 // the brain's message, it is tainted by the turn, it is about the node it
 // works under, and its end reaches the brain as an event pointing to its
 // node (task_node.go). Its prompt is built from the launch: the ask and
@@ -493,6 +494,7 @@ func (c *core) brainRunTask(ctx context.Context, launch launchRequest) (map[stri
 	}
 	if in.Node != "" {
 		in.about = nodeRef(in.Node)
+		in.inNode = in.Node
 	}
 	in.askStart, in.byBrain, in.taint = true, true, c.turnTaint()
 	t, err := c.runTask(ctx, in)

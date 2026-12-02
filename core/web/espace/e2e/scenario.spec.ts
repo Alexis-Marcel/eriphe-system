@@ -514,7 +514,8 @@ test("the steps of the scenario", async ({ page, request }) => {
   await expect(bubble("Recherche sur le télétravail")).toBeVisible();
   await expect(pageOf("Recherche sur le télétravail")).toHaveCount(0);
   await expect(page.locator(".cs-bar input")).toHaveAttribute("aria-label", "Écris à Eriphe, sur Écrire l'article");
-  await expect(page.locator(".gr-node.running .gr-core[aria-label^='Documentation sur le télétravail']")).toBeVisible();
+  // Its task works in it: the research's node is the one that runs.
+  await expect(page.locator(".gr-node.running .gr-core[aria-label^='Recherche sur le télétravail']")).toBeVisible();
 
   // 19. The research done, Eriphe updates the main subject (its summary,
   // what comes next) and opens « Choisir l'angle » on the side.

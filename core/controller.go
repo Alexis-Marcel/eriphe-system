@@ -329,9 +329,9 @@ type runRequest struct {
 	// no card for what it is lent.
 	approvedInAdvance bool
 	taint             []string
-	// inNode: a step's task works in the step's node (node_steps.go), a
-	// skill's run in its home node (skill_runs.go), not in a node of
-	// its own.
+	// inNode: the node it works in, not a node of its own: the node the
+	// brain names (node_turn.go), a step's node (node_steps.go), a
+	// skill's run's home node (skill_runs.go).
 	inNode string
 	// origin: who wanted it, when its starter knows (a skill's run);
 	// else the brain's turn, or the node it works for (node_origin.go).

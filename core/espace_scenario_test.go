@@ -813,7 +813,12 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 			keep("prod", id)
 			b.self("node_show", map[string]any{"id": id})
 		}
-		b.self("run_task", map[string]any{"title": "Recherche sur l'erreur", "ask": "Cherche d'où vient l'erreur 500 de la prod.", "node": mail})
+		// In the background, a research on the side: its node, a child of
+		// the mail's (the prompt's « À part »), the task working in it.
+		if out := b.self("node_open", map[string]any{"title": "Recherche sur l'erreur", "description": "D'où vient l'erreur 500 de la prod.",
+			"parent": mail, "aside": true, "body": "En cours : je cherche d'où vient l'erreur 500.\n"}); out["id"] != nil {
+			b.self("run_task", map[string]any{"title": "Recherche sur l'erreur", "ask": "Cherche d'où vient l'erreur 500 de la prod.", "node": out["id"]})
+		}
 		b.self("node_edit", map[string]any{"id": mail, "old": "À écrire.", "new": "Je regarde dans l'heure."})
 		b.catalog("mail", "envoyer", map[string]any{"to": "sam@example.org", "body": "Je regarde dans l'heure."}, false)
 		return "Le brouillon est prêt, à toi de l'envoyer. J'ouvre la prod et je lance la recherche."
@@ -1085,7 +1090,7 @@ func (sc *scenario) work(id, role string) {
 		if err != nil {
 			log.Printf("scenario: node_read: %v", err)
 		}
-		home, _ := mine["parent"].(string) // « Mes mails », the node it works for
+		home, _ := mine["id"].(string) // « Mes mails », the node it works in
 		_, err = sc.call(id, nodesServer, "write_skill", map[string]any{"name": "mails-trier", "description": "Trie chaque mail reçu et prépare une réponse à ceux qui en demandent une.",
 			"when": "monitor.new key=mails-recus", "every": "15m", "model": "small", "tools": []string{"mail"}, "node": home,
 			"monitor":      map[string]any{"name": "mails-recus", "server": "mail", "tool": "recus", "cond": "new", "path": "messages", "id": "id", "every": "5m"},

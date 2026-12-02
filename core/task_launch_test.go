@@ -68,8 +68,11 @@ func TestLaunchWithSkill(t *testing.T) {
 	if !strings.Contains(spec.Prompt, "« Notes » — description: Mes notes rangées.") {
 		t.Errorf("the node it works for is not in its surroundings:\n%s", spec.Prompt)
 	}
-	if sum, _ := c.nodes.Get(c.taskNode(task.ID)); sum.Description != "Range mes notes." {
-		t.Errorf("its node's goal %q", sum.Description)
+	if got := c.taskNode(task.ID); got != node {
+		t.Errorf("works in %q, want the node named %s", got, node)
+	}
+	if sum, _ := c.nodes.Get(node); sum.Description != "Mes notes rangées." {
+		t.Errorf("the node's description changed: %q", sum.Description)
 	}
 	t.Logf("a launch with a skill, %d runes:\n%s", runeLen(spec.Prompt), spec.Prompt)
 
@@ -80,23 +83,26 @@ func TestLaunchWithSkill(t *testing.T) {
 	}
 }
 
-// Under a hub of 300 children, the node it works for's children share
-// the same cap, and their « more » line names the hub.
-func TestLaunchBesideCapped(t *testing.T) {
+// In a hub of 300 children, its children are capped, and their « more »
+// line names the hub.
+func TestLaunchInHubCapped(t *testing.T) {
 	c := launchCore(t)
 	hub := mustNode(t, c, nodestore.New{Title: "Recettes", Description: "Les recettes de Sam."})
 	for i := range 300 {
 		mustNode(t, c, nodestore.New{Title: fmt.Sprintf("Recette %d", i), Description: strings.Repeat("Une recette longue à décrire. ", 10), Parent: hub})
 	}
 	task, _ := launched(t, c, map[string]any{"ask": "Fais le menu.", "node": hub})
-	b := c.surroundings(c.taskNode(task.ID), true)
+	if c.taskNode(task.ID) != hub {
+		t.Fatalf("works in %s, want the hub", c.taskNode(task.ID))
+	}
+	b := c.surroundings(hub, false)
 	if n := runeLen(b); n > aroundMax {
 		t.Fatalf("%d runes, over %d", n, aroundMax)
 	}
-	if !strings.Contains(b, "Beside it, under "+hub+", the node it works for (300):") || !strings.Contains(b, "more: node_read "+hub+" lists them") {
-		t.Fatalf("beside a hub:\n%s", b)
+	if !strings.Contains(b, "Its children (300):") || !strings.Contains(b, "more: node_read "+hub+" lists them") {
+		t.Fatalf("in a hub:\n%s", b)
 	}
-	t.Logf("beside a hub: %d runes", runeLen(b))
+	t.Logf("in a hub: %d runes", runeLen(b))
 }
 
 // Without a skill: the ask, no method, the default agent, nothing lent.
@@ -179,18 +185,20 @@ func TestLaunchTaintedStart(t *testing.T) {
 	t.Logf("start: %v", a)
 }
 
-// A task the brain launches works in a node of its own, under the node it
-// works for: its surroundings give that node's other children and links,
-// and its start card does not repeat that node's line.
-func TestLaunchSurroundingsBeside(t *testing.T) {
+// A task the brain launches works in the node it names: its surroundings
+// give that node's children and links, and nothing beside it.
+func TestLaunchSurroundingsInNode(t *testing.T) {
 	c := launchCore(t)
 	guide := mustNode(t, c, nodestore.New{Title: "Guide de style", Description: "Le ton des lettres."})
 	sub := mustNode(t, c, nodestore.New{Title: "Substack", Description: "Une lettre par semaine.", Links: []string{guide}})
-	sibling := mustNode(t, c, nodestore.New{Title: "Lettre 12", Description: "La douzième.", Parent: sub})
+	child := mustNode(t, c, nodestore.New{Title: "Lettre 12", Description: "La douzième.", Parent: sub})
 	task, spec := launched(t, c, map[string]any{"ask": "Écris la lettre 13.", "node": sub})
+	if c.taskNode(task.ID) != sub {
+		t.Fatalf("works in %s, want %s", c.taskNode(task.ID), sub)
+	}
 	for _, want := range []string{
-		"Beside it, under " + sub + ", the node it works for (1):\n- " + sibling,
-		sub + " links to (1):\n- " + guide, "« Guide de style » — description: Le ton des lettres.",
+		"Its children (1):\n- " + child,
+		"It links to (1):\n- " + guide, "« Guide de style » — description: Le ton des lettres.",
 	} {
 		if !strings.Contains(spec.Prompt, want) {
 			t.Errorf("its surroundings lack %q:\n%s", want, spec.Prompt)
@@ -199,12 +207,8 @@ func TestLaunchSurroundingsBeside(t *testing.T) {
 	if n := strings.Count(spec.Prompt, "Substack"); n != 1 {
 		t.Errorf("the node it works for is said %d times:\n%s", n, spec.Prompt)
 	}
-	if strings.Contains(spec.Prompt, "- "+c.taskNode(task.ID)) {
-		t.Errorf("its own node listed beside it:\n%s", spec.Prompt)
-	}
-	// A skill's run in its home has no such section: it is not beside.
-	if b := c.surroundings(sibling, false); strings.Contains(b, "Beside it") {
-		t.Errorf("not beside:\n%s", b)
+	if strings.Contains(spec.Prompt, "Beside it") {
+		t.Errorf("a task in its node is beside nothing:\n%s", spec.Prompt)
 	}
 }
 
