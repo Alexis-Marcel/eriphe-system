@@ -180,10 +180,14 @@ func (c *core) queueSkillEvent(e journalEvent) {
 // its skill runs on them: one run for a few clicks in a row.
 const gestureQuiet = 10 * time.Second
 
+// gestureKey is the key of the user's gestures in a node (wakeNodeSkills).
+func gestureKey(key string) bool { return strings.HasPrefix(key, "node:") }
+
 // wakeNodeSkills tells the skills that work in a node that the user acted
 // there (what: a card decided, an action run on a list): the node's view
 // changed by their hand, its skill runs again (key node:<id>, once the
-// gestures pause) and writes its bilan again. Only the user's gestures
+// gestures pause, without waiting for its every) and writes its bilan
+// again. Only the user's gestures
 // wake it, never a run's own doing; nothing of the items is in it.
 func (c *core) wakeNodeSkills(node, what string) {
 	if node == "" || !slices.ContainsFunc(c.triggeredSkills(), func(sk triggeredSkill) bool { return sk.Trigger.Node == node }) {
@@ -228,8 +232,11 @@ func (c *core) tickSkills(ctx context.Context, now time.Time) {
 		if err != nil || len(q) == 0 {
 			continue
 		}
-		if sk.Trigger.Every > 0 && now.Before(q[0].At.Add(sk.Trigger.Every)) {
-			continue // its period is not over
+		// Its period gathers its events, from the first; the user's
+		// gestures in its node never wait for it, only for their pause.
+		waits := false
+		if i := slices.IndexFunc(q, func(e queuedEvent) bool { return !gestureKey(e.Key) }); i >= 0 && sk.Trigger.Every > 0 {
+			waits = now.Before(q[i].At.Add(sk.Trigger.Every))
 		}
 		byKey := map[string][]queuedEvent{}
 		var keys []string
@@ -243,8 +250,11 @@ func (c *core) tickSkills(ctx context.Context, now time.Time) {
 			if c.openRun(sk.Name, key) != nil {
 				continue // they wait for its task (skillTaskChanged)
 			}
-			if es := byKey[key]; strings.HasPrefix(key, "node:") && now.Before(es[len(es)-1].At.Add(gestureQuiet)) {
+			if es := byKey[key]; gestureKey(key) && now.Before(es[len(es)-1].At.Add(gestureQuiet)) {
 				continue // the user's gestures in its node: one run once they pause
+			}
+			if !gestureKey(key) && waits {
+				continue // its period is not over
 			}
 			c.startSkillRun(ctx, sk, key, byKey[key], now)
 		}
