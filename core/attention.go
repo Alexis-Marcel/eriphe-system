@@ -33,7 +33,8 @@ import (
 // daily cap; what was drawn from external content too, marked so. An
 // item that enters seen (its node open in front of the user) is not sent.
 // An item is sent once at a weight: merged again at the same weight or
-// lower, it is not sent again.
+// lower, it is not sent again. A node is sent once at a weight until the
+// user opens it: its other items light it, they do not send again.
 //
 // The brain reads the open items in its turn (attentionBlock), and nothing
 // waits on an item.
@@ -223,7 +224,7 @@ func (c *core) signal(s signalIn) (signalOut, error) {
 	var weight, pushed int
 	c.store.db.QueryRow(`SELECT weight, pushed FROM attention WHERE ref = ?`, s.Ref).Scan(&weight, &pushed)
 	out.Weight, out.Outcome = weight, signalGraph
-	if d.Outcome == outcomeNow && seen == 0 && d.Weight > pushed {
+	if d.Outcome == outcomeNow && seen == 0 && d.Weight > pushed && !c.nodeCalled(s.Node, s.Ref, d.Weight) {
 		n := &notification{Text: truncate(cmpOr(oneLine(s.Say), why), notifyTextMax), Why: why, Ref: s.Ref, About: s.About,
 			Source: cmpOr(s.Source, notifyFromBrain), Tainted: strings.Join(s.Tainted, ", "), node: s.Node}
 		if err := c.sendNote(n, d, s); err != nil {
@@ -242,6 +243,22 @@ func (c *core) signal(s signalIn) (signalOut, error) {
 	return out, nil
 }
 
+// nodeCalled tells whether the user was already sent for this node at the
+// weight or above since last opening it: the node brings them back, not
+// each of its items, so a batch of cards raised on one node is sent once.
+func (c *core) nodeCalled(node, ref string, weight int) bool {
+	if node == "" {
+		return false
+	}
+	opened, _ := strconv.ParseInt(c.store.get(nodeOpenedKey(node)), 10, 64)
+	var n int
+	c.store.db.QueryRow(`SELECT COUNT(*) FROM attention WHERE node = ? AND ref != ? AND pushed >= ? AND time > ?`,
+		node, ref, weight, opened).Scan(&n)
+	return n > 0
+}
+
+func nodeOpenedKey(node string) string { return "node_opened:" + node }
+
 // inFrontOf tells whether a node is open on a screen in front of the
 // user now: what is signalled there is seen as it enters.
 func (c *core) inFrontOf(node string) bool {
@@ -256,6 +273,7 @@ func (c *core) inFrontOf(node string) bool {
 func (c *core) attentionSeen(nodes []string) {
 	now := time.Now().Unix()
 	for _, id := range nodes {
+		c.store.set(nodeOpenedKey(id), strconv.FormatInt(now, 10))
 		res, err := c.store.db.Exec(`UPDATE attention SET seen = ? WHERE node = ? AND seen = 0 AND ref NOT LIKE 'card:%'`, now, id)
 		if err != nil {
 			continue

@@ -3542,7 +3542,8 @@ same ref merge while unseen (the
 highest weight, the latest why); seen, a new one starts afresh. An item that enters while its node
 is open in front of the user enters seen.
 
-**Out of the graph**: from weight 3 the item is also sent to the user, once at a weight, by the
+**Out of the graph**: from weight 3 the item is also sent to the user, once at a weight and
+once per node until the user opens it (a batch of cards raised on one node is one notification), by the
 router (`sendNote`, `route_send.go`), with a link back to its node, unless the rules decide
 otherwise (`decideNotify`, below): 3 and 4 outside the quiet hours, 5 at any hour within the
 daily cap of 5s, what external content raised too (marked so: a notification acts on nothing).
