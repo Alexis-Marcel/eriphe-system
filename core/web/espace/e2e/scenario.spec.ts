@@ -563,9 +563,16 @@ test("the steps of the scenario", async ({ page, request }) => {
   await expect(pageOf("Choisir l'angle")).toBeVisible();
   await expect(write).toBeVisible();
 
-  // End: home again, nothing waiting.
+  // End: home again. The research Sam asked for lights its node, told
+  // done, until it is opened; then nothing waits.
   await home(page);
   await expect(page.locator("article.pg")).toHaveCount(0);
+  const done = page.locator(".gr-node.yours");
+  await expect(done).toHaveCount(1);
+  await expect(done.locator(".gr-core")).toHaveAttribute("aria-label", /Tâche finie/);
+  await done.locator(".gr-core").dispatchEvent("click");
+  await expect(page.locator("article.pg")).toHaveCount(1);
+  await home(page);
   await expect(page.locator(".gr-node.yours")).toHaveCount(0);
 
   expect(problems).toEqual([]);
