@@ -12,39 +12,29 @@ import (
 	"time"
 )
 
-// The brain speaks on its own (notify), and the code decides when. The
-// model writes the words and weighs them, 1 to 5 (the attention scale:
-// attention.go); what happens is decideNotify's: the user's rules (a floor
-// and a ceiling of weight per node, key or kind, notify_rules.go), then the
-// quiet hours and the daily cap. Then it enters the attention queue
-// (attention.go), the one path to the user, at its decided weight: from
-// weightSent it is delivered at once (outcome now), lighter it is held
-// for a breakpoint, 1 and 2 for the user's return, the brief (outcome
-// held). Only a notification decided now at weight 5 is pushed to a
-// device. Models are wrong about one time in two on when to interrupt
-// (ProactiveBench), so the decision is code, measured on a labelled corpus
-// (notify_eval_test.go).
+// What reaches the user leaves the attention queue (attention.go), and
+// the code decides when: whoever signals weighs it, 1 to 5; what happens
+// is decideNotify's: the user's rules (a floor and a ceiling of weight per
+// node, key or kind, notify_rules.go), then the daily cap and the quiet
+// hours. From weightSent it is sent (outcome now), with a link to its
+// node; lighter, or held, it stays on the graph (outcome held). The
+// decision is code, measured on a labelled corpus (notify_eval_test.go).
 //
 //   - There is always a quiet window: a quiet rule of the user's, else the
-//     seed 22:00–08:00. Nothing from the model alone, nor from external
-//     content, breaks it; only a user rule marked "even at night" does, or
-//     the fixed message of a watch the user marked urgent, which eriphe-core
-//     sends itself (watch_urgent.go).
-//   - A weight from the model alone never goes through them: only a user
-//     rule marked "even at night" does, or a fixed urgent text.
-//     Held in them, it waits for the user's return (weight 2).
-//   - At most notifyCap pushes a day (4 by default, Settings), besides what
-//     the user asked for themselves (a reminder from their own words); over
-//     it, a 5 waits for the next breakpoint (weight 3).
-//   - What a tainted turn says (one that read external content) never
-//     interrupts: it waits for the next breakpoint at most (weight 3), and
-//     is marked so. It only speaks to the user; nothing it says can act.
-//   - What is held is listed for the brain (notifications) and in the
-//     workspace, and waits in the attention queue.
+//     seed 22:00–08:00. It holds 3 and 4; a 5 goes through it, at any
+//     hour, but one a rule raised to only if the rule says "even at
+//     night"; and the fixed message of a watch the user marked urgent
+//     (watch_urgent.go).
+//   - At most notifyCap 5s a day (4 by default, Settings), besides what
+//     the user asked for themselves; over it, the graph only.
+//   - What was drawn from external content goes by its weight too (the
+//     user's choice: a notification acts on nothing, and its node says
+//     where it came from); it is marked so, a rule may lower it but never
+//     raise it, and its why may hold no link.
 //
-// Every notification is kept with its why: the push shows the text, and
-// opening it shows why, with 👍 / 👎 / « pas maintenant ». That feedback goes
-// back to the brain, which proposes rules from it.
+// Every notification sent is kept with its why: the push shows the text,
+// and opening it shows its node, with 👍 / 👎 / « pas maintenant ». That
+// feedback goes back to the brain, which proposes rules from it.
 
 const notifySchema = `CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL,
@@ -64,7 +54,7 @@ const (
 	outcomeHeld  = "held"  // its node lit on the graph, not sent
 	outcomeNever = "never" // a rule of the user's says never
 
-	weightSent = weightProposal // from this weight it is sent, outside the quiet hours
+	weightSent = weightProposal // from this weight it is sent: 3 and 4 outside the quiet hours, 5 at any hour
 
 	notifyFromBrain = "brain" // the notify tool
 	notifyFromWake  = "wake"  // the brain's answer to a due intention (brain_wake.go)
@@ -79,7 +69,6 @@ const (
 	reasonNow     = "now"
 	reasonBrief   = "brief"   // weighed 1 or 2: the graph only
 	reasonRule    = "rule"    // a rule of the user's raised or lowered its weight
-	reasonTainted = "tainted" // external content never interrupts alone
 	reasonQuiet   = "quiet"
 	reasonCap     = "cap"
 	reasonUrgent  = "urgent" // a rule "even at night" let it through
@@ -90,8 +79,7 @@ var notifyReasons = map[string]string{
 	reasonNow:     "sent to the user now, its node lit on the graph",
 	reasonBrief:   "on the graph only: weighed 1 or 2",
 	reasonRule:    "weighed again by a rule of the user's",
-	reasonTainted: "on the graph only: drawn from external content, which never reaches the user on its own",
-	reasonQuiet:   "on the graph only: quiet hours (only a rule \"even at night\" goes through them)",
+	reasonQuiet:   "on the graph only: quiet hours (only a 5 goes through them)",
 	reasonCap:     "on the graph only: today's cap of 5s is reached",
 	reasonUrgent:  "sent now: a rule of the user's allows it even at night",
 	reasonWatch:   "sent now, at any hour: the fixed message of a watch the user marked urgent",
@@ -155,10 +143,10 @@ type notifyDecision struct {
 // decideNotify decides, without a model: never, now or held. The
 // rule for what it is about (or its kind) raises the weight to its floor and lowers
 // it to its ceiling, a ceiling of 0 being never; a tainted turn may be
-// lowered, never raised. From weightSent it is sent, unless the turn read
-// external content, the quiet hours or the daily cap of 5s hold it on the
-// graph: only a rule "even at night" goes through those two, or
-// eriphe-core's own urgent text.
+// lowered, never raised. From weightSent it is sent, unless the daily cap
+// of 5s or the quiet hours hold it on the graph: a 5 goes through the
+// quiet hours (one a rule raised to, only by a rule "even at night"), and
+// eriphe-core's own urgent text through both.
 func decideNotify(it notifyItem, cx notifyContext) notifyDecision {
 	w := min(max(it.Weight, 1), weightInterrupts)
 	if it.Urgent && !it.Tainted && w == weightInterrupts {
@@ -179,20 +167,17 @@ func decideNotify(it notifyItem, cx notifyContext) notifyDecision {
 			w, reason = r.Ceiling, reasonRule
 		}
 	}
-	switch {
-	case w < weightSent:
+	if w < weightSent {
 		return notifyDecision{outcomeHeld, cmpOr(reason, reasonBrief), ruleID, w}
-	case it.Tainted:
-		return notifyDecision{outcomeHeld, reasonTainted, ruleID, min(w, weightProposal)}
 	}
 	urgent := r != nil && r.Night && r.Floor == weightInterrupts
-	// The quiet hours hold everything but what a rule "even at night"
-	// lets through: a 5 the brain weighed alone waits for the morning.
-	if _, quiet := quietAt(cx.Rules, cx.Now); quiet && !urgent {
-		return notifyDecision{outcomeHeld, reasonQuiet, ruleID, w}
-	}
 	if w == weightInterrupts && !it.Asked && !urgent && cx.SentNow >= cx.Cap {
 		return notifyDecision{outcomeHeld, reasonCap, ruleID, weightBlocksATask} // the day's 5s are spent: on the graph
+	}
+	// The quiet hours hold all but a 5: one a rule raised to only if the
+	// rule says even at night.
+	if _, quiet := quietAt(cx.Rules, cx.Now); quiet && !urgent && (w < weightInterrupts || reason != "") {
+		return notifyDecision{outcomeHeld, reasonQuiet, ruleID, w}
 	}
 	if urgent {
 		return notifyDecision{outcomeNow, reasonUrgent, ruleID, w}

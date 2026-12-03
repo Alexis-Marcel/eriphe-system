@@ -110,8 +110,9 @@ func TestSignalMergeByRef(t *testing.T) {
 	}
 }
 
-// What is sent: 1 and 2 never (the graph only); 3 to 5 in the day, not in
-// the quiet hours, without a rule "even at night"; once at a weight, again only heavier;
+// What is sent: 1 and 2 never (the graph only); 3 and 4 in the day, not
+// in the quiet hours; 5 at any hour; what external content raised too, by
+// its weight; once at a weight, again only heavier;
 // what external content raised, never on its own weight.
 func TestSignalSentByWeight(t *testing.T) {
 	c, b := attentionCore(t, at(t, "2026-11-04", "10:00"))
@@ -138,8 +139,8 @@ func TestSignalSentByWeight(t *testing.T) {
 	if out, _ := c.signal(signalIn{Node: n, Weight: 4, Why: "elle t'attend"}); out.Outcome != signalSent || pushedCount(c, b) != 2 {
 		t.Fatalf("heavier, not sent: %+v", out)
 	}
-	if out, _ := c.signal(signalIn{Node: x, Weight: 5, Why: "La prod", Tainted: []string{"mail"}}); out.Outcome != signalGraph || pushedCount(c, b) != 2 {
-		t.Fatalf("external content sent: %+v", out)
+	if out, _ := c.signal(signalIn{Node: x, Weight: 3, Why: "La prod", Tainted: []string{"mail"}}); out.Outcome != signalSent || pushedCount(c, b) != 3 {
+		t.Fatalf("external content not sent by its weight: %+v", out)
 	}
 	if it := attentionOf(c, nodeRef(x)); it == nil || it.Weight != weightProposal || !it.tainted {
 		t.Fatalf("external item %+v", it)
@@ -150,8 +151,8 @@ func TestSignalSentByWeight(t *testing.T) {
 	if out, _ := c.signal(signalIn{Node: night, Weight: 4, Why: "une PR attend"}); out.Outcome != signalGraph || out.Reason != reasonQuiet {
 		t.Fatalf("a 4 at night: %+v", out)
 	}
-	if out, _ := c.signal(signalIn{Node: night, Ref: "prod", Weight: 5, Why: "La prod est tombée"}); out.Outcome != signalGraph || pushedCount(c, b) != 2 {
-		t.Fatalf("a 5 alone at night: %+v", out)
+	if out, _ := c.signal(signalIn{Node: night, Ref: "prod", Weight: 5, Why: "La prod est tombée"}); out.Outcome != signalSent || pushedCount(c, b) != 4 {
+		t.Fatalf("a 5 at night: %+v", out)
 	}
 }
 

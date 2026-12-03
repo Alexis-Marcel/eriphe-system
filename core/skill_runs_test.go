@@ -249,8 +249,8 @@ func TestSkillRunJoinsAndTells(t *testing.T) {
 	if r.State != skillRunDone || !strings.Contains(r.Note, "5xx") {
 		t.Fatalf("run %+v", r)
 	}
-	// On its node, lowered: it read external events.
-	if it := attentionOf(c, nodeRef(c.taskNode(id))); it == nil || it.Why != "des 5xx" || !it.tainted || it.Weight != weightProposal {
+	// On its node, marked: it read external events.
+	if it := attentionOf(c, nodeRef(c.taskNode(id))); it == nil || it.Why != "des 5xx" || !it.tainted || it.Weight != weightBlocksATask {
 		t.Fatalf("item %+v", it)
 	}
 	if d := desiredOf(t, c, id); d != desiredStopped {

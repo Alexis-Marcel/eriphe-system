@@ -29,9 +29,8 @@ import (
 // What the queue decides, without a model (decideNotify, notify.go): the
 // user's rules raise or lower the weight, and from weight 3 it leaves the
 // graph to reach the user, by the router (route_send.go), with a link back
-// to its node, outside the quiet hours (only a rule "even at night" or an
-// urgent watch goes through them), a 5 within a daily cap; what a task
-// drew from external content never reaches them on its own weight. An
+// to its node: 3 and 4 outside the quiet hours, 5 at any hour within a
+// daily cap; what was drawn from external content too, marked so. An
 // item that enters seen (its node open in front of the user) is not sent.
 // An item is sent once at a weight: merged again at the same weight or
 // lower, it is not sent again.
@@ -90,7 +89,7 @@ const (
 	attentionWhyMax  = 300
 	attentionInBrain = 10 // the open items a brain's turn lists, the heaviest first
 
-	weightInterrupts  = 5 // urgent: within a daily cap, at night by a rule only
+	weightInterrupts  = 5 // urgent: at any hour, within a daily cap
 	weightBlocksATask = 4 // a card a task or a node waits on; a question of Eriphe's
 	weightProposal    = 3 // what matters today: a task the user asked for, done
 	weightBrief       = 2 // a glance: the graph only
@@ -123,7 +122,7 @@ type signalIn struct {
 	Source string // who raised it: skill:<name>, task:<id>, brain, card…
 	About  string // what the rules know it by; node:<id> when empty
 	// Tainted: what raised it read external content: lowered, never
-	// raised, never sent on its own weight.
+	// raised by a rule, marked so.
 	Tainted []string
 	Asked   bool // the user asked for it themselves: not counted in the cap
 	// Urgent is set by eriphe-core only: the fixed message of a skill the

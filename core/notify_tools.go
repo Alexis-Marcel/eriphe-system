@@ -19,7 +19,7 @@ import (
 
 type signalToolIn struct {
 	Node   string `json:"node,omitempty" jsonschema:"the node it is about, where what deserves attention is written; empty: this turn's node (a task's: its own)"`
-	Weight int    `json:"weight" jsonschema:"1 background, 2 a glance (the graph only); 3 matters today, 4 needs the user now, 5 is urgent (all three also sent to the user, outside the quiet hours)"`
+	Weight int    `json:"weight" jsonschema:"1 background, 2 a glance (the graph only); 3 matters today, 4 needs the user now (both also sent to the user, outside the quiet hours); 5 is urgent (sent at any hour)"`
 	Why    string `json:"why" jsonschema:"one line the user reads on the node and in the push, in the user's language, at most 80 characters"`
 	Where  string `json:"where,omitempty" jsonschema:"a line to try first (where_now); empty: the router chooses"`
 }
@@ -65,7 +65,7 @@ func registerNotifyTools(s *mcp.Server, c *core) {
 }
 
 // signalToolText is what the draw_attention tool says, the brain's and a task's.
-const signalToolText = "Draw the user's attention to a node, where what deserves it is written (write it there first): the graph lights the node until they open it, and from weight 3 they are told too, with a link to it. eriphe-core decides, without you: the user's rules, the quiet hours (only 5 goes through), and external content you read (it never reaches the user on its own weight). One per thing; never for what the user is looking at, nor for a step of your own work: whoever launched you hears of your end. The result says what happened."
+const signalToolText = "Draw the user's attention to a node, where what deserves it is written (write it there first): the graph lights the node until they open it, and from weight 3 they are told too, with a link to it. eriphe-core decides, without you: the user's rules, the quiet hours (only 5 goes through) and a daily cap of 5s. Keep 5 for what cannot wait until morning. One per thing; never for what the user is looking at, nor for a step of your own work: whoever launched you hears of your end. The result says what happened."
 
 // signalAs is the draw_attention tool: node, else here (the turn's node, the
 // task's); tainted is why the caller read external content.

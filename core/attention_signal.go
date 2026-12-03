@@ -38,7 +38,7 @@ const (
 // attentionInstruction tells a skill's run how to draw the user's
 // attention: the draw_attention tool, on the node where it wrote what deserves it.
 const attentionInstruction = "When something deserves the user's attention, write it in its node (yours when it is about your work), then call draw_attention on that node with its weight: " +
-	"5 is urgent, 4 needs them now, 3 matters today (all three are sent to the user too, outside the quiet hours), 2 is a glance and 1 background (the graph only). " +
+	"5 is urgent (sent to the user at any hour), 4 needs them now and 3 matters today (both sent too, outside the quiet hours), 2 is a glance and 1 background (the graph only). " +
 	"One call a thing, on its node. Call none when nothing deserves it: the user is then told nothing, and the graph stays as it is."
 
 // The kinds of records an attention item may be about: kind:id. It may be

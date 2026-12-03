@@ -999,7 +999,7 @@ the **`draw_attention`** tool: `node` (the brain's turn node or the task's own w
 run is told to use it (`attentionInstruction`, after `receiptInstruction` in `skillVoice`). The
 item enters the [attention queue](#workspace-web) with its source (`brain`, `task:<id>`,
 `skill:<name>`), marked as drawn from external content when the turn or the task read some: it is
-then lowered to 3 at most and never sent on its own weight, and its why may hold no link.
+then marked so on its node (a rule may lower it, never raise it), and its why may hold no link.
 
 A receipt may still carry an `attention` block, as runs wrote before the tool:
 
@@ -3544,9 +3544,9 @@ is open in front of the user enters seen.
 
 **Out of the graph**: from weight 3 the item is also sent to the user, once at a weight, by the
 router (`sendNote`, `route_send.go`), with a link back to its node, unless the rules decide
-otherwise (`decideNotify`, below): outside the quiet hours (a rule "even at night" or an urgent
-watch goes through them), a weight 5 within the daily cap of 5s, and never what external content
-raised on its own weight. Weights 1 and 2 stay on the graph. Only eriphe-core's own items with no
+otherwise (`decideNotify`, below): 3 and 4 outside the quiet hours, 5 at any hour within the
+daily cap of 5s, what external content raised too (marked so: a notification acts on nothing).
+Weights 1 and 2 stay on the graph. Only eriphe-core's own items with no
 node yet (a reminder given at the home, a permission or a question with no node) are sent without
 lighting one, and do not stay in the queue. A push says its words in the device's language. The queue is the only caller of the router (`TestOnlyTheQueueTells`), but the test
 push of a device.
@@ -4678,11 +4678,12 @@ item of the [attention queue](#workspace-web) is also sent (outcome `now`), stay
 (`held`) or is never shown (`never`, a ceiling of 0). A notification row is kept for what is sent
 only.
 
-- **Quiet hours always hold.** The window is a rule (data): for every night, or for the nights
+- **Quiet hours hold 3 and 4.** The window is a rule (data): for every night, or for the nights
   before a weekday or a weekend day, 4 to 16 hours long; without one, the seed 22:00–08:00. A
-  weight 3 to 5 inside it stays on the graph, unless a topic rule of the user's says "even at night", or it
-  is the fixed message of a skill the user marked urgent (`urgent`). A weight 5 from the model alone
-  never goes through.
+  weight 3 or 4 inside it stays on the graph, unless a topic rule of the user's says "even at
+  night", or it is the fixed message of a skill the user marked urgent (`urgent`). A 5 goes
+  through, at any hour (the user's choice); one a rule raised to, only if the rule says "even at
+  night".
   The time zone is the configuration's, or the one set in Settings.
 - **A daily cap** of weight-5 notifications (4 by default, 0 to 20 in Settings), besides what the
   user asked for in their own words; over it, the graph only.
@@ -4690,8 +4691,8 @@ only.
   matches `project:getout:prod`) or a kind of key or record alone with its colon (`project:`, `skill:`; a word without one is a
   topic, `mail` is `topic:mail`; the longest match
   wins): a floor raises it, a ceiling lowers it, a ceiling of 0 is never. A turn that read external
-  content may be lowered, never raised: what it signals is never sent on its own weight, stays on
-  the graph at 3 at most, marked as such, and may hold no link.
+  content may be lowered, never raised by a rule: what it signals goes by its weight, marked as
+  such, and may hold no link.
 - **The answer to a due intention** goes through the same decision at weight 5, question or not,
   once per wake, on the intention's node; a reminder from an intention drawn from external content
   stays on the graph.
