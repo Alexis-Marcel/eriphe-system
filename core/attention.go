@@ -50,8 +50,7 @@ const attentionSchema = `CREATE TABLE IF NOT EXISTS attention (
 	seen    INTEGER NOT NULL DEFAULT 0, -- unix: the user opened its node; 0 while it waits
 	pushed  INTEGER NOT NULL DEFAULT 0, -- the weight it was sent to the user at; 0 for none
 	about   TEXT NOT NULL DEFAULT ''    -- what the user's rules know it by: node:<id> or a key (about.go)
-);
-CREATE INDEX IF NOT EXISTS attention_node ON attention (node);`
+);`
 
 func init() {
 	extraSchema = append(extraSchema, attentionSchema)
@@ -59,12 +58,24 @@ func init() {
 }
 
 // attentionToNodes brings a queue made before the queue lit nodes up to
-// date: what it held was delivered as messages, and stays seen.
+// date: what it held was delivered as messages, and stays seen. It makes the
+// index on the node for every queue, old or new: the schema cannot, since an
+// old queue has no node until this adds it.
 func attentionToNodes(db *sql.DB) error {
 	has, err := columns(db, "attention")
-	if err != nil || has["node"] {
+	if err != nil {
 		return err
 	}
+	if !has["node"] {
+		if err := attentionAddNode(db); err != nil {
+			return err
+		}
+	}
+	_, err = db.Exec(`CREATE INDEX IF NOT EXISTS attention_node ON attention (node)`)
+	return err
+}
+
+func attentionAddNode(db *sql.DB) error {
 	for _, col := range []struct{ name, def string }{
 		{"node", `TEXT NOT NULL DEFAULT ''`}, {"seen", `INTEGER NOT NULL DEFAULT 0`}, {"pushed", `INTEGER NOT NULL DEFAULT 0`},
 	} {
@@ -81,8 +92,7 @@ func attentionToNodes(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err = db.Exec(`CREATE INDEX IF NOT EXISTS attention_node ON attention (node)`)
-	return err
+	return nil
 }
 
 const (

@@ -314,22 +314,27 @@ func TestParseRef(t *testing.T) {
 }
 
 // A queue made before it lit nodes: what it held was delivered, and stays
-// seen; its node is read from its ref or its about.
+// seen; its node is read from its ref or its about. The store opens it: the
+// schema must not reach a column the fix has yet to add.
 func TestAttentionToNodes(t *testing.T) {
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "core.db"))
+	path := filepath.Join(t.TempDir(), "core.db")
+	old, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if _, err := db.Exec(`CREATE TABLE attention (ref TEXT PRIMARY KEY, weight INTEGER NOT NULL, why TEXT NOT NULL DEFAULT '', say TEXT NOT NULL DEFAULT '',
+	if _, err := old.Exec(`CREATE TABLE attention (ref TEXT PRIMARY KEY, weight INTEGER NOT NULL, why TEXT NOT NULL DEFAULT '', say TEXT NOT NULL DEFAULT '',
 		source TEXT NOT NULL DEFAULT '', time INTEGER NOT NULL, tainted INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0,
 		due INTEGER NOT NULL DEFAULT 0, about TEXT NOT NULL DEFAULT '');
 		INSERT INTO attention (ref, weight, time, delivered, about) VALUES ('node:abc', 3, 100, 120, 'topic:x'), ('notification:4', 2, 200, 0, 'node:def'), ('card:9', 4, 300, 0, '')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := attentionToNodes(db); err != nil {
-		t.Fatal(err)
+	old.Close()
+	st, err := openStore(path)
+	if err != nil {
+		t.Fatal("open an old queue:", err)
 	}
+	defer st.db.Close()
+	db := st.db
 	has, _ := columns(db, "attention")
 	if has["delivered"] || has["due"] || !has["node"] || !has["seen"] || !has["pushed"] {
 		t.Fatalf("columns %v", has)
@@ -344,6 +349,11 @@ func TestAttentionToNodes(t *testing.T) {
 		if want[ref] != node || seen == 0 {
 			t.Errorf("%s: node %q seen %d", ref, node, seen)
 		}
+	}
+	var index int
+	db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'attention_node'`).Scan(&index)
+	if index != 1 {
+		t.Error("no index on the node")
 	}
 	if err := attentionToNodes(db); err != nil {
 		t.Fatal("not idempotent:", err)
