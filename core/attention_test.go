@@ -156,6 +156,28 @@ func TestSignalSentByWeight(t *testing.T) {
 	}
 }
 
+// The node brings the user back, not each of its items: a batch of cards
+// raised on one node is sent once, until the user opens it; heavier, it is
+// sent again.
+func TestSignalOncePerNode(t *testing.T) {
+	c, b := attentionCore(t, at(t, "2026-11-04", "10:00"))
+	n := workNode(t, c, "")
+	for i := range 30 {
+		c.signal(signalIn{Node: n, Ref: cardItemRef(int64(i + 1)), Weight: 3, Why: "Accepter le changement", Asked: true})
+	}
+	if got := pushedCount(c, b); got != 1 {
+		t.Fatalf("30 cards on one node sent %d times", got)
+	}
+	if out, _ := c.signal(signalIn{Node: n, Ref: "card:99", Weight: 4, Why: "une tâche attend", Asked: true}); out.Outcome != signalSent {
+		t.Fatalf("heavier, not sent: %+v", out)
+	}
+	c.store.db.Exec(`UPDATE attention SET time = time - 10 WHERE node = ?`, n)
+	c.attentionSeen([]string{n})
+	if out, _ := c.signal(signalIn{Node: n, Ref: "card:100", Weight: 3, Why: "encore une", Asked: true}); out.Outcome != signalSent || pushedCount(c, b) != 3 {
+		t.Fatalf("opened, then a new card not sent: %+v", out)
+	}
+}
+
 // A node open in front of the user is seen: what is signalled there is
 // shown, not sent.
 func TestSignalInFrontIsSeen(t *testing.T) {
