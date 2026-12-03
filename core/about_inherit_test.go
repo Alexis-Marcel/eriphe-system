@@ -13,7 +13,7 @@ func aboutOfRow(c *core, table, where string, args ...any) string {
 }
 
 // What the brain makes in a turn about a node is about the node: a task,
-// a notification, an intention. An about given wins.
+// a signal, an intention. An about given wins.
 func TestTurnNodeIsTheAbout(t *testing.T) {
 	c := graphCore(t)
 	out, isErr := callBrainTool(t, c, "node_open", map[string]any{"title": "Marque Velora", "description": "Sam sait si le nom est libre."})
@@ -28,8 +28,8 @@ func TestTurnNodeIsTheAbout(t *testing.T) {
 	if got := aboutOfRow(c, "tasks", "id = ?", step["task"]); got != key {
 		t.Errorf("task under %q", got)
 	}
-	if out, _ := callBrainTool(t, c, "notify", map[string]any{"text": "Velora est prise.", "weight": 2, "why": "La recherche a fini."}); out["about"] != key {
-		t.Errorf("notify: %v", out)
+	if out, _ := callBrainTool(t, c, "draw_attention", map[string]any{"weight": 2, "why": "La recherche a fini."}); nodeRef(out["node"].(string)) != key {
+		t.Errorf("draw_attention: %v", out)
 	}
 	out, isErr = callBrainTool(t, c, "intend", map[string]any{"text": "Relancer l'avocate pour Velora.", "kind": "reminder"})
 	if isErr {
@@ -45,26 +45,6 @@ func TestTurnNodeIsTheAbout(t *testing.T) {
 	c.intents.db.QueryRow(`SELECT about FROM intentions`).Scan(&intent)
 	if intent != key {
 		t.Errorf("intention under %q", intent)
-	}
-}
-
-// Without a node, the one entity my message names is the turn's; two
-// named give none.
-func TestNamedIsTheTurns(t *testing.T) {
-	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
-	c.store.noteAbout("project:site")
-	ownerSays(c, "Préviens-moi quand le site est en ligne")
-	c.turn.name(c.named("Préviens-moi quand le site est en ligne"))
-	if out, _ := c.brainNotify(notifyIn{Text: "En ligne.", Weight: 2, Why: "Déployé."}); out["about"] != "project:site" {
-		t.Errorf("one named: %v", out)
-	}
-	c.turn.name([]string{"project:site", "person:sam"})
-	if out, _ := c.brainNotify(notifyIn{Text: "Encore.", Weight: 2, Why: "Encore."}); out["about"] != nil {
-		t.Errorf("two named: %v", out)
-	}
-	c.turn.name(nil)
-	if out, _ := c.brainNotify(notifyIn{Text: "Rien.", Weight: 2, Why: "Rien.", Ref: "intention:4"}); out["about"] != nil || out["ref"] != "intention:4" {
-		t.Errorf("none: %v", out)
 	}
 }
 
@@ -94,7 +74,7 @@ func TestRuleMatchesAboutOrRef(t *testing.T) {
 }
 
 // A card takes its proposal's about, else its maker's; an attention item
-// its card's, or its source's.
+// its node's, or the one it is given.
 func TestCardAndItemAbouts(t *testing.T) {
 	c := graphCore(t)
 	th := workNode(t, c, "")
@@ -104,11 +84,11 @@ func TestCardAndItemAbouts(t *testing.T) {
 	if got := aboutOfRow(c, "convo_cards", "ref = ?", proposalRef(cardIntention, x.ID)); got != "person:sam" {
 		t.Errorf("intention card under %q", got)
 	}
-	c.attend(attentionItem{Ref: "alert:1", Weight: 2, Why: "a reply", Source: nodeRef(th)})
+	c.signal(signalIn{Node: th, Ref: "alert:1", Weight: 2, Why: "a reply", Source: nodeRef(th)})
 	if got := aboutOfRow(c, "attention", "ref = 'alert:1'"); got != nodeRef(th) {
 		t.Errorf("item from a node under %q", got)
 	}
-	c.attend(attentionItem{Ref: "alert:2", Weight: 2, Why: "a bill", Source: "skill:mail", About: "topic:facture"})
+	c.signal(signalIn{Node: th, Ref: "alert:2", Weight: 2, Why: "a bill", Source: "skill:mail", About: "topic:facture"})
 	if items := c.attentionWhere(`ref = 'alert:2'`); len(items) != 1 || items[0].About != "topic:facture" {
 		t.Errorf("item %+v", items)
 	}
@@ -128,11 +108,6 @@ func TestCardAndItemAbouts(t *testing.T) {
 	c.cardNow(cardIntention, y.ID, "Je te le rappelle ?", "task:t-9")
 	if got := aboutOfRow(c, "convo_cards", "ref = ?", proposalRef(cardIntention, y.ID)); got != "project:site" {
 		t.Errorf("task's card under %q", got)
-	}
-	var item string
-	c.store.db.QueryRow(`SELECT a.about FROM attention a JOIN convo_cards x ON a.ref = 'card:' || x.id WHERE x.ref = ?`, proposalRef(cardIntention, y.ID)).Scan(&item)
-	if item != "project:site" {
-		t.Errorf("its item under %q", item)
 	}
 }
 

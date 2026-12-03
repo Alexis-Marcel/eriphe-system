@@ -346,7 +346,7 @@ func (c *core) cardNow(kind string, id int64, text, source string) {
 	c.proposalMoved(ref)
 	c.cardAbout(kind, id, func() string { return c.sourceAbout(source) })
 	if x, err := c.cardsWhere(`ref = ?`, ref); err == nil && len(x) == 1 {
-		c.attendCard(x[0], p, text, source)
+		c.attendCard(x[0], p, source)
 	}
 	c.bump()
 }
@@ -462,7 +462,7 @@ func (c *core) attachTurnCards(seq int) {
 	for _, x := range xs {
 		x.Seq = seq
 		if x, p := c.liveCard(x); x.State == cardPending {
-			c.attendCard(x, p, "", byBrain)
+			c.attendCard(x, p, byBrain)
 		}
 	}
 }
@@ -665,17 +665,15 @@ func (c *core) channelCardConfirm(seq int, lang string) (convoCard, string) {
 	return xs[0], tr(lang, "card.channel.confirm")
 }
 
-// channelCardNote tells the user, on their phone or computer, that what
-// came through a channel not trusted waits for their yes: the code's words,
-// never the card's.
-func (c *core) channelCardNote(x convoCard) pushNote {
-	url := nodeAt("")
-	if x.Seq > 0 {
-		url = c.messageAt(x.Seq)
+// signalChannelCard tells the user that what came through a channel not
+// trusted waits for their yes, at weight 4 on the card's node: the code's
+// words, never the card's.
+func (c *core) signalChannelCard(x convoCard) {
+	node := c.liveCardNode(x.Ref)
+	if _, err := c.signal(signalIn{Node: node, Ref: cardItemRef(x.ID), Weight: weightBlocksATask,
+		Why: tr("fr", "card.channel.note"), Source: "card", Asked: true, home: node == ""}); err != nil {
+		log.Printf("attention: channel card %d: %v", x.ID, err)
 	}
-	n := waitingNote(tr("fr", "card.channel.note"), url, fmt.Sprintf("voice-card-%d", x.ID))
-	n.Body["en"] = assistantName() + " is waiting for your answer: " + tr("en", "card.channel.note")
-	return n
 }
 
 // cardAnswerLine tells the brain what a message of the user's decided.

@@ -160,6 +160,9 @@ export type GraphNode = {
   // glance: a figure of one of its sources, shown as a tile while it is
   // past its threshold and not seen (node_glance.go, graph/glance.ts)
   glance?: Glance;
+  // attention: what waits for the user on it (attention.go), until they
+  // open it or answer its card: the graph lights it by its weight.
+  attention?: Attention;
   // file: what the file it carries is (nodefile.FileKind); none for a
   // note. The graph draws it small and pale, hidden unless the user shows
   // the files (graph/files.ts).
@@ -167,6 +170,10 @@ export type GraphNode = {
 };
 
 export type FileKind = "pdf" | "image" | "video" | "audio" | "text";
+
+// Attention is a node's heaviest item in the attention queue: 1 a
+// background thing to 5 what interrupts; act when a card waits for a yes.
+export type Attention = { weight: number; why: string; act?: boolean; external?: boolean };
 
 // Glance is a node's glance as eriphe-core reads it (graphGlance,
 // node_glance.go): its label (the author's words; labelExternal when its

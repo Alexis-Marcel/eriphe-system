@@ -111,13 +111,6 @@ func TestOneAboutEverywhere(t *testing.T) {
 	if _, err := c.brainRule(ruleIn{Match: "projets:Site Web", Floor: 5, Why: "Demandé.", SourceRef: ref(seq)}); err != nil {
 		t.Fatal(err)
 	}
-	out, err := c.brainNotify(notifyIn{Text: "Le site est en ligne.", Weight: 5, Why: "Déployé.", About: "PROJECT: site_web"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out["about"] != key {
-		t.Errorf("notification under %v", out["about"])
-	}
 	var subj, owed string
 	c.intents.db.QueryRow(`SELECT about, owed_to FROM intentions`).Scan(&subj, &owed)
 	if subj != key || owed != "person:sam" {

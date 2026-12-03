@@ -401,36 +401,53 @@ func pushHost(endpoint string) string {
 // taskTitle is a task's label, short.
 func taskTitle(t *TaskRow) string { return truncate(t.label(), 90) }
 
-// pushTaskEnded tells that a worker task finished its turn, or failed.
-func (c *core) pushTaskEnded(id, state string) {
-	if c.push == nil || (state != stateIdle && state != stateFailed && state != stateLost) {
+// signalTaskEnded draws the user's attention to the node of a task they
+// asked for (the brain launched it in answer to their message) once it
+// finished its turn or failed: whoever launched a task hears of it, and
+// the user launched this one. A task anyone else launched (a skill's run,
+// a step, a task's own) is told to its launcher, never to the user.
+func (c *core) signalTaskEnded(id, state string) {
+	if state != stateIdle && state != stateFailed && state != stateLost {
 		return
 	}
 	t, err := c.store.task(id)
-	if err != nil || t.Kind != "worker" {
+	if err != nil || t.Kind != "worker" || !c.userLaunched(id) {
 		return
 	}
-	c.tell(taskEndedNote(t, state))
-}
-
-func taskEndedNote(t *TaskRow, state string) pushNote {
-	title := taskTitle(t)
-	n := pushNote{URL: "/tasks/" + url.PathEscape(t.ID), Tag: "task-" + t.ID, Topic: "task-" + t.ID}
-	if state == stateIdle {
-		n.Body = map[string]string{"fr": "Tâche finie : " + title, "en": "Task done: " + title}
-	} else {
-		n.Body = map[string]string{"fr": "La tâche « " + title + " » a échoué", "en": "The task “" + title + "” failed"}
+	node := c.taskNode(id)
+	if node == "" {
+		return
 	}
-	return n
+	weight, key := weightProposal, "push.task.done"
+	if state != stateIdle {
+		weight, key = weightBlocksATask, "push.task.failed"
+	}
+	words := inBothLangs(key, taskTitle(t))
+	if _, err := c.signal(signalIn{Node: node, Ref: "task:" + id, Weight: weight, Why: words[c.userLang()], Source: "task:" + id, Asked: true,
+		words: words}); err != nil {
+		log.Printf("attention: task %s: %v", id, err)
+	}
 }
 
-// waitingNote tells that the assistant waits for the user's answer.
-func waitingNote(short, url, tag string) pushNote {
-	name := assistantName()
-	return pushNote{URL: url, Tag: tag, Urgent: true, Body: map[string]string{
-		"fr": withName("fr", "{{name}} attend ta réponse : ", name) + short,
-		"en": name + " is waiting for your answer: " + short,
-	}}
+// inBothLangs is a text of the tables in French and English, its name
+// the assistant's, filled with args.
+func inBothLangs(key string, args ...any) map[string]string {
+	out := map[string]string{}
+	for _, lang := range []string{"fr", "en"} {
+		out[lang] = fmt.Sprintf(withName(lang, tr(lang, key), assistantName()), args...)
+	}
+	return out
+}
+
+// waitsWords is « <Name> attend ta réponse : … » in both languages.
+func waitsWords(short string) map[string]string { return inBothLangs("push.waits", short) }
+
+// userLaunched tells a task the brain launched in answer to a message of
+// the user's (turn_report.go).
+func (c *core) userLaunched(task string) bool {
+	var msg int
+	c.store.db.QueryRow(`SELECT msg FROM task_launches WHERE task = ?`, task).Scan(&msg)
+	return msg > 0
 }
 
 // asksUser tells whether a message of the assistant ends on a question to

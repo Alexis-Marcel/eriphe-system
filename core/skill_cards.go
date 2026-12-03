@@ -56,9 +56,9 @@ func (c *core) runUrgent(r *skillRun, tr *skillTrigger) {
 		return
 	}
 	c.store.set(fmt.Sprintf("skill_urgent:%d", r.ID), "1")
-	n := &notification{Text: tr.Urgent, Why: fmt.Sprintf(urgentSkillWhy, r.Skill), Ref: "skill:" + r.Skill, About: c.sourceAbout("task:" + r.Task),
-		Source: notifyFromUrgent}
-	if _, err := c.notify(n, notifyItem{Weight: weightInterrupts, Ref: n.Ref, Asked: true, Urgent: true}); err != nil {
+	node := c.taskNode(r.Task) // the run's node: where it wrote what is wrong
+	if _, err := c.signal(signalIn{Node: node, Ref: "skill:" + r.Skill, Weight: weightInterrupts, Why: fmt.Sprintf(urgentSkillWhy, r.Skill), Say: tr.Urgent,
+		Source: notifyFromUrgent, About: c.sourceAbout("task:" + r.Task), Asked: true, Urgent: true, home: node == ""}); err != nil {
 		log.Printf("skill %s: urgent: %v", r.Skill, err)
 	}
 }

@@ -212,7 +212,7 @@ func TestBotChannelFromATransport(t *testing.T) {
 	}
 
 	// A permission longer than Telegram takes still has its buttons here.
-	note := waitingNote("github.merge", "/#perm", "perm-x")
+	note := pushNote{URL: "/#perm", Tag: "perm-x", Urgent: true, Body: map[string]string{"fr": "Eriphe attend ta réponse : github.merge", "en": "github.merge"}}
 	note.Perm = &notePerm{Task: strings.Repeat("t", 40), ID: strings.Repeat("p", 40)}
 	tw.c.tell(note)
 	b.pending.Wait()

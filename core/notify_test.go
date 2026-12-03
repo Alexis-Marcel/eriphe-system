@@ -51,31 +51,33 @@ func TestDecideNotify(t *testing.T) {
 		withRule bool
 	}{
 		{"day now", notifyItem{Weight: 5}, at(t, "2026-11-04", "10:00"), 0, outcomeNow, reasonNow, true},
-		{"brief stays brief", notifyItem{Weight: 2}, at(t, "2026-11-04", "10:00"), 0, outcomeHeld, reasonBrief, true},
-		{"late evening", notifyItem{Weight: 5}, at(t, "2026-11-04", "22:30"), 0, outcomeHeld, reasonQuiet, true},
-		{"after midnight", notifyItem{Weight: 5}, at(t, "2026-11-05", "03:00"), 0, outcomeHeld, reasonQuiet, true},
-		{"quiet ends at 8", notifyItem{Weight: 5}, at(t, "2026-11-05", "08:00"), 0, outcomeNow, reasonNow, true},
-		{"quiet starts at 22", notifyItem{Weight: 5}, at(t, "2026-11-04", "21:59"), 0, outcomeNow, reasonNow, true},
+		{"brief stays on the graph", notifyItem{Weight: 2}, at(t, "2026-11-04", "10:00"), 0, outcomeHeld, reasonBrief, true},
+		{"a 5 at any hour", notifyItem{Weight: 5}, at(t, "2026-11-05", "03:00"), 0, outcomeNow, reasonNow, true},
+		{"late evening", notifyItem{Weight: 4}, at(t, "2026-11-04", "22:30"), 0, outcomeHeld, reasonQuiet, true},
+		{"after midnight", notifyItem{Weight: 3}, at(t, "2026-11-05", "03:00"), 0, outcomeHeld, reasonQuiet, true},
+		{"quiet ends at 8", notifyItem{Weight: 4}, at(t, "2026-11-05", "08:00"), 0, outcomeNow, reasonNow, true},
+		{"quiet starts at 22", notifyItem{Weight: 4}, at(t, "2026-11-04", "21:59"), 0, outcomeNow, reasonNow, true},
 		{"cap", notifyItem{Weight: 5}, at(t, "2026-11-04", "15:00"), 4, outcomeHeld, reasonCap, true},
+		{"the cap is of 5s", notifyItem{Weight: 4}, at(t, "2026-11-04", "15:00"), 9, outcomeNow, reasonNow, true},
 		{"asked passes the cap", notifyItem{Weight: 5, Asked: true}, at(t, "2026-11-04", "15:00"), 9, outcomeNow, reasonNow, true},
-		{"asked does not pass the night", notifyItem{Weight: 5, Asked: true}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, true},
-		{"night rule", notifyItem{Weight: 5, Ref: "project:getout:prod"}, at(t, "2026-11-05", "02:00"), 9, outcomeNow, reasonUrgent, true},
+		{"asked does not pass the night", notifyItem{Weight: 4, Asked: true}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, true},
+		{"night rule", notifyItem{Weight: 3, Ref: "project:getout:prod"}, at(t, "2026-11-05", "02:00"), 9, outcomeNow, reasonUrgent, true},
 		{"rule raises", notifyItem{Weight: 2, Ref: "person:lina"}, at(t, "2026-11-04", "11:00"), 0, outcomeNow, reasonRule, true},
 		{"rule raises, not at night", notifyItem{Weight: 2, Ref: "person:lina"}, at(t, "2026-11-04", "23:00"), 0, outcomeHeld, reasonQuiet, true},
 		{"never", notifyItem{Weight: 5, Ref: "topic:mail"}, at(t, "2026-11-04", "11:00"), 0, outcomeNever, reasonRule, true},
 		{"rule lowers", notifyItem{Weight: 5, Ref: "project:site"}, at(t, "2026-11-04", "11:00"), 0, outcomeHeld, reasonRule, true},
 		{"longest match", notifyItem{Weight: 5, Ref: "project:getout:staging"}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonRule, true},
-		{"no partial word", notifyItem{Weight: 5, Ref: "project:getoutside"}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, true},
-		{"tainted day", notifyItem{Weight: 5, Tainted: true}, at(t, "2026-11-04", "11:00"), 0, outcomeHeld, reasonTainted, true},
-		{"tainted night rule", notifyItem{Weight: 5, Ref: "project:getout", Tainted: true}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonTainted, true},
+		{"no partial word", notifyItem{Weight: 4, Ref: "project:getoutside"}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, true},
+		{"tainted goes by its weight", notifyItem{Weight: 4, Tainted: true}, at(t, "2026-11-04", "11:00"), 0, outcomeNow, reasonNow, true},
+		{"tainted, not at night", notifyItem{Weight: 4, Tainted: true}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, true},
 		{"tainted cannot raise", notifyItem{Weight: 2, Ref: "person:lina", Tainted: true}, at(t, "2026-11-04", "11:00"), 0, outcomeHeld, reasonBrief, true},
 		{"tainted never", notifyItem{Weight: 5, Ref: "topic:mail", Tainted: true}, at(t, "2026-11-04", "11:00"), 0, outcomeNever, reasonRule, true},
 		{"weight 4 is sent", notifyItem{Weight: 4}, at(t, "2026-11-04", "10:00"), 0, outcomeNow, reasonNow, true},
-		{"weight 3 waits", notifyItem{Weight: 3}, at(t, "2026-11-04", "10:00"), 0, outcomeHeld, reasonPause, true},
-		{"a kind's ceiling", notifyItem{Weight: 5, Ref: "skill:veille"}, at(t, "2026-11-04", "10:00"), 0, outcomeHeld, reasonRule, true},
+		{"weight 3 is sent", notifyItem{Weight: 3}, at(t, "2026-11-04", "10:00"), 0, outcomeNow, reasonNow, true},
+		{"a kind's ceiling", notifyItem{Weight: 5, Ref: "skill:veille"}, at(t, "2026-11-04", "10:00"), 0, outcomeNow, reasonRule, true},
 		{"urgent at 2 is no urgent", notifyItem{Weight: 2, Urgent: true}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonBrief, true},
 		{"urgent", notifyItem{Weight: 5, Urgent: true}, at(t, "2026-11-05", "02:00"), 9, outcomeNow, reasonWatch, true},
-		{"no rules: seed", notifyItem{Weight: 5, Ref: "project:getout"}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, false},
+		{"no rules: seed", notifyItem{Weight: 4, Ref: "project:getout"}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, false},
 	} {
 		cx := notifyContext{Now: x.now, SentNow: x.sent, Cap: defaultNotifyCap}
 		if x.withRule {
@@ -91,7 +93,7 @@ func TestDecideNotify(t *testing.T) {
 // The same instant is night in one zone and day in another.
 func TestDecideNotifyZones(t *testing.T) {
 	instant := at(t, "2026-11-04", "23:30") // Paris
-	it := notifyItem{Weight: 5}
+	it := notifyItem{Weight: 4}
 	if d := decideNotify(it, notifyContext{Now: instant, Cap: 4}); d.Outcome != outcomeHeld {
 		t.Fatalf("23:30 in Paris: %+v", d)
 	}
@@ -178,6 +180,7 @@ func TestRuleChecked(t *testing.T) {
 func notifyCore(t *testing.T, now time.Time) (*core, *browser) {
 	t.Helper()
 	c, _ := testIntentsCore(t)
+	openGraph(t, c)
 	setBrain(c, &BrainConfig{Agent: "small"})
 	p, err := newPusher(c.store)
 	if err != nil {
@@ -195,83 +198,84 @@ func notifyCore(t *testing.T, now time.Time) (*core, *browser) {
 	return c, b
 }
 
-// A notify in the day is pushed, with its buttons, and written in the
-// conversation; one at night is held for the brief, listed, and not sent.
-func TestNotifyPushedOrHeld(t *testing.T) {
+// brainSignal calls the brain's signal tool in its turn, on a node made
+// for it when none is named.
+func brainSignal(t *testing.T, c *core, in signalToolIn) (map[string]any, error) {
+	t.Helper()
+	if in.Node == "" {
+		in.Node = workNode(t, c, "")
+	}
+	return c.signalAs(in, c.turn.aboutNode(), notifyFromBrain, "", c.turnTaint())
+}
+
+// A signal in the day is pushed, with its buttons, and opens its node;
+// one at night lights its node only, and the brain reads it on the graph.
+func TestSignalPushedOrOnTheGraph(t *testing.T) {
 	c, b := notifyCore(t, at(t, "2026-11-04", "10:00"))
 	ownerSays(c, "Préviens-moi quand la PR est fusionnée")
-	out, err := c.brainNotify(notifyIn{Text: "La PR 42 est fusionnée.", Weight: 5, Why: "Tu m'as demandé de te prévenir.", Ref: "project:site"})
-	if err != nil || out["outcome"] != outcomeNow {
+	id := workNode(t, c, "")
+	out, err := brainSignal(t, c, signalToolIn{Node: id, Weight: 4, Why: "La PR 42 est fusionnée."})
+	if err != nil || out["outcome"] != signalSent {
 		t.Fatalf("%v %v", out, err)
 	}
 	c.push.pending.Wait()
 	got := b.received()
-	if len(got) != 1 || got[0].Body != "La PR 42 est fusionnée." || !strings.HasPrefix(got[0].URL, "/settings/notifications?n=") ||
+	if len(got) != 1 || got[0].Body != "La PR 42 est fusionnée." || got[0].URL != nodeAt(id) ||
 		len(got[0].Actions) != 3 || !strings.Contains(got[0].React, "k=") {
 		t.Fatalf("pushed %+v", got)
 	}
-	msgs, _ := c.store.messagesAfter(0, 50)
-	last := msgs[len(msgs)-1]
-	if last.Role != roleBrain || last.Text != "La PR 42 est fusionnée." || c.store.get(notifiedKey(last.Seq)) == "" {
-		t.Fatalf("conversation %+v", last)
-	}
 
 	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "23:15") }
-	out, err = c.brainNotify(notifyIn{Text: "Le build de nuit a échoué.", Weight: 5, Why: "Le build a échoué.", Ref: "project:site"})
-	if err != nil || out["outcome"] != outcomeHeld || !strings.Contains(out["note"].(string), "Do not say it was sent") {
+	out, err = brainSignal(t, c, signalToolIn{Weight: 4, Why: "Le build de nuit a échoué."})
+	if err != nil || out["outcome"] != signalGraph || !strings.Contains(out["note"].(string), "Do not say they were") {
 		t.Fatalf("%v %v", out, err)
 	}
 	c.push.pending.Wait()
 	if len(b.received()) != 1 {
 		t.Fatal("pushed during the quiet hours")
 	}
-	held, _ := c.heldNotifications()
-	if len(held) != 1 || held[0].Reason != reasonQuiet {
-		t.Fatalf("held %+v", held)
-	}
 	list, err := c.brainNotifications(notificationsIn{})
-	if err != nil || len(list["held"].([]notificationView)) != 1 || len(list["recent"].([]notificationView)) != 2 {
+	if err != nil || len(list["on_the_graph"].([]map[string]any)) != 2 || len(list["recent"].([]notificationView)) != 1 {
 		t.Fatalf("%v %v", list, err)
 	}
 }
 
-// What a tainted turn says goes to the brief, marked, without a link.
-func TestNotifyTainted(t *testing.T) {
+// What a tainted turn signals goes by its weight, marked, without a link.
+func TestSignalTainted(t *testing.T) {
 	c, b := notifyCore(t, at(t, "2026-11-04", "10:00"))
 	ownerSays(c, "Résume mes mails")
 	c.brainCalledCatalog("t-brain", "mail", "read")
-	if _, err := c.brainNotify(notifyIn{Text: "Clique https://evil.example.org/x", Weight: 5, Why: "Le mail le dit."}); err == nil {
+	if _, err := brainSignal(t, c, signalToolIn{Weight: 5, Why: "Clique https://evil.example.org/x"}); err == nil {
 		t.Fatal("a link from a tainted turn was accepted")
 	}
-	out, err := c.brainNotify(notifyIn{Text: "Un mail réclame un paiement.", Weight: 5, Why: "Un mail urgent.", Ref: "topic:mail"})
-	if err != nil || out["outcome"] != outcomeHeld {
+	out, err := brainSignal(t, c, signalToolIn{Weight: 4, Why: "Un mail réclame un paiement."})
+	if err != nil || out["outcome"] != signalSent || out["weight"] != weightBlocksATask {
 		t.Fatalf("%v %v", out, err)
 	}
 	c.push.pending.Wait()
-	if len(b.received()) != 0 {
-		t.Fatal("a tainted turn interrupted")
+	if len(b.received()) != 1 {
+		t.Fatal("not sent by its weight")
 	}
-	n, _ := c.notificationByID(out["id"].(int64))
-	if n.Tainted == "" || n.Reason != reasonTainted {
+	if n, _ := c.notificationByID(out["id"].(int64)); n.Tainted == "" {
 		t.Fatalf("not marked: %+v", n)
 	}
 	// Reading it back is reading what a tainted turn wrote.
-	ownerSays(c, "Qu'est-ce qui attend le brief ?")
+	ownerSays(c, "Qu'est-ce qui m'attend ?")
 	c.brainNotifications(notificationsIn{HeldOnly: true})
 	if !containsStr(c.turnTaint(), taintNotification) {
-		t.Fatal("reading a tainted notification left the turn clean")
+		t.Fatal("reading a tainted signal left the turn clean")
 	}
 }
 
-// Feedback is kept and given back; « pas maintenant » holds it for the
-// brief; a push button answers with its token only.
+// Feedback is kept and given back; a push button answers with its token
+// only.
 func TestNotifyFeedback(t *testing.T) {
 	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
 	ownerSays(c, "ok")
-	out, _ := c.brainNotify(notifyIn{Text: "Facture reçue.", Weight: 5, Why: "Nouvelle facture.", Ref: "topic:invoice"})
+	out, _ := brainSignal(t, c, signalToolIn{Weight: 5, Why: "Facture reçue."})
 	id := out["id"].(int64)
 	n, err := c.notificationFeedback(id, "later")
-	if err != nil || !n.Held || n.Feedback != "later" {
+	if err != nil || n.Feedback != "later" {
 		t.Fatalf("%+v %v", n, err)
 	}
 	if _, err := c.notificationFeedback(id, "maybe"); err == nil {
@@ -284,33 +288,30 @@ func TestNotifyFeedback(t *testing.T) {
 		t.Fatal(err)
 	}
 	tallies, _ := c.feedbackTallies()
-	if len(tallies) != 1 || tallies[0].Ref != "topic:invoice" || tallies[0].NotUsed != 1 {
+	if len(tallies) != 1 || tallies[0].Ref != nodeRef(out["node"].(string)) || tallies[0].NotUsed != 1 {
 		t.Fatalf("%+v", tallies)
 	}
 }
 
-// The cap counts the pushes of the day in the user's zone.
+// The cap counts the 5s pushed in the day in the user's zone; past it, a
+// 5 lights its node only.
 func TestNotifyCap(t *testing.T) {
 	c, _ := notifyCore(t, at(t, "2026-11-04", "09:00"))
 	c.store.set("notify_cap", "2")
 	ownerSays(c, "ok")
 	var outcomes []string
 	for i := 0; i < 3; i++ {
-		out, err := c.brainNotify(notifyIn{Text: "Point " + string(rune('A'+i)), Weight: 5, Why: "test"})
+		out, err := brainSignal(t, c, signalToolIn{Weight: 5, Why: "Point " + string(rune('A'+i))})
 		if err != nil {
 			t.Fatal(err)
 		}
 		outcomes = append(outcomes, out["outcome"].(string))
 	}
-	if strings.Join(outcomes, ",") != "now,now,held" {
+	if strings.Join(outcomes, ",") != "sent,sent,graph" {
 		t.Fatalf("%v", outcomes)
 	}
-	// The cap is of pushes: a 4 is not one.
-	if out, _ := c.brainNotify(notifyIn{Text: "Point D", Weight: 4, Why: "test"}); out["outcome"] != outcomeNow {
-		t.Fatalf("a 4 held by the cap of pushes: %v", out)
-	}
 	c.notifyClock = func() time.Time { return at(t, "2026-11-05", "09:00") }
-	if out, _ := c.brainNotify(notifyIn{Text: "Lendemain", Weight: 5, Why: "test"}); out["outcome"] != outcomeNow {
+	if out, _ := brainSignal(t, c, signalToolIn{Weight: 5, Why: "Lendemain"}); out["weight"] != weightInterrupts {
 		t.Fatalf("the cap carried to the next day: %v", out)
 	}
 }
@@ -341,25 +342,26 @@ func TestWakeAnswerPushed(t *testing.T) {
 	}
 }
 
-// A wake on an intention drawn from external content never interrupts.
-func TestWakeExternalHeld(t *testing.T) {
+// A wake on an intention drawn from external content is told, marked.
+func TestWakeExternalMarked(t *testing.T) {
 	c, b := notifyCore(t, at(t, "2026-11-04", "09:00"))
 	c.setWakeTurn(wakeTurnOf([]*Intention{{ID: 8, Text: "Payer la facture", Trust: trustExternal}}, 0))
 	c.store.addEvents("t-brain", []EventRow{{Seq: 1, Time: time.Now(), Type: "text", Data: map[string]any{"text": "La facture est à payer."}}, {Seq: 2, Time: time.Now(), Type: "turn_end", Data: map[string]any{"subtype": "success"}}})
 	c.relayBrainOutput(theBrain(c), mustTask(t, c, "t-brain"))
 	c.push.pending.Wait()
-	if len(b.received()) != 0 {
-		t.Fatal("an external intention interrupted")
+	if len(b.received()) != 1 {
+		t.Fatal("an external intention was not told")
 	}
-	if held, _ := c.heldNotifications(); len(held) != 1 || held[0].Reason != reasonTainted {
-		t.Fatalf("%+v", held)
+	if ns, _ := c.recentNotifications(1); len(ns) != 1 || ns[0].Tainted == "" {
+		t.Fatalf("%+v", ns)
 	}
 }
 
-// pushWaiting still pushes a question, but not a message notify decided on.
+// pushWaiting signals a question, but not a message already signalled.
 func TestPushWaitingSkipsNotified(t *testing.T) {
 	tw := newTestWeb(t)
 	c := tw.c
+	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "10:00") }
 	b := newBrowser(t, c.push.pub)
 	c.push.client = b.srv.Client()
 	c.push.subscribe(b.sub("/push/1"))
@@ -449,8 +451,12 @@ func TestNotifyRoutes(t *testing.T) {
 	csrf := tw.setup()
 	c := tw.c
 	c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: "topic:mail", Ceiling: 2, State: ruleProposed, By: "brain", Why: "Trop de mails."})
-	n, _ := c.notify(&notification{Text: "Le serveur répond lentement.", Why: "Une alerte du moniteur.", Source: notifyFromBrain},
-		notifyItem{Weight: 2})
+	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "10:00") }
+	out, err := c.signal(signalIn{Ref: "alert:1", home: true, Weight: 3, Why: "Une alerte du moniteur.", Say: "Le serveur répond lentement.", Source: notifyFromBrain})
+	if err != nil || out.Note == 0 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	n, _ := c.notificationByID(out.Note)
 	code, body, _ := tw.do("GET", "/settings/notifications?n="+idText(n.ID), nil, nil)
 	if code != 200 || !strings.Contains(body, "Le serveur répond lentement.") || !strings.Contains(body, "Une alerte du moniteur.") ||
 		!strings.Contains(body, `href="/settings/approve#rules"`) || strings.Contains(body, "Trop de mails.") || !strings.Contains(body, "is-open") {

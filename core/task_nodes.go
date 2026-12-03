@@ -58,7 +58,7 @@ const (
 // skill_propose is only a task's that follows a skill (skill_propose.go),
 // since only a skill's run's (since.go), the skills' and monitors' tools
 // only a task's that makes skills (skill_maker.go).
-var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "node_settle", "progress", "page_format", "skill_propose", "since",
+var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "node_settle", "progress", "draw_attention", "page_format", "skill_propose", "since",
 	"list_skills", "read_skill", "skill_runs", "monitors", "write_skill", "write_monitor", "try_monitor"}
 
 // taskNodesTools are its tools as the task's agent names them: allowed in
@@ -284,6 +284,22 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 				c.nodeProgress(id, text)
 			}
 			return map[string]any{"note": "Noted."}, nil
+		})
+	tool(s, "draw_attention", signalToolText,
+		func(ctx context.Context, in signalToolIn) (map[string]any, error) {
+			source, about := "task:"+w.task, ""
+			if r := c.runOfTask(w.task); r != nil {
+				source, about = "skill:"+r.Skill, c.taskAbout(w.task) // the user's rules know a skill's by its topic
+			}
+			var taint []string
+			if why := c.writeTaint(w.task); why != "" {
+				taint = []string{why}
+			}
+			out, err := c.signalAs(in, c.taskNode(w.task), source, about, taint)
+			if err == nil {
+				c.taskSignalled(w.task, out["weight"].(int))
+			}
+			return out, err
 		})
 	if c.taskSkill(t.ID) != "" {
 		tool(s, "skill_propose", "Propose a new version of the skill you follow, only that one: its whole instructions rewritten, and why in one line. Only when its method was wrong, or missed a step or a check it should have had; never for a detail of this node or of this one time. The user approves it on a card; until then the approved version stays, and nothing else of the skill changes.",

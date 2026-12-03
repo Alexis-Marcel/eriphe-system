@@ -55,6 +55,9 @@ type statusFacts struct {
 	homes    map[string][]string // node → the skills that maintain it (node_home.go)
 	depths   map[string]int      // node → its depth, for the whole graph's rows (nodeDepths); nil: read up its parents
 	incoming map[string]int      // node → the nodes that link to it or sit under it, the same (nodeIncoming)
+	// attention: what waits for the user on each node, its heaviest item
+	// (attention.go): the graph lights the node by it.
+	attention map[string]attentionItem
 }
 
 // of is a node's status.
@@ -94,7 +97,21 @@ func (c *core) statusFacts(only string) statusFacts {
 		return q + ` AND ` + col + ` = ?`, []any{only}
 	}
 
-	q, args := filter(`SELECT DISTINCT nc.node FROM node_cards nc JOIN convo_cards cc ON cc.ref = nc.ref WHERE cc.state = '`+cardPending+`'`, `nc.node`)
+	f.attention = map[string]attentionItem{}
+	q, args := filter(`SELECT node, ref, weight, why, tainted FROM attention WHERE node != '' AND (seen = 0 OR ref LIKE 'card:%')`, `node`)
+	if rows, err := db.Query(q, args...); err == nil {
+		for rows.Next() {
+			var it attentionItem
+			if rows.Scan(&it.Node, &it.Ref, &it.Weight, &it.Why, &it.tainted) == nil {
+				if was, ok := f.attention[it.Node]; !ok || it.Weight > was.Weight {
+					f.attention[it.Node] = it
+				}
+			}
+		}
+		rows.Close()
+	}
+
+	q, args = filter(`SELECT DISTINCT nc.node FROM node_cards nc JOIN convo_cards cc ON cc.ref = nc.ref WHERE cc.state = '`+cardPending+`'`, `nc.node`)
 	if rows, err := db.Query(q, args...); err == nil {
 		for rows.Next() {
 			var id string

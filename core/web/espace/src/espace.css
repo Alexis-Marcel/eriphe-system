@@ -629,7 +629,9 @@ button, input, select, textarea { font: inherit; }
 .gr-code { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; }
 .gr-glyph { font-size: 10px; color: var(--ok); }
 /* A node that waits: its halo, one sign: its glow, and its core ringed in the same violet (.gr-node.yours .gr-core). */
-.gr-halo { border-radius: 50%; pointer-events: none; background: radial-gradient(circle, color-mix(in oklab, var(--accent) 28%, transparent), transparent 62%); animation: halo 3.2s ease-in-out infinite; }
+/* Its strength is the node's attention, 1 to 5 (model.ts attentionOf,
+   haloOf): one violet, from a faint glow to the full halo. */
+.gr-halo { border-radius: 50%; pointer-events: none; background: radial-gradient(circle, color-mix(in oklab, var(--accent) 28%, transparent), transparent 62%); animation: halo 3.2s ease-in-out infinite; filter: opacity(var(--att, 1)); }
 @keyframes halo { 0%, 100% { opacity: 0.55; scale: 0.92; } 50% { opacity: 1; scale: 1.05; } }
 .gr-ring { pointer-events: none; overflow: visible; transition: opacity 0.3s; }
 /* A tile has no orbit nor satellite: they fade as its core morphs. */

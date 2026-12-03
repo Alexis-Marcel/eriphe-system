@@ -80,7 +80,7 @@ var brainToolClass = map[string]string{
 	// Writes.
 	"node_write": budgetWrite, "node_edit": budgetWrite,
 	"node_set": budgetCounts,
-	"intend":   budgetCounts, "update_intention": budgetCounts, "notify": budgetCounts,
+	"intend":   budgetCounts, "update_intention": budgetCounts, "draw_attention": budgetCounts,
 	"rule": budgetCounts, "setting": budgetCounts,
 }
 

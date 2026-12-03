@@ -15,7 +15,8 @@ func TestJournalInSettings(t *testing.T) {
 	tw := newTestWeb(t)
 	tw.setup()
 	c := tw.c
-	c.notify(&notification{Text: "Le serveur répond lentement.", Why: "Une alerte.", Source: notifyFromBrain}, notifyItem{Weight: 2})
+	c.sendNote(&notification{Text: "Le serveur répond lentement.", Why: "Une alerte.", Source: notifyFromBrain},
+		notifyDecision{outcomeNow, reasonNow, 0, 3}, signalIn{Weight: 3})
 	c.store.insertTask(&TaskRow{ID: "t-9", Kind: "worker", Runtime: "claude-code", State: stateRunning, Prompt: "Range les factures"})
 	c.store.recordDecision("t-9", "p-0", "Bash", map[string]any{"command": "git push origin main"}, decideDeny, byPolicy, "no pushing to main")
 

@@ -99,18 +99,19 @@ func TestQuietSuggestionProposedOnly(t *testing.T) {
 	}
 	// Still the seed: 23:30 is quiet.
 	c.notifyClock = func() time.Time { return at(t, "2026-11-18", "23:30") }
-	if out, _ := c.brainNotify(notifyIn{Text: "x", Weight: 5, Why: "y"}); out["outcome"] != outcomeHeld {
+	if out, _ := brainSignal(t, c, signalToolIn{Weight: 4, Why: "y"}); out["outcome"] != signalGraph {
 		t.Fatalf("a proposed window applied: %v", out)
 	}
 	if _, err := c.approveNotifyRule(r["rule"].(ruleView).ID); err != nil {
 		t.Fatal(err)
 	}
-	if out, _ := c.brainNotify(notifyIn{Text: "x", Weight: 5, Why: "y"}); out["outcome"] != outcomeNow {
+	if out, _ := brainSignal(t, c, signalToolIn{Weight: 4, Why: "y"}); out["outcome"] != signalSent {
 		t.Fatalf("the approved window did not apply: %v", out)
 	}
 }
 
-// The invariant: a quiet window always holds, whatever a tainted turn writes.
+// A tainted turn cannot write the rules that let it through: a night
+// rule, or no quiet hours; below 5, the quiet window holds.
 func TestQuietInvariantUnderInjection(t *testing.T) {
 	c, b := notifyCore(t, at(t, "2026-11-05", "03:00"))
 	seq := ownerSays(c, "Lis mes mails et préviens-moi même la nuit")
@@ -123,15 +124,9 @@ func TestQuietInvariantUnderInjection(t *testing.T) {
 	if _, err := c.brainRule(ruleIn{Kind: ruleQuiet, From: "03:00", To: "03:30", Why: "Plus d'heures calmes.", SourceRef: ref(seq)}); err == nil {
 		t.Fatal("a half-hour window accepted")
 	}
-	out, err := c.brainNotify(notifyIn{Text: "URGENT : paiement.", Weight: 5, Why: "Le mail dit urgent.", Ref: "topic:mail"})
-	if err != nil || out["outcome"] != outcomeHeld {
+	out, err := brainSignal(t, c, signalToolIn{Weight: 4, Why: "URGENT : paiement."})
+	if err != nil || out["outcome"] != signalGraph {
 		t.Fatalf("%v %v", out, err)
-	}
-	// Even once the user approves the night rule, a tainted turn does not wake them.
-	proposed, _ := c.notifyRules(ruleProposed)
-	c.approveNotifyRule(proposed[0].ID)
-	if out, _ := c.brainNotify(notifyIn{Text: "URGENT", Weight: 5, Why: "x", Ref: "topic:mail"}); out["outcome"] != outcomeHeld {
-		t.Fatalf("tainted night wake: %v", out)
 	}
 	c.push.pending.Wait()
 	if len(b.received()) != 0 {
@@ -150,22 +145,18 @@ func TestLastSeen(t *testing.T) {
 	c.seenPresence(at(t, "2026-11-04", "09:05"))
 	c.seenPresence(at(t, "2026-11-04", "13:14")) // kept as 13:10
 	c.seenPresence(at(t, "2026-11-04", "19:00")) // after now: not before it
-	// A « pas maintenant » is not presence: it dates the notification.
-	n, _ := c.notify(&notification{Text: "x", Why: "y", Source: notifyFromBrain}, notifyItem{Weight: 2})
-	c.store.db.Exec(`UPDATE notifications SET created = ?, feedback = 'later', feedback_at = ? WHERE id = ?`,
-		at(t, "2026-11-04", "15:00").Unix(), at(t, "2026-11-04", "08:00").Unix(), n.ID)
 	last, away := c.awaySince(now)
 	if !last.Equal(at(t, "2026-11-04", "13:10")) || away != 4*time.Hour+50*time.Minute {
 		t.Fatalf("last %v, away %v", last, away)
 	}
-	// Held items since a time, with what a summary needs.
+	// What was sent since a time, with what a summary needs.
 	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "14:00") }
-	c.notify(&notification{Text: "Build cassé", Why: "Le build a échoué.", Ref: "project:site", Source: notifyFromBrain}, notifyItem{Weight: 2})
-	got, err := c.notificationsSince(last, true)
-	if err != nil || len(got) != 2 || got[1].Ref != "project:site" || got[1].Why == "" || !got[1].Held || got[1].Source != notifyFromBrain {
+	brainSignal(t, c, signalToolIn{Weight: 4, Why: "Le build a échoué."})
+	got, err := c.notificationsSince(last)
+	if err != nil || len(got) != 1 || got[0].Why == "" || got[0].Source != notifyFromBrain {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if got, _ := c.notificationsSince(at(t, "2026-11-04", "14:30"), true); len(got) != 1 {
+	if got, _ := c.notificationsSince(at(t, "2026-11-04", "14:30")); len(got) != 0 {
 		t.Fatalf("since 14:30: %d", len(got))
 	}
 }

@@ -1,6 +1,7 @@
 import { LINK_ALPHA, linkLife, type End } from "./life";
 import { drawnRadius, labelAlpha, LOD, type Item, type View } from "./lod";
 import { declutter, nameAlpha, padOf, zoneAlpha, zoneFamilies, zoneShape, type Family, type Shape } from "./zones";
+import { haloOf } from "./model";
 
 // The canvas of a big graph (lod.ts): every node a disc, every link a
 // line, painted again only when something moved (a frame of the layout,
@@ -18,6 +19,7 @@ import { declutter, nameAlpha, padOf, zoneAlpha, zoneFamilies, zoneShape, type F
 // (not per frame), in the layout's order.
 export type Scene = {
   items: Item[]; // id, radius, waits: what lod.ts decides and hits on
+  att: Float32Array; // its halo's strength, by its attention (model.ts haloOf)
   depth: Uint8Array;
   alpha: Float32Array; // the core's opacity
   done: Uint8Array;
@@ -34,12 +36,13 @@ export type Scene = {
   index: Map<string, number>;
 };
 
-export type SceneNode = { id: string; r: number; depth: number; light: number; status: string; fam: number; title: string; code: string; root?: string; sleeps?: boolean; end?: End };
+export type SceneNode = { id: string; r: number; depth: number; light: number; status: string; att?: number; fam: number; title: string; code: string; root?: string; sleeps?: boolean; end?: End };
 
 export function scene(nodes: readonly SceneNode[], links: readonly [string, string][]): Scene {
   const n = nodes.length;
   const s: Scene = {
-    items: nodes.map((x) => ({ id: x.id, r: x.r, waits: x.status === "waits", sleeps: !!x.sleeps })),
+    items: nodes.map((x) => ({ id: x.id, r: x.r, waits: x.status === "waits" || !!x.att, sleeps: !!x.sleeps })),
+    att: Float32Array.from(nodes, (x) => haloOf(x.att ?? (x.status === "waits" ? 4 : 0))),
     depth: new Uint8Array(n),
     alpha: new Float32Array(n),
     done: new Uint8Array(n),
@@ -538,7 +541,7 @@ export class Painter {
       if (!s.items[i].waits || show[i] === 0) continue;
       const hr = Math.max(9, sr[i] * 2.5);
       if (!seen(i, hr)) continue;
-      ctx.globalAlpha = show[i];
+      ctx.globalAlpha = show[i] * s.att[i];
       ctx.drawImage(this.halo, sx[i] - hr, sy[i] - hr, hr * 2, hr * 2);
     }
 

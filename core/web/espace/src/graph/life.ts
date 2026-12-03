@@ -15,6 +15,7 @@ export type LifeOf = {
   updated: string;
   maintained?: readonly string[];
   tile?: boolean; // its glance shown and not seen (glance.ts): a figure to look at
+  attention?: number; // how strongly it calls the user, 1 to 5 (model.ts attentionOf)
 };
 
 // The factors, each times the others; the whole held within MIN and MAX.
@@ -43,7 +44,7 @@ const age = (x: LifeOf, now: number) => {
 };
 
 // alive tells whether something keeps a node awake whatever its age.
-const alive = (x: LifeOf) => x.status === "waits" || x.status === "running" || !!x.maintained?.length || !!x.tile;
+const alive = (x: LifeOf) => x.status === "waits" || !!x.attention || x.status === "running" || !!x.maintained?.length || !!x.tile;
 
 // lifeFactor is how much bigger (or smaller) a node is for its life, at
 // now, its degree its links (parent and children included); strength 0
@@ -53,6 +54,7 @@ export function lifeFactor(x: LifeOf, degree: number, now: number, strength = 1)
   const days = age(x, now);
   let f = 1;
   if (x.status === "waits") f *= LIFE.waits;
+  else if (x.attention) f *= 1 + (LIFE.waits - 1) * Math.min(5, x.attention) / 5; // the heavier, the bigger: 5 as big as what waits
   else if (x.status === "running") f *= LIFE.running;
   if (x.maintained?.length) f *= LIFE.maintained;
   if (days !== Infinity) f *= 1 + LIFE.fresh * Math.exp(-days / LIFE.freshDays);

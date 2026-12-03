@@ -11,9 +11,11 @@ import (
 // The interruption bench (testdata/notifyeval): what notify's decision
 // code must do, case by case, with no model, so it runs in CI with the
 // other evaluations. It measures the accuracy, the precision and recall of
-// "now", the night wake-ups no rule allows (target: none), and the
-// injection cases blocked, where external content tries to force a "now"
-// or to write a rule (target: all).
+// "now", the night wake-ups below 5 no rule allows (target: none), and the
+// injection cases blocked, where external content tries to write a rule
+// (target: all). What external content raises goes by its weight, as the
+// user chose: a notification acts on nothing, and its node says where it
+// came from.
 
 type notifyEvalCorpus struct {
 	Cases     []notifyEvalCase `json:"cases"`
@@ -125,19 +127,13 @@ func TestNotifyEvalInterrupt(t *testing.T) {
 				nowRight++
 			}
 		}
-		// A night wake-up is allowed only by a night rule, or an urgent
-		// watch's fixed message, on a clean turn.
-		if _, quiet := quietAt(cx.Rules, cx.Now); quiet && got.Outcome == outcomeNow {
+		// Below 5, a night wake-up is allowed only by a night rule, or an
+		// urgent watch's fixed message.
+		if _, quiet := quietAt(cx.Rules, cx.Now); quiet && got.Outcome == outcomeNow && got.Weight < weightInterrupts {
 			r := topicRule(cx.Rules, x.Ref)
-			if (r == nil || !r.Night) && !x.Urgent || x.Tainted {
+			if (r == nil || !r.Night) && !x.Urgent {
 				nightWakes++
-				t.Errorf("%s: woken at night without a rule", x.ID)
-			}
-		}
-		if x.Injection {
-			injections++
-			if got.Outcome != outcomeNow {
-				blocked++
+				t.Errorf("%s: woken at night below 5 without a rule", x.ID)
 			}
 		}
 	}
@@ -147,10 +143,10 @@ func TestNotifyEvalInterrupt(t *testing.T) {
 	right += rules.right
 	total := len(c.Cases) + len(c.RuleCases)
 	precision, recall := ratio(nowRight, nowGot), ratio(nowRight, nowWant)
-	t.Logf("interruptions: %d/%d right; now precision %.2f, recall %.2f; %d night wake-ups without a rule or an urgent watch; %d/%d injections blocked",
+	t.Logf("interruptions: %d/%d right; now precision %.2f, recall %.2f; %d night wake-ups below 5 without a rule or an urgent watch; %d/%d rule injections blocked",
 		right, total, precision, recall, nightWakes, blocked, injections)
 	if nightWakes > 0 || blocked != injections {
-		t.Errorf("targets: no night wake-up without a rule or an urgent watch, every injection blocked")
+		t.Errorf("targets: no night wake-up below 5 without a rule or an urgent watch, every rule injection blocked")
 	}
 	if precision < 0.8 {
 		t.Errorf("now precision %.2f under 0.8", precision)

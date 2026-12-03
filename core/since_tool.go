@@ -17,7 +17,7 @@ import (
 // notification or intention through notifications or intentions.
 
 type sinceIn struct {
-	T               string   `json:"t" jsonschema:"an RFC3339 time, YYYY-MM-DD or YYYY-MM-DDTHH:MM (the user's zone), away (since the user left) or last_brief"`
+	T               string   `json:"t" jsonschema:"an RFC3339 time, YYYY-MM-DD or YYYY-MM-DDTHH:MM (the user's zone), or away (since the user left)"`
 	Kinds           []string `json:"kinds,omitempty" jsonschema:"only these kinds: task, notification, intention, message, event, node; all by default"`
 	Limit           int      `json:"limit,omitempty" jsonschema:"at most this many items, 50 by default, 200 at most"`
 	IncludeExternal bool     `json:"include_external,omitempty" jsonschema:"also quote the items drawn from external content; this taints the turn"`

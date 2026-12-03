@@ -41,9 +41,6 @@ func TestAboutNotedWhenWritten(t *testing.T) {
 	if _, err := c.brainRule(ruleIn{Match: "alerte:backup", Floor: 5, Why: "Demandé.", SourceRef: ref(seq)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.brainNotify(notifyIn{Text: "Fini.", Weight: 2, Why: "Fini.", Ref: "task:t-1"}); err != nil {
-		t.Fatal(err)
-	}
 	got := names(t, c)
 	want := map[string]string{"alert:backup": "alert:backup", "owner": "owner", "person:sam": "person:sam",
 		"project:site-web": "project:site-web", "topic:accueil": "topic:accueil"}

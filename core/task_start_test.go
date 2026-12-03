@@ -272,12 +272,11 @@ func TestTaskStartCardOutsideTurn(t *testing.T) {
 		t.Fatal("not held")
 	}
 	x, _ := startCard(t, c)
-	shownAtOnce(t, c, x, weightBlocksATask)
-	if msgs, _ := c.store.messagesAfter(x.Seq-1, 1); !strings.Contains(msgs[0].Text, "Fix the menu") {
-		t.Errorf("message %q", msgs[0].Text)
+	if x.Seq <= 0 || x.State != cardPending {
+		t.Fatalf("card not shown: %+v", x)
 	}
-	if b := c.attentionBlock(); !strings.Contains(b, cardItemRef(x.ID)) || !strings.Contains(b, "task:"+task.ID) {
-		t.Errorf("the brain's turn does not list it: %q", b)
+	if msgs, _ := c.store.messagesAfter(x.Seq-1, 1); msgs[0].Role != roleBrain || !strings.Contains(msgs[0].Text, "eriphe/x") {
+		t.Errorf("message %+v", msgs[0])
 	}
 
 	c2 := startCore(t)
@@ -286,8 +285,8 @@ func TestTaskStartCardOutsideTurn(t *testing.T) {
 		t.Fatalf("a card of the brain's turn shown before its message: %+v", x)
 	}
 	seq := brainSays(c2, "Je lance la correction du menu.")
-	if x, _ := startCard(t, c2); x.Seq != seq || attentionOf(c2, cardItemRef(x.ID)) == nil {
-		t.Fatalf("card %+v, want under message %d and in the queue", x, seq)
+	if x, _ := startCard(t, c2); x.Seq != seq {
+		t.Fatalf("card %+v, want under message %d", x, seq)
 	}
 }
 

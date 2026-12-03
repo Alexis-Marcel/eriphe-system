@@ -276,12 +276,9 @@ func TestDiscordNotifyAndButtons(t *testing.T) {
 	linkDiscord(t, c, b)
 	c.store.set(notifyChannelsKey, dcChannel)
 	ownerSays(c, "Préviens-moi quand la PR est fusionnée")
-	out, err := c.brainNotify(notifyIn{Text: "La PR 42 est fusionnée.", Weight: 5, Why: "Tu m'as demandé.", Ref: "project:site"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := sendTest(t, c, "", "La PR 42 est fusionnée.", 5)
 	b.pending.Wait()
-	id := out["id"].(int64)
+	id := out.Note
 	sent := f.sentNow()
 	last := sent[len(sent)-1]
 	raw, _ := json.Marshal(last)
