@@ -257,6 +257,9 @@ func (c *core) sendNote(n *notification, d notifyDecision, s signalIn) error {
 	log.Printf("notify: %d weight %d → %d %s (%s)", n.ID, s.Weight, d.Weight, d.Outcome, d.Reason)
 	note := notifyNote(n)
 	note.Perm, note.Waiting = s.perm, s.question
+	if len(s.words) > 0 {
+		note.Body = s.words
+	}
 	it := notifyItem{Weight: s.Weight, About: n.About, Ref: n.Ref}
 	note.Route = routeNote{Level: outcomeNow, Tainted: len(s.Tainted) > 0, Fixed: s.Urgent, First: s.Where}
 	cx, _ := c.notifyContext()

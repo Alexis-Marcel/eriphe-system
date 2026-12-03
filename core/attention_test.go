@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -230,6 +231,48 @@ func TestTaskEndedSignalsTheUser(t *testing.T) {
 	c.signalTaskEnded(ta.ID, stateFailed)
 	if it := attentionOf(c, "task:"+ta.ID); it.Weight != weightBlocksATask {
 		t.Fatalf("failed %+v", it)
+	}
+}
+
+// What has no node is sent or not, and never waits in the queue; a
+// permission no longer pending, and a question the user wrote after,
+// leave it.
+func TestAttentionLeavesTheQueue(t *testing.T) {
+	c, _ := attentionCore(t, at(t, "2026-11-04", "10:00"))
+	if _, err := c.signal(signalIn{Ref: "msg:1", Weight: 4, Why: "une question", home: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.attentionOpen()) != 0 {
+		t.Fatalf("an item on no node waits: %+v", c.attentionOpen())
+	}
+	id := workNode(t, c, "")
+	c.signal(signalIn{Node: id, Ref: "perm:t-1:p-1", Weight: 4, Why: "une permission"})
+	seq, _ := c.store.addMessage(roleBrain, "On publie ?", true)
+	c.signal(signalIn{Node: id, Ref: fmt.Sprintf("msg:%d", seq), Weight: 4, Why: "On publie ?"})
+	c.attentionAnswered(nil)
+	if attentionOf(c, "perm:t-1:p-1") != nil {
+		t.Error("an answered permission still lights its node")
+	}
+	if attentionOf(c, fmt.Sprintf("msg:%d", seq)) == nil {
+		t.Fatal("a question gone before the user answered")
+	}
+	c.store.addMessage(roleUser, "Oui", false)
+	c.attentionAnswered(nil)
+	if attentionOf(c, fmt.Sprintf("msg:%d", seq)) != nil {
+		t.Error("a question answered still lights its node")
+	}
+}
+
+// What is pushed says it in the device's language.
+func TestPushWordsInBothLanguages(t *testing.T) {
+	w := inBothLangs("push.task.done", "Étudier")
+	if w["fr"] != "Tâche finie : Étudier" || w["en"] != "Task done: Étudier" {
+		t.Fatalf("%v", w)
+	}
+	setAssistantName("Iris")
+	t.Cleanup(func() { setAssistantName("") })
+	if w := waitsWords("On publie ?"); w["fr"] != "Iris attend ta réponse : On publie ?" || w["en"] != "Iris is waiting for your answer: On publie ?" {
+		t.Fatalf("%v", w)
 	}
 }
 

@@ -219,6 +219,27 @@ func deviceLabel(ua, lang string) string {
 	return tr(lang, "push.device")
 }
 
+// attentionAnswered takes out of the queue the permissions that no longer
+// wait (answered here, on a channel, or by a rule), and the questions the
+// user wrote after.
+func (c *core) attentionAnswered(perms []permView) {
+	waiting := map[string]bool{}
+	for _, pv := range perms {
+		waiting["perm:"+pv.Task.ID+":"+pv.ID] = true
+	}
+	var lastUser int
+	c.store.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM messages WHERE role = ?`, roleUser).Scan(&lastUser)
+	for _, it := range c.attentionWhere(`ref LIKE 'perm:%' OR ref LIKE 'msg:%'`) {
+		if raw, ok := strings.CutPrefix(it.Ref, "msg:"); ok {
+			if seq, err := strconv.Atoi(raw); err == nil && seq < lastUser {
+				c.attentionDone(it.Ref)
+			}
+		} else if !waiting[it.Ref] {
+			c.attentionDone(it.Ref)
+		}
+	}
+}
+
 // The watch on what waits for the user: a permission shown to them
 // (web_pages.go), and a question the assistant ended its message with. Each is
 // told once.
@@ -240,12 +261,10 @@ func (w *web) followWaiting(stop <-chan struct{}) {
 }
 
 func (w *web) pushWaiting() {
-	if !w.c.anyChannel() {
-		return
-	}
 	st := w.c.store
 	_, perms, err := w.tasksAndPerms()
 	if err == nil {
+		w.c.attentionAnswered(perms)
 		for _, pv := range perms { // the ones shown to the user (web_pages.go)
 			key := "push_perm:" + pv.Task.ID + ":" + pv.ID
 			if st.get(key) != "" {
@@ -255,8 +274,8 @@ func (w *web) pushWaiting() {
 			short := strings.TrimSpace(pv.Tool + " " + truncate(strings.Join(strings.Fields(pv.Subject), " "), 100))
 			node := w.c.taskNode(pv.Task.ID)
 			if _, err := w.c.signal(signalIn{Node: node, Ref: "perm:" + pv.Task.ID + ":" + pv.ID, Weight: weightBlocksATask,
-				Why: withName("fr", "{{name}} attend ta réponse : ", assistantName()) + short, Source: "task:" + pv.Task.ID, Asked: true, home: node == "",
-				perm: &notePerm{Task: pv.Task.ID, ID: pv.ID}}); err != nil {
+				Why: waitsWords(short)[w.c.userLang()], Source: "task:" + pv.Task.ID, Asked: true, home: node == "",
+				perm: &notePerm{Task: pv.Task.ID, ID: pv.ID}, words: waitsWords(short)}); err != nil {
 				log.Printf("attention: permission %s: %v", pv.ID, err)
 			}
 		}
@@ -279,7 +298,7 @@ func (w *web) pushWaiting() {
 		}
 		if q, ok := asksUser(m.Text); ok {
 			if _, err := w.c.signal(signalIn{Node: m.Node, Ref: fmt.Sprintf("msg:%d", m.Seq), Weight: weightBlocksATask,
-				Why: withName("fr", "{{name}} attend ta réponse : ", assistantName()) + q, Source: notifyFromBrain, Asked: true, home: m.Node == "", question: true}); err != nil {
+				Why: waitsWords(q)[w.c.userLang()], Source: notifyFromBrain, Asked: true, home: m.Node == "", question: true, words: waitsWords(q)}); err != nil {
 				log.Printf("attention: question %d: %v", m.Seq, err)
 			}
 		}

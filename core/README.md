@@ -3536,7 +3536,9 @@ failed 4; a sub-task never), a task's permission and a question the brain ends i
 **On the graph**: the item lights its node (`graphNode.attention`: weight, why, whether a card
 waits, whether it was drawn from external content), the halo and the node's size growing with its
 weight, until the user opens the node (`attentionSeen`, from the view the workspace reports); a
-card's item stays until the card is answered. Items about the same ref merge while unseen (the
+card's item stays until the card is answered, a permission's until it is answered (here, on a
+channel or by a rule), a question's until the user writes (`attentionAnswered`). Items about the
+same ref merge while unseen (the
 highest weight, the latest why); seen, a new one starts afresh. An item that enters while its node
 is open in front of the user enters seen.
 
@@ -3546,7 +3548,7 @@ otherwise (`decideNotify`, below): outside the quiet hours (a rule "even at nigh
 watch goes through them), a weight 5 within the daily cap of 5s, and never what external content
 raised on its own weight. Weights 1 and 2 stay on the graph. Only eriphe-core's own items with no
 node yet (a reminder given at the home, a permission or a question with no node) are sent without
-lighting one. The queue is the only caller of the router (`TestOnlyTheQueueTells`), but the test
+lighting one, and do not stay in the queue. A push says its words in the device's language. The queue is the only caller of the router (`TestOnlyTheQueueTells`), but the test
 push of a device.
 
 The brain's turn lists the open items (`[en attente de … : …]`), the heaviest first, those sent

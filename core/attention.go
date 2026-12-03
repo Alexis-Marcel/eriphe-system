@@ -138,6 +138,7 @@ type signalIn struct {
 	// the user writes from (bot_channel.go).
 	perm     *notePerm
 	question bool
+	words    map[string]string // what the push says, by language, when it is not the why
 }
 
 // signalOut is what the queue did with it.
@@ -222,6 +223,9 @@ func (c *core) signal(s signalIn) (signalOut, error) {
 			c.store.db.Exec(`UPDATE attention SET pushed = ? WHERE ref = ?`, d.Weight, s.Ref)
 			out.Outcome, out.Note = signalSent, n.ID
 		}
+	}
+	if s.Node == "" {
+		c.store.db.Exec(`UPDATE attention SET seen = ? WHERE ref = ?`, now.Unix(), s.Ref) // on no node: sent or not, never on the graph
 	}
 	log.Printf("attention: %s on %s weight %d: %s (%s)", s.Ref, s.Node, out.Weight, out.Outcome, d.Reason)
 	c.nodeMoved(s.Node, false)

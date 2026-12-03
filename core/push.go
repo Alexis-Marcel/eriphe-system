@@ -418,15 +418,29 @@ func (c *core) signalTaskEnded(id, state string) {
 	if node == "" {
 		return
 	}
-	title := taskTitle(t)
-	weight, why := weightProposal, "Tâche finie : "+title
+	weight, key := weightProposal, "push.task.done"
 	if state != stateIdle {
-		weight, why = weightBlocksATask, "La tâche « "+title+" » a échoué"
+		weight, key = weightBlocksATask, "push.task.failed"
 	}
-	if _, err := c.signal(signalIn{Node: node, Ref: "task:" + id, Weight: weight, Why: why, Source: "task:" + id, Asked: true}); err != nil {
+	words := inBothLangs(key, taskTitle(t))
+	if _, err := c.signal(signalIn{Node: node, Ref: "task:" + id, Weight: weight, Why: words[c.userLang()], Source: "task:" + id, Asked: true,
+		words: words}); err != nil {
 		log.Printf("attention: task %s: %v", id, err)
 	}
 }
+
+// inBothLangs is a text of the tables in French and English, its name
+// the assistant's, filled with args.
+func inBothLangs(key string, args ...any) map[string]string {
+	out := map[string]string{}
+	for _, lang := range []string{"fr", "en"} {
+		out[lang] = fmt.Sprintf(withName(lang, tr(lang, key), assistantName()), args...)
+	}
+	return out
+}
+
+// waitsWords is « <Name> attend ta réponse : … » in both languages.
+func waitsWords(short string) map[string]string { return inBothLangs("push.waits", short) }
 
 // userLaunched tells a task the brain launched in answer to a message of
 // the user's (turn_report.go).
