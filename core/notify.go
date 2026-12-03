@@ -66,23 +66,23 @@ const (
 
 	// Why the code decided as it did: the reason column, shown in the
 	// workspace (notif.reason.*) and told to the brain (notifyReasons).
-	reasonNow     = "now"
-	reasonBrief   = "brief"   // weighed 1 or 2: the graph only
-	reasonRule    = "rule"    // a rule of the user's raised or lowered its weight
-	reasonQuiet   = "quiet"
-	reasonCap     = "cap"
-	reasonUrgent  = "urgent" // a rule "even at night" let it through
-	reasonWatch   = "watch"  // the fixed message of a watch the user marked urgent
+	reasonNow    = "now"
+	reasonBrief  = "brief" // weighed 1 or 2: the graph only
+	reasonRule   = "rule"  // a rule of the user's raised or lowered its weight
+	reasonQuiet  = "quiet"
+	reasonCap    = "cap"
+	reasonUrgent = "urgent" // a rule "even at night" let it through
+	reasonWatch  = "watch"  // the fixed message of a watch the user marked urgent
 )
 
 var notifyReasons = map[string]string{
-	reasonNow:     "sent to the user now, its node lit on the graph",
-	reasonBrief:   "on the graph only: weighed 1 or 2",
-	reasonRule:    "weighed again by a rule of the user's",
-	reasonQuiet:   "on the graph only: quiet hours (only a 5 goes through them)",
-	reasonCap:     "on the graph only: today's cap of 5s is reached",
-	reasonUrgent:  "sent now: a rule of the user's allows it even at night",
-	reasonWatch:   "sent now, at any hour: the fixed message of a watch the user marked urgent",
+	reasonNow:    "sent to the user now, its node lit on the graph",
+	reasonBrief:  "on the graph only: weighed 1 or 2",
+	reasonRule:   "weighed again by a rule of the user's",
+	reasonQuiet:  "on the graph only: quiet hours (only a 5 goes through them)",
+	reasonCap:    "on the graph only: today's cap of 5s is reached",
+	reasonUrgent: "sent now: a rule of the user's allows it even at night",
+	reasonWatch:  "sent now, at any hour: the fixed message of a watch the user marked urgent",
 }
 
 // notification is one thing the brain told, or asked to tell, the user.
