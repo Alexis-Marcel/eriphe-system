@@ -15,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -650,10 +649,9 @@ func TestWebAttention(t *testing.T) {
 	if !sawText || !sawCard {
 		t.Fatalf("message %v, card %v: %v", sawText, sawCard, sc.Err())
 	}
-	if !slices.ContainsFunc(tw.c.attentionOpen(), func(it attentionItem) bool {
-		return strings.HasPrefix(it.Ref, "card:") && it.Weight == weightBlocksATask
-	}) {
-		t.Fatalf("queue %+v", tw.c.attentionOpen())
+	// In no node, a card a task waits on comes at once under a message.
+	if xs, _ := tw.c.cardsWhere(`kind = ? AND seq > 0`, cardTaskStart); len(xs) != 1 {
+		t.Fatalf("cards %+v", xs)
 	}
 }
 

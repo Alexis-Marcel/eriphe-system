@@ -42,20 +42,8 @@ func TestTopicRuleCanonical(t *testing.T) {
 		}
 	}
 	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
-	ownerSays(c, "Ne me préviens plus des factures")
 	if _, err := c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: "facture", Ceiling: 0, State: ruleActive, By: "user"}); err != nil {
 		t.Fatal(err)
-	}
-	out, err := c.brainNotify(notifyIn{Text: "Une facture est arrivée.", Weight: 5, Why: "Un mail de facture.", Ref: "Facturation"})
-	if err != nil || out["outcome"] != outcomeNever || out["about"] != "topic:facture" {
-		t.Fatalf("notify under a family label: %v %v", out, err)
-	}
-	if out["topic"] == nil {
-		t.Error("no note that the label was mapped to the known topic")
-	}
-	out, _ = c.brainNotify(notifyIn{Text: "Le colis part demain.", Weight: 2, Why: "Suivi.", Ref: "livraisons"})
-	if note, _ := out["topic"].(string); !strings.Contains(note, "New topic topic:livraison") || !strings.Contains(note, "facture") {
-		t.Errorf("a new topic is not flagged with the known ones: %v", out)
 	}
 	// A rule the brain writes for a family label uses the known topic, and
 	// replaces the older one instead of adding a twin.
@@ -70,13 +58,13 @@ func TestTopicRuleCanonical(t *testing.T) {
 }
 
 // The known topics gather the rules' and the notifications' subjects, in
-// one form, without ids.
+// one form, without ids: a node's is no topic.
 func TestKnownTopics(t *testing.T) {
 	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
 	ownerSays(c, "ok")
 	c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: "project:getout", Floor: 5, Ceiling: 5, State: ruleActive, By: "user"})
-	c.brainNotify(notifyIn{Text: "x", Weight: 2, Why: "y", Ref: "Factures"})
-	c.brainNotify(notifyIn{Text: "x", Weight: 2, Why: "y", Ref: "task:t-1"})
+	c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: "facture", Ceiling: 2, State: ruleActive, By: "user"})
+	brainSignal(t, c, signalToolIn{Weight: 3, Why: "x"})
 	var refs []string
 	for _, tp := range c.knownTopics() {
 		refs = append(refs, tp.Ref)
@@ -87,7 +75,7 @@ func TestKnownTopics(t *testing.T) {
 			t.Errorf("known topics %q lack %q", got, want)
 		}
 	}
-	if strings.Contains(got, "task:") || refs[0] != "project:getout" {
+	if strings.Contains(got, "task:") || strings.Contains(got, "node:") || refs[0] != "project:getout" {
 		t.Errorf("known topics %q: ids listed, or the ruled one not first", got)
 	}
 }

@@ -16,7 +16,7 @@ func setTime(t *testing.T, c *core, q string, at time.Time, args ...any) {
 }
 
 // feedCore is a memory core with a morning of things that happened, from
-// every source: a task started and finished, a notification held, an
+// every source: a task started and finished, a notification sent, an
 // intention that came due, the user's message and the brain's answer
 // written in a tainted turn.
 func feedCore(t *testing.T) *core {
@@ -28,7 +28,8 @@ func feedCore(t *testing.T) *core {
 	setTime(t, c, `UPDATE task_log SET at = ? WHERE task_id = ?`, at(t, "2026-11-04", "09:00"), "t-1")
 
 	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "08:30") }
-	c.notify(&notification{Text: "Le build de nuit a échoué.", Why: "Le build a échoué.", Source: notifyFromBrain}, notifyItem{Weight: 2})
+	c.sendNote(&notification{Text: "Le build de nuit a échoué.", Why: "Le build a échoué.", Source: notifyFromBrain},
+		notifyDecision{outcomeNow, reasonNow, 0, 3}, signalIn{Weight: 3})
 	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "10:00") }
 
 	c.intents.now = func() time.Time { return at(t, "2026-11-04", "08:45") }
@@ -57,7 +58,7 @@ func TestFeedMergesSources(t *testing.T) {
 	if err != nil || more {
 		t.Fatal(err, more)
 	}
-	want := []string{"task.started", "notification.held", "intention.due", "task.finished", "message.user", "message.brain"}
+	want := []string{"task.started", "notification.sent", "intention.due", "task.finished", "message.user", "message.brain"}
 	var got []string
 	for _, h := range items {
 		got = append(got, h.Kind+"."+h.Event)
@@ -152,10 +153,6 @@ func TestSinceAway(t *testing.T) {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	c.store.set(lastBriefKey, "1793780000")
-	if from, _, err := c.resolveSince("last_brief", now); err != nil || from.Unix() != 1793780000 {
-		t.Errorf("last_brief: %v %v", from, err)
-	}
 }
 
 func TestLastAbsenceIn(t *testing.T) {
@@ -229,8 +226,8 @@ func TestHappenedPage(t *testing.T) {
 	tw.setup()
 	c := tw.c
 	c.store.set("notify_zone", "Europe/Paris")
-	c.notify(&notification{Text: "Le serveur répond lentement.", Why: "Une alerte.", Source: notifyFromBrain, Tainted: "mail.read"},
-		notifyItem{Weight: 2})
+	c.sendNote(&notification{Text: "Le serveur répond lentement.", Why: "Une alerte.", Source: notifyFromBrain, Tainted: "mail.read"},
+		notifyDecision{outcomeNow, reasonNow, 0, 3}, signalIn{Weight: 3})
 	c.store.insertTask(&TaskRow{ID: "t-9", Kind: "worker", Runtime: "claude-code", State: stateRunning, Prompt: "Range les factures"})
 	code, body, _ := tw.do("GET", "/settings/journal?range=day", nil, nil)
 	if code != 200 || !strings.Contains(body, "<h2>Journal</h2>") || !strings.Contains(body, "Le serveur répond lentement.") ||

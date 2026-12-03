@@ -12,7 +12,7 @@ import { degrees, lifeRadius, linkLife, SLEEP_BUBBLE, type End } from "./life";
 import { FAMILIES, Painter, scene, type Scene } from "./paint";
 import { CENTRING, edgePush, edgeStep, extent, FORCES, onForces, pairs, setFamily, Sim, SLICE, type LNode, type Pos, type Pt } from "./layout";
 import { coreShape, pickTiles, TILE, variation } from "./glance";
-import { codeOf, depthShown, labelBox, plainTitle, radiusOf, titleOf, waits } from "./model";
+import { attentionOf, codeOf, depthShown, haloOf, labelBox, plainTitle, radiusOf, titleOf, waits } from "./model";
 import { FILE_R, shownNodes } from "./files";
 import { FileGlyph } from "./FileGlyph";
 import { TileFace } from "./Tile";
@@ -180,7 +180,7 @@ export function Graph({ live }: { live: boolean }) {
       }
       const tile = !!(x.glance?.shown && !x.glance.seen);
       const root = above.has(x.id) && !(x.parent && ids.has(x.parent));
-      out.set(x.id, { ...lifeRadius(radiusOf(x, nodes), { status: x.status, updated: x.updated, maintained: x.maintained, tile }, degree.get(x.id) ?? 0, now, LOD, root), root });
+      out.set(x.id, { ...lifeRadius(radiusOf(x, nodes), { status: x.status, updated: x.updated, maintained: x.maintained, tile, attention: x.attention?.weight }, degree.get(x.id) ?? 0, now, LOD, root), root });
     }
     return out;
   }, [degree, list, nodes, now, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -293,7 +293,7 @@ export function Graph({ live }: { live: boolean }) {
       list.map((x, i) => {
         const title = plainTitle(x, external), d = depthShown(nodes, x);
         born.add(x.id);
-        return { id: x.id, r: bodies[i]?.id === x.id ? bodies[i].r : rOf(x), depth: d, light: lightOf(x), status: x.status, fam: famOf.get(x.id) ?? -1, title, code: d === 0 ? codeOf(title) : "", root: rootOf?.get(x.id), sleeps: sleeps(x), end: endOf(x.id) };
+        return { id: x.id, r: bodies[i]?.id === x.id ? bodies[i].r : rOf(x), depth: d, light: lightOf(x), status: x.status, att: attentionOf(x), fam: famOf.get(x.id) ?? -1, title, code: d === 0 ? codeOf(title) : "", root: rootOf?.get(x.id), sleeps: sleeps(x), end: endOf(x.id) };
       }),
       links.map((l) => [l.a, l.b]),
     );
@@ -1169,7 +1169,7 @@ const Bubble = memo(function Bubble(p: {
   return (
     <div ref={p.place} className={cls} style={{ pointerEvents: p.open ? "none" : undefined, zIndex: p.held ? 6 : undefined, ...(p.fam ? { "--f": p.fam } : null) }} data-node={x.id} data-file={x.file} aria-hidden={p.open || undefined}>
       <div className={`gr-bub${fresh ? " fresh" : ""}`}>
-        {yours && <span className="gr-halo" style={{ width: r * 5, height: r * 5 }} />}
+        {yours && <span className="gr-halo" style={{ width: r * 5, height: r * 5, ["--att" as string]: haloOf(attentionOf(x)) }} />}
         {/* A node a skill maintains: a small satellite orbits it, slowly (still
             when the user asks for less motion). */}
         {p.maintainedWord && (
@@ -1194,7 +1194,7 @@ const Bubble = memo(function Bubble(p: {
           onPointerLeave={() => p.onHover(null)}
           onClick={(e) => p.onOpen(x.id, e.metaKey || e.ctrlKey || e.shiftKey)}
           title={p.maintainedWord || undefined}
-          aria-label={[x.line && run ? `${p.said} : ${x.line}` : p.said, p.fileWord, tile && p.glanceWord, yours && p.waitsWord].filter(Boolean).join(", ")}
+          aria-label={[x.line && run ? `${p.said} : ${x.line}` : p.said, p.fileWord, tile && p.glanceWord, yours && (x.attention?.why || p.waitsWord)].filter(Boolean).join(", ")}
         >
           <Face {...face} />
         </button>

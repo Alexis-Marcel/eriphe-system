@@ -12,8 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/Alexis-Marcel/eriphe-system/core/nodefile"
 )
 
 // Triggered skills (skill_triggers.go): an approved, enabled skill with a
@@ -593,64 +591,49 @@ func (c *core) joinWaiting(ctx context.Context, r *skillRun) bool {
 }
 
 // tellRun ends a run with its last message: its kept calls wait on
-// their cards (demand.go), and what its receipt's attention list weighs
-// (attention_signal.go). No entry tells nothing (the message stays in the
-// run's note). Else each entry with refs goes to the queue as it is; an entry without
-// refs (or whose refs were all bad) is about the message, which becomes a
-// notification, now from weight 4 and for the brief below (runSignal).
-// Entries about objects alone tell the message only from weight 4. A
-// weight 5 also sends the skill's fixed urgent text (runUrgent).
+// their cards (demand.go). What deserves the user's attention the run
+// signalled on its nodes as it went (the draw_attention tool, attention.go); a
+// receipt's attention list, as runs wrote before the tool, goes the same
+// way, an entry without refs on the run's node. A run that signalled
+// nothing and left no card told nothing: silent. A weight 5 also sends
+// the skill's fixed urgent text (runUrgent).
 func (c *core) tellRun(r *skillRun, text string, rc *receipt) {
 	var st *skillTrigger
 	if m, ok := c.skillManifestOf(r.SHA); ok {
 		st = m.Trigger
 	}
 	text = strings.TrimSpace(stripReceipt(text))
-	note := ""
-	var signals, own []attentionSignal
+	var signals []attentionSignal
 	var dropped []string
-	weight, tells := 0, 0 // the heaviest entry's; the heaviest that may tell its message
 	if rc != nil {
-		dropped = rc.dropped
-		for _, s := range rc.Attention {
-			if len(s.Refs) == 0 {
-				own = append(own, s)
-			} else {
-				signals = append(signals, s)
-			}
-			weight = max(weight, s.Weight)
-			if !raisesNodes(s) {
-				tells = max(tells, s.Weight)
-			}
-		}
+		signals, dropped = rc.Attention, rc.dropped
 	}
-	msg := text
-	for _, s := range own {
-		if msg == "" {
-			msg = cmpOr(s.Say, s.Why) // a receipt without a message: its words
-		}
-	}
-	// Entries about objects alone, below 4, speak through the queue: the
-	// message would tell them twice at the brief. Entries that raise
-	// nodes speak through the graph, at any weight: the message is
-	// the run's report.
-	told := tells > 0 && msg != "" && (len(own) > 0 || tells >= weightBlocksATask)
-	note = strings.TrimSpace(strings.Join([]string{text, note}, "\n"))
+	note := text
 	if len(dropped) > 0 {
 		note += "\n· attention dropped: " + strings.Join(dropped, "; ")
-	}
-	if weight == 0 && text != "" {
-		note += "\n· no attention entry: not told"
 	}
 	cards := c.store.ids(`SELECT DISTINCT batch FROM access_asks WHERE run = ? AND batch != 0 AND state = ? ORDER BY batch`, r.ID, startProposed)
 	if len(cards) > 0 {
 		note += fmt.Sprintf("\n· %d card(s) kept for the user's yes", len(cards))
 	}
-	state := skillRunDone
-	if weight == 0 && len(cards) == 0 {
-		state = skillRunSilent
+	var taint []string
+	if why := c.taskResultTaint(r.Task); why != "" {
+		taint = []string{why}
 	}
-	c.endRun(r.ID, state, note)
+	source := "skill:" + r.Skill
+	c.attendSignals(signals, dropped, "task:"+r.Task, c.taskNode(r.Task), source, taint)
+	weight := c.signalledBy(r.Task)
+	for _, s := range signals {
+		weight = max(weight, s.Weight)
+	}
+	state := skillRunDone
+	if weight == 0 {
+		note += "\n· no signal: not told"
+		if len(cards) == 0 {
+			state = skillRunSilent
+		}
+	}
+	c.endRun(r.ID, state, strings.TrimSpace(note))
 	// Its calls wait on their cards: on their items' rows, or the card of
 	// its node that does the same to other items (call_fold.go); on no
 	// item, a block of its node, placed by the run or else by code.
@@ -664,55 +647,24 @@ func (c *core) tellRun(r *skillRun, text string, rc *receipt) {
 			c.cardNow(cardCalls, batch, "", "task:"+r.Task)
 		}
 	}
-	source, tainted := "skill:"+r.Skill, c.taskResultTaint(r.Task) != ""
 	if weight == weightInterrupts {
 		c.runUrgent(r, st)
 	}
-	if !told {
-		c.attendSignals(signals, dropped, "task:"+r.Task, source, tainted) // they speak alone
-		return
-	}
-	level := tells // the heaviest entry's that tells
-	var taint []string
-	if why := c.taskResultTaint(r.Task); why != "" {
-		taint = []string{why}
-	}
-	out, err := c.notifyAs(notifyIn{Text: truncate(oneLine(msg), notifyTextMax), Weight: level,
-		Why: "Skill « " + r.Skill + " »", Ref: "skill:" + r.Skill, About: c.taskAbout(r.Task)}, notifyFromSkill, taint, false)
-	if err != nil {
-		c.endRun(r.ID, state, note+"\n· not told: "+err.Error())
-		c.attendSignals(signals, nil, "task:"+r.Task, source, tainted) // its objects still speak
-	}
-	if err == nil && out["outcome"] != outcomeNever {
-		for _, s := range own {
-			c.attend(runSignal(out["id"], s, msg, source, tainted))
-		}
-		// Its objects come with the message: no heavier, and delivered with it.
-		c.attendSignalsWith(signals, dropped, "task:"+r.Task, source, tainted, out["weight"].(int), out["outcome"] == outcomeNow)
+}
+
+func taskSignalledKey(task string) string { return "task_signalled:" + task }
+
+// taskSignalled keeps the heaviest weight a task drew the user's
+// attention with (its draw_attention calls).
+func (c *core) taskSignalled(task string, weight int) {
+	if weight > c.signalledBy(task) {
+		c.store.set(taskSignalledKey(task), strconv.Itoa(weight))
 	}
 }
 
-// raisesNodes tells an entry whose refs are all nodes: they rise on the
-// graph.
-func raisesNodes(s attentionSignal) bool {
-	if len(s.Refs) == 0 {
-		return false
-	}
-	for _, ref := range s.Refs {
-		if id, ok := strings.CutPrefix(ref, refNode+":"); !ok || !nodefile.IDOK(id) {
-			return false
-		}
-	}
-	return true
-}
-
-// runSignal is the queue's item for an attention entry of a skill's run
-// without refs: the notification its message became (notification:<id>),
-// its why and say, or else the message's words. Its weight is the
-// notification's, as decided (a rule may lower it): the item merges at the
-// highest.
-func runSignal(id any, s attentionSignal, msg, source string, tainted bool) attentionItem {
-	return attentionItem{Ref: fmt.Sprintf("notification:%v", id), Weight: 1,
-		Why: truncate(oneLine(cmpOr(s.Why, msg)), signalWhyMax), Say: truncate(oneLine(cmpOr(s.Say, msg)), signalSayMax),
-		Source: source, tainted: tainted}
+// signalledBy is the heaviest weight a task drew the user's attention
+// with: what a run said deserved it; 0 for nothing.
+func (c *core) signalledBy(task string) int {
+	w, _ := strconv.Atoi(c.store.get(taskSignalledKey(task)))
+	return w
 }

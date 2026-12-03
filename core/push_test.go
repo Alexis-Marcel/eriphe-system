@@ -285,25 +285,7 @@ func TestPushSubscriptionChecked(t *testing.T) {
 	}
 }
 
-func TestPushNotes(t *testing.T) {
-	task := &TaskRow{ID: "t-1", Prompt: "Publish the package\nwith the tests"}
-	done := taskEndedNote(task, stateIdle)
-	if done.Body["fr"] != "Tâche finie : Publish the package" || done.Body["en"] != "Task done: Publish the package" || done.URL != "/tasks/t-1" {
-		t.Fatalf("done: %+v", done)
-	}
-	failed := taskEndedNote(task, stateFailed)
-	if failed.Body["fr"] != "La tâche « Publish the package » a échoué" || failed.Body["en"] != "The task “Publish the package” failed" {
-		t.Fatalf("failed: %+v", failed)
-	}
-	setAssistantName("Iris")
-	t.Cleanup(func() { setAssistantName("") })
-	w := waitingNote("Bash npm publish", "/#perm-t-1-p-1", "perm")
-	if w.Body["fr"] != "Iris attend ta réponse : Bash npm publish" || w.Body["en"] != "Iris is waiting for your answer: Bash npm publish" || !w.Urgent {
-		t.Fatalf("waiting: %+v", w)
-	}
-	if p := w.payload("en"); p.Title != "Iris" || p.URL != "/#perm-t-1-p-1" {
-		t.Fatalf("payload: %+v", p)
-	}
+func TestAsksUser(t *testing.T) {
 	for text, want := range map[string]string{
 		"Done.\n\nShall I open the PR?":       "Shall I open the PR?",
 		"**Tu veux que je continue ?**":       "Tu veux que je continue ?",
@@ -316,39 +298,12 @@ func TestPushNotes(t *testing.T) {
 	}
 }
 
-// A worker task's end reaches the devices; another task's does not.
-func TestPushTaskEnded(t *testing.T) {
-	c, b := pushCore(t)
-	c.push.subscribe(b.sub("/push/1"))
-	for _, task := range []*TaskRow{
-		{ID: "t-w", Device: "box", Runtime: "claude-code", Prompt: "Fix the form", State: stateIdle},
-		{ID: "t-f", Device: "box", Runtime: "claude-code", Prompt: "Sort the photos", State: stateFailed},
-		{ID: "t-b", Device: "box", Runtime: "claude-code", Prompt: "brain", State: stateIdle, Kind: "brain"},
-	} {
-		if err := c.store.insertTask(task); err != nil {
-			t.Fatal(err)
-		}
-	}
-	c.notifyBrain("t-w", stateIdle)
-	c.notifyBrain("t-w", stateRunning)
-	c.notifyBrain("t-f", stateFailed)
-	c.notifyBrain("t-b", stateIdle)
-	c.push.pending.Wait()
-	got := b.received()
-	if len(got) != 2 {
-		t.Fatalf("received %+v", got)
-	}
-	bodies := got[0].Body + " | " + got[1].Body
-	if !strings.Contains(bodies, "Tâche finie : Fix the form") || !strings.Contains(bodies, "La tâche « Sort the photos » a échoué") {
-		t.Fatalf("received %+v", got)
-	}
-}
-
 // What waits for the user is told once: a permission that is theirs, and
 // a question the assistant ends its message with.
 func TestPushWaiting(t *testing.T) {
 	tw := newTestWeb(t)
 	c := tw.c
+	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "10:00") }
 	b := newBrowser(t, c.push.pub)
 	c.push.client = b.srv.Client()
 	c.push.subscribe(b.sub("/push/1"))
@@ -356,7 +311,7 @@ func TestPushWaiting(t *testing.T) {
 	tw.w.pushWaiting() // the first look starts from the messages already there
 	c.push.pending.Wait()
 	got := b.received()
-	if len(got) != 1 || got[0].URL != "/settings/approve#a-perm-t-perm-p-1" || !strings.Contains(got[0].Body, "attend ta réponse : Bash npm publish") {
+	if len(got) != 1 || !strings.Contains(got[0].Body, "attend ta réponse : Bash npm publish") {
 		t.Fatalf("received %+v", got)
 	}
 	c.store.addMessage(roleBrain, "C'est prêt.\n\nJe publie la version 1.4 ?", true)
@@ -365,7 +320,7 @@ func TestPushWaiting(t *testing.T) {
 	tw.w.pushWaiting()
 	c.push.pending.Wait()
 	got = b.received()
-	if len(got) != 2 || !strings.HasSuffix(got[1].Body, "attend ta réponse : Je publie la version 1.4 ?") || got[1].URL != "/espace" {
+	if len(got) != 2 || !strings.HasSuffix(got[1].Body, "attend ta réponse : Je publie la version 1.4 ?") {
 		t.Fatalf("received %+v", got)
 	}
 }

@@ -17,7 +17,13 @@ each other.
 How a bubble looks says what it is, never chosen by an AI, one sign for each meaning: what waits for
 you is brighter, with a breathing violet halo (out of view, a small arrow at the edge of
 the screen points to it: click it to open it), what is running turns and says where it is under its name (« 3 articles read »), what is
-done or old fades. A subject that watches a figure you asked Eriphe to keep an eye on (« tell me
+done or old fades. The halo is how Eriphe draws your attention, and the only way: whatever
+deserves it (a study you asked for is done, a card waits for your yes, a task failed, a skill
+found something) is written in its bubble, which lights up until you open it, the halo stronger
+and the bubble larger the more it matters (from 1, a glance, to 5, urgent). From 3, you are also
+notified (on your phone, your computer, or a channel), outside your quiet hours, and the
+notification brings you back to that bubble. A task you launched yourself tells you when it is
+done; the steps it ran on its way do not. A subject that watches a figure you asked Eriphe to keep an eye on (« tell me
 if my PEA moves more than 2 % ») becomes a small **tile** when the figure moves past that: its
 name, the variation with ▲ or ▼, and a line of its recent values, in plain greys, updated as the
 figure changes. Open it and it is a circle again, until the figure falls back and moves past

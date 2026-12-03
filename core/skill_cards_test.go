@@ -160,10 +160,10 @@ func TestSkillRunUrgent(t *testing.T) {
 	}
 }
 
-// A run whose message weighs 3 is held for the next breakpoint, its calls'
-// card too: both come there.
-func TestSkillRunCallsCardHeldForBreakpoint(t *testing.T) {
-	c, now := skillCore(t)
+// A run whose message weighs 3 lights its node, its calls' card too:
+// the card's item stays until the card is answered.
+func TestSkillRunCallsCardLightsItsNode(t *testing.T) {
+	c, now := skillCore(t, withGraph(t))
 	addTriggered(t, c, "---\nname: prod\ndescription: la prod\nwhen: monitor.received\ntools: [monitor]\n---\nEnquête.\n")
 	r := startedRun(t, c, now, "prod")
 	ev := []EventRow{{Seq: 1, Time: time.Now(), Type: "permission",
@@ -174,35 +174,21 @@ func TestSkillRunCallsCardHeldForBreakpoint(t *testing.T) {
 		`{"receipt": {"status": "done", "attention": [{"weight": 3, "why": "des 5xx"}]}}`+"\n```"); r.State != skillRunDone {
 		t.Fatalf("run %+v", r)
 	}
-	if ns, _ := c.notificationsWhere(`source = ?`, notifyFromSkill); len(ns) != 1 || ns[0].Outcome != outcomeHeld {
-		t.Fatalf("notifications %+v", ns)
+	node := c.taskNode(r.Task)
+	if node == "" {
+		t.Fatal("the run works in no node")
+	}
+	if it := attentionOf(c, nodeRef(node)); it == nil || it.Weight != weightProposal || it.Why != "des 5xx" || it.Source != "skill:prod" {
+		t.Fatalf("node item %+v", it)
 	}
 	x := cardOf(t, c, cardCalls, runBatch(c, r.ID))
-	if it := attentionOf(c, cardItemRef(x.ID)); x.Seq != 0 || it == nil || !it.Held || it.Weight != weightProposal || it.Source != "task:"+r.Task {
-		t.Fatalf("card %+v, item %+v: not held", x, it)
+	it := attentionOf(c, cardItemRef(x.ID))
+	if it == nil || it.Weight != weightProposal || it.Node == "" {
+		t.Fatalf("card %+v, item %+v", x, it)
 	}
-	ns, _ := c.notificationsWhere(`source = ?`, notifyFromSkill)
-	// Its message is one item, notification:<id>, weighed by its entry,
-	// held for the next breakpoint (two hours at most).
-	if it := attentionOf(c, noteItemRef(ns[0].ID)); it == nil || !it.Held || it.Weight != weightProposal || it.Due.IsZero() {
-		t.Fatalf("notification item %+v", it)
-	}
-	// The brain's answer to a message of Sam's: both come.
-	ownerSays(c, "Quoi de neuf ?")
-	c.attentionAnswered(*now)
-	x = cardOf(t, c, cardCalls, runBatch(c, r.ID))
-	if it := attentionOf(c, cardItemRef(x.ID)); x.Seq <= 0 || it == nil || it.Held {
-		t.Fatalf("card %+v, item %+v: not shown", x, it)
-	}
-	msgs, _ := c.store.messagesAfter(x.Seq-1, 1)
-	if msgs[0].Role != roleBrain || !strings.Contains(msgs[0].Text, "5xx") || !strings.Contains(msgs[0].Text, "rollback") {
-		t.Errorf("message %q", msgs[0].Text)
-	}
-	if n, _ := c.notificationByID(ns[0].ID); n.Held || n.Msg != x.Seq {
-		t.Errorf("notification %+v", n)
-	}
-	if c.attentionBreak(breakReturn, *now) != 0 {
-		t.Fatal("told twice")
+	c.attentionSeen([]string{it.Node})
+	if attentionOf(c, cardItemRef(x.ID)) == nil || attentionOf(c, cardItemRef(x.ID)).Seen {
+		t.Fatal("a card's item went out when its node was opened")
 	}
 }
 

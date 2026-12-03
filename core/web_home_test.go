@@ -157,14 +157,8 @@ func TestLinksIntoTheGraph(t *testing.T) {
 	if got := permissionAt("t-1", "p-2"); got != "/settings/approve#a-perm-t-1-p-2" {
 		t.Errorf("permission: %s", got)
 	}
-	if n := taskEndedNote(&TaskRow{ID: "t-1", Kind: "worker", Prompt: "x"}, stateIdle); n.URL != "/tasks/t-1" {
-		t.Errorf("task note: %s", n.URL)
-	}
-	if n := c.channelCardNote(convoCard{ID: 1, Seq: int(onNode)}); n.URL != "/espace?open=node-k3m9" {
-		t.Errorf("card note: %s", n.URL)
-	}
-	if n := c.channelCardNote(convoCard{ID: 1}); n.URL != "/espace" {
-		t.Errorf("card note without message: %s", n.URL)
+	if n := notifyNote(&notification{ID: 4, node: "k3m9"}); n.URL != nodeAt("k3m9") {
+		t.Errorf("a signal's push: %s", n.URL)
 	}
 	if n := (notifCard{notification: &notification{Msg: 3, About: "node:k3m9"}}); n.MsgAt() != "/espace?open=node-k3m9" {
 		t.Errorf("a notification's message: %s", n.MsgAt())

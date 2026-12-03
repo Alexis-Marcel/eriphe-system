@@ -11,22 +11,21 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// The brain's notification tools: notify (speak on its own; the code
-// decides when), notifications (what was said, held, and how the user
-// took it; the rules and the quiet hours) and rule (the user's
-// preferences, written with them or only proposed).
+// The brain's attention tools: signal (draw the user's attention to a
+// node; the code decides whether it is sent too, attention.go),
+// notifications (what was sent, and how the user took it; the rules and
+// the quiet hours) and rule (the user's preferences, written with them or
+// only proposed).
 
-type notifyIn struct {
-	Text   string `json:"text" jsonschema:"one or two plain sentences, in the user's language"`
-	Weight int    `json:"weight" jsonschema:"1 background, 2 a glance, 3 today, 4 now, 5 interrupts"`
-	Why    string `json:"why" jsonschema:"what triggered it, one sentence the user sees"`
+type signalToolIn struct {
+	Node   string `json:"node,omitempty" jsonschema:"the node it is about, where what deserves attention is written; empty: this turn's node (a task's: its own)"`
+	Weight int    `json:"weight" jsonschema:"1 background, 2 a glance (the graph only); 3 matters today, 4 needs the user now, 5 is urgent (all three also sent to the user, outside the quiet hours)"`
+	Why    string `json:"why" jsonschema:"one line the user reads on the node and in the push, in the user's language, at most 80 characters"`
 	Where  string `json:"where,omitempty" jsonschema:"a line to try first (where_now); empty: the router chooses"`
-	About  string `json:"about,omitempty" jsonschema:"node:<id> or kind:slug (a known topic first); empty for this turn's node"`
-	Ref    string `json:"ref,omitempty" jsonschema:"a record: task:<id>, intention:<id>"`
 }
 
 type notificationsIn struct {
-	HeldOnly bool   `json:"held_only,omitempty" jsonschema:"only what waits in the queue (for a pause or the user's return)"`
+	HeldOnly bool   `json:"held_only,omitempty" jsonschema:"only what waits for the user on the graph (the queue's open items)"`
 	Since    string `json:"since,omitempty" jsonschema:"only those made since then, YYYY-MM-DD or YYYY-MM-DDTHH:MM (the user's zone)"`
 }
 
@@ -49,9 +48,9 @@ type ruleIn struct {
 }
 
 func registerNotifyTools(s *mcp.Server, c *core) {
-	tool(s, "notify", "Tell the user something on your own, with its weight and why. eriphe-core decides: 4 and 5 at once (5 pushed), 3 at the next pause, 1 and 2 at the brief; the user's rules, quiet hours, the daily cap and a tainted turn may hold it. The result says what happened.",
-		func(ctx context.Context, in notifyIn) (map[string]any, error) {
-			return c.brainNotify(in)
+	tool(s, "draw_attention", signalToolText,
+		func(ctx context.Context, in signalToolIn) (map[string]any, error) {
+			return c.signalAs(in, c.turn.aboutNode(), notifyFromBrain, "", c.turnTaint())
 		})
 	tool(s, "notifications", "What you told the user on your own and how they took it (useful, not useful, not now), what waits in the queue, the notification rules (active and proposed), the quiet hours in force and the window the user's activity suggests, the known topics (the abouts to reuse in notify and rule), and the settings (device order, lines off, daily cap, time zone, each channel's detail).",
 		func(ctx context.Context, in notificationsIn) (map[string]any, error) {
@@ -65,123 +64,51 @@ func registerNotifyTools(s *mcp.Server, c *core) {
 	registerWhereNow(s, c)     // where_now (where_now.go)
 }
 
-func (c *core) brainNotify(in notifyIn) (map[string]any, error) {
-	return c.notifyAs(in, notifyFromBrain, c.turnTaint(), true)
-}
+// signalToolText is what the draw_attention tool says, the brain's and a task's.
+const signalToolText = "Draw the user's attention to a node, where what deserves it is written (write it there first): the graph lights the node until they open it, and from weight 3 they are told too, with a link to it. eriphe-core decides, without you: the user's rules, the quiet hours (only 5 goes through), and external content you read (it never reaches the user on its own weight). One per thing; never for what the user is looking at, nor for a step of your own work: whoever launched you hears of your end. The result says what happened."
 
-// notifyAbout is what a notification is about: the about given (an
-// about given as its ref too), else what source inherits; and its
-// record's ref.
-func (c *core) notifyAbout(in notifyIn, inherit func() string) (about, ref, note string) {
-	given := in.About
-	if r, ok := recordRef(in.Ref); ok {
-		ref = r
-	} else if given == "" {
-		given = in.Ref
-	}
-	if given != "" {
-		about, note = c.notifyTopic(given)
-		return about, ref, note
-	}
-	if inherit != nil {
-		about = inherit()
-	}
-	return about, ref, ""
-}
-
-// notifyAs is notify for the brain: tainted is why the turn that writes
-// it read external content. Only the brain's goes in the conversation, as
-// what it said.
-func (c *core) notifyAs(in notifyIn, source string, tainted []string, conversation bool) (map[string]any, error) {
-	text, why := strings.TrimSpace(in.Text), strings.TrimSpace(in.Why)
+// signalAs is the draw_attention tool: node, else here (the turn's node, the
+// task's); tainted is why the caller read external content.
+func (c *core) signalAs(in signalToolIn, here, source, about string, tainted []string) (map[string]any, error) {
+	why := strings.TrimSpace(in.Why)
+	node := cmpOr(strings.TrimSpace(in.Node), here)
 	switch {
-	case text == "" || why == "":
-		return nil, errors.New("text and why are needed")
+	case why == "":
+		return nil, errors.New("why is needed")
+	case node == "":
+		return nil, errors.New("node is needed: the node where what deserves attention is written")
 	case in.Weight < 1 || in.Weight > weightInterrupts:
 		return nil, errors.New("weight is 1 to 5")
 	case in.Where != "" && !slices.Contains(routeLines(), in.Where):
 		return nil, errors.New("where is one of " + linesText() + ", or empty")
 	}
-	scan := scanText(text, why, in.About, in.Ref)
-	if scan.Reject != "" {
+	if scan := scanText(why, "", "", ""); scan.Reject != "" {
 		return nil, fmt.Errorf("refused: %s", scan.Reject)
 	}
-	if len(tainted) > 0 && urlRe2.MatchString(text+" "+why) {
+	if len(tainted) > 0 && urlRe2.MatchString(why) {
 		// What a tainted turn writes may carry a link out (EchoLeak): text only.
-		return nil, errors.New("refused: this turn read external content, so a notification holds no link: write it as text")
+		return nil, errors.New("refused: you read external content, so a signal holds no link: write it as text")
 	}
-	var inherit func() string
-	if source == notifyFromBrain {
-		inherit = c.turnAbout // the turn's node, or what my message named (about.go)
+	if in.Node != "" && in.Node != here {
+		about = "" // another node: the rules know it by itself
 	}
-	about, ref, topicNote := c.notifyAbout(in, inherit)
-	n := &notification{Text: truncate(text, notifyTextMax), Why: truncate(why, notifyWhyMax),
-		Ref: truncate(ref, 100), About: truncate(about, aboutMax), Source: source, Tainted: strings.Join(tainted, ", ")}
-	// The message goes in the conversation with the push, and is not pushed again as a question.
-	c.relayMu.Lock()
-	defer c.relayMu.Unlock()
-	n, err := c.notify(n, notifyItem{Weight: in.Weight, About: n.About, Ref: n.Ref, Tainted: len(tainted) > 0, Where: in.Where, Spoken: conversation})
+	out, err := c.signal(signalIn{Node: node, Weight: in.Weight, Why: why, Source: source, About: about, Tainted: tainted, Where: in.Where})
 	if err != nil {
 		return nil, err
 	}
-	if n.Outcome == outcomeNow && conversation {
-		if seq, err := c.store.addMessage(roleBrain, n.Text, true); err == nil {
-			c.store.set(notifiedKey(int(seq)), "1")
-			c.markBrainMessage(int(seq))
-			c.attachTurnCards(int(seq)) // what it proposed in this turn (convo_cards.go)
-			c.store.db.Exec(`UPDATE notifications SET msg = ? WHERE id = ?`, seq, n.ID)
-		}
+	res := map[string]any{"node": out.Node, "weight": out.Weight, "outcome": out.Outcome, "result": notifyReasons[out.Reason]}
+	if out.Note > 0 {
+		res["id"] = out.Note // the notification sent, for its feedback
 	}
-	out := map[string]any{"id": n.ID, "outcome": n.Outcome, "weight": n.Weight, "result": notifyReasons[n.Reason]}
-	if n.About != "" {
-		out["about"] = n.About
-	}
-	if n.Ref != "" {
-		out["ref"] = n.Ref
-	}
-	if topicNote != "" {
-		out["topic"] = topicNote
-	}
-	switch {
-	case n.Outcome == outcomeNow && conversation:
-		out["note"] = "Delivered, and written in the conversation: do not repeat it; answer [rien] if you have nothing else to say."
-	case n.Outcome == outcomeNow:
-		out["note"] = "Delivered."
-	case n.Outcome == outcomeHeld && n.Weight >= weightProposal:
-		out["note"] = "Not delivered yet: held for the next pause. Do not say it was sent."
-	case n.Outcome == outcomeHeld:
-		out["note"] = "Not delivered yet: held for the user's return, the brief. Do not say it was sent."
+	switch out.Outcome {
+	case signalSent:
+		res["note"] = "Its node is lit, and the user was told: do not tell it again."
+	case signalGraph:
+		res["note"] = "Its node is lit on the graph; the user was not sent anything. Do not say they were."
 	default:
-		out["note"] = "Not sent: a rule of the user's says never for this."
+		res["note"] = "Not shown: a rule of the user's says never for this."
 	}
-	return out, nil
-}
-
-// notifyTopic is the ref a notification is kept under: a record's ref as
-// written, else its about (about_key.go), the known topic of its word
-// family if there is one, and a note when the brain invented a new one
-// (rules match only the refs in use).
-func (c *core) notifyTopic(label string) (string, string) {
-	if r, ok := recordRef(label); ok {
-		return r, ""
-	}
-	key, err := aliasKey(label)
-	if key == "" && err == nil {
-		return "", ""
-	}
-	topics := c.knownTopics()
-	if err != nil {
-		return "", "Not kept under a topic (" + err.Error() + "): no rule can match it. Known topics: " + topicRefs(topics, 15) + "."
-	}
-	ref, known := reuseTopic(key, topics)
-	switch {
-	case known && ref == key:
-		return ref, ""
-	case known:
-		return ref, "Kept under the known topic " + ref + " (same word family as " + label + "): use it next time."
-	}
-	return ref, "New topic " + ref + ". Rules match what a notification is about: reuse a known topic when it fits (" + topicRefs(topics, 15) +
-		"); for a matter, its node (node:<id>); for a person, person:<slug>."
+	return res, nil
 }
 
 // notificationView is a notification as the brain sees it.
@@ -195,7 +122,6 @@ type notificationView struct {
 	Weight   int    `json:"weight"`
 	Outcome  string `json:"outcome"`
 	Result   string `json:"result"`
-	Held     bool   `json:"held,omitempty"`
 	Feedback string `json:"feedback,omitempty"`
 	Tainted  bool   `json:"from_tainted_turn,omitempty"`
 }
@@ -203,7 +129,7 @@ type notificationView struct {
 func (c *core) viewNotification(n *notification) notificationView {
 	fb := map[string]string{"up": "useful", "down": "not useful", "later": "not now"}[n.Feedback]
 	return notificationView{ID: n.ID, At: n.Created.In(c.notifyZone()).Format("2006-01-02 15:04"), Text: n.Text, Why: n.Why,
-		About: n.About, Ref: n.Ref, Weight: n.Weight, Outcome: n.Outcome, Result: notifyReasons[n.Reason], Held: n.Held, Feedback: fb, Tainted: n.Tainted != ""}
+		About: n.About, Ref: n.Ref, Weight: n.Weight, Outcome: n.Outcome, Result: notifyReasons[n.Reason], Feedback: fb, Tainted: n.Tainted != ""}
 }
 
 // feedbackTally is how the user took the notifications about one ref.
@@ -250,19 +176,19 @@ func viewRule(r notifyRule) ruleView {
 }
 
 func (c *core) brainNotifications(in notificationsIn) (map[string]any, error) {
-	var held, recent []*notification
+	var recent []*notification
 	var err error
-	if in.Since != "" {
+	if in.HeldOnly {
+		// only the graph's
+	} else if in.Since != "" {
 		since, perr := time.ParseInLocation("2006-01-02T15:04", strings.Replace(in.Since, " ", "T", 1), c.notifyZone())
 		if perr != nil {
 			if since, perr = time.ParseInLocation(time.DateOnly, in.Since, c.notifyZone()); perr != nil {
 				return nil, errors.New("since is YYYY-MM-DD or YYYY-MM-DDTHH:MM")
 			}
 		}
-		if held, err = c.notificationsSince(since, true); err == nil && !in.HeldOnly {
-			recent, err = c.notificationsSince(since, false)
-		}
-	} else if held, err = c.heldNotifications(); err == nil && !in.HeldOnly {
+		recent, err = c.notificationsSince(since)
+	} else {
 		recent, err = c.recentNotifications(20)
 	}
 	if err != nil {
@@ -286,7 +212,16 @@ func (c *core) brainNotifications(in notificationsIn) (map[string]any, error) {
 		}
 		return out
 	}
-	out := map[string]any{"held": view(held)}
+	waiting := []map[string]any{}
+	for _, it := range c.attentionOpen() {
+		w := map[string]any{"ref": it.Ref, "node": it.Node, "weight": it.Weight, "why": it.Why, "source": it.Source, "sent": it.Pushed > 0}
+		if it.tainted {
+			c.turn.taint(taintNotification) // it may repeat what external content said
+			w["external"] = true
+		}
+		waiting = append(waiting, w)
+	}
+	out := map[string]any{"on_the_graph": waiting}
 	if !in.HeldOnly {
 		out["recent"] = view(recent)
 		tallies, err := c.feedbackTallies()

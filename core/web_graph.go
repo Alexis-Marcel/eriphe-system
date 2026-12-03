@@ -126,11 +126,23 @@ type graphNode struct {
 	Line          string       `json:"line,omitempty"`    // while it runs: its task's last word of where it is
 	Unasked       bool         `json:"unasked,omitempty"` // a skill or an event opened it, not the user (node_origin.go)
 	Glance        *graphGlance `json:"glance,omitempty"`  // a figure of one of its sources, shown at a glance when it moved (node_glance.go)
-	Weight        float64      `json:"weight"`            // how much it weighs, computed once: the graph draws by it (node_weight.go)
+	// Attention: what waits for the user on it (attention.go), until they
+	// open it or answer its card: the graph lights it by its weight.
+	Attention *graphAttention `json:"attention,omitempty"`
+	Weight    float64         `json:"weight"` // how much it weighs, computed once: the graph draws by it (node_weight.go)
 	// File: what the file it carries is (nodefile.FileKind: pdf, image,
 	// video, audio or text); none for a note. The graph draws it small and
 	// pale, hidden unless the user shows the files (espaceView.FileNodes).
 	File string `json:"file,omitempty"`
+}
+
+// graphAttention is what waits for the user on a node: its heaviest item.
+type graphAttention struct {
+	Weight int    `json:"weight"`        // 1 to 5
+	Why    string `json:"why"`           // one line, the user's language
+	Act    bool   `json:"act,omitempty"` // a card waits for their yes
+	// External: its why may be someone else's words, shown marked.
+	External bool `json:"external,omitempty"`
 }
 
 // graphRow is a node's row.
@@ -157,6 +169,9 @@ func (c *core) graphRowWith(sum nodestore.Summary, f statusFacts) graphNode {
 	}
 	g.Weight = nodeWeight(depth, incoming, g.Status, sum.Updated, time.Now())
 	g.Glance = c.nodeGlance(sum.ID)
+	if it, ok := f.attention[sum.ID]; ok && sum.Archived.IsZero() {
+		g.Attention = &graphAttention{Weight: it.Weight, Why: it.Why, Act: strings.HasPrefix(it.Ref, refCard+":"), External: it.tainted}
+	}
 	if p, ok := c.progressOf(sum.ID); ok && g.Status == nodeRunning && sum.Archived.IsZero() {
 		g.Line = p.Text
 	}

@@ -211,7 +211,7 @@ func TestSkillRunCallsSince(t *testing.T) {
 // One open run per key: new events of its key wait, and its task gets them
 // once its turn is over; then its last message is told, and it stops.
 func TestSkillRunJoinsAndTells(t *testing.T) {
-	c, now := skillCore(t)
+	c, now := skillCore(t, withGraph(t))
 	addTriggered(t, c, "---\nname: prod\ndescription: la prod\nwhen: monitor.received\n---\nEnquête.\n")
 	ctx := context.Background()
 	c.emit(journalEvent{Kind: evMonitorReceived, Key: "getout", Source: "alert:1", External: true, At: *now, Payload: map[string]any{"detail": "5xx"}})
@@ -249,9 +249,9 @@ func TestSkillRunJoinsAndTells(t *testing.T) {
 	if r.State != skillRunDone || !strings.Contains(r.Note, "5xx") {
 		t.Fatalf("run %+v", r)
 	}
-	ns, _ := c.notificationsWhere(`source = ?`, notifyFromSkill)
-	if len(ns) != 1 || ns[0].Why != "Skill « prod »" || ns[0].Tainted == "" {
-		t.Fatalf("notifications %+v", ns)
+	// On its node, lowered: it read external events.
+	if it := attentionOf(c, nodeRef(c.taskNode(id))); it == nil || it.Why != "des 5xx" || !it.tainted || it.Weight != weightProposal {
+		t.Fatalf("item %+v", it)
 	}
 	if d := desiredOf(t, c, id); d != desiredStopped {
 		t.Fatalf("not stopped: %q", d)
@@ -259,10 +259,11 @@ func TestSkillRunJoinsAndTells(t *testing.T) {
 }
 
 // A skill run reports what it says with its receipt's attention list:
-// weight 1 to 5, no entry tells nothing; an entry without refs is about
-// its message, the notification it became.
+// weight 1 to 5 on the node it works in, sent from 3 in the day; no
+// entry tells nothing.
 func TestSkillRunAttention(t *testing.T) {
-	c, now := skillCore(t)
+	c, now := skillCore(t, withGraph(t))
+	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "10:00") }
 	addTriggered(t, c, "---\nname: veille\ndescription: la veille\nwhen: monitor.new\n---\nRegarde.\n")
 	ctx := context.Background()
 	end := func(key, text string) *skillRun {
@@ -285,15 +286,15 @@ func TestSkillRunAttention(t *testing.T) {
 	}
 	alertOf := func(r *skillRun) *attentionItem {
 		t.Helper()
-		ns, _ := c.notificationsWhere(`source = ? AND text LIKE ?`, notifyFromSkill, "%"+r.Key+"%")
-		if len(ns) != 1 {
-			return nil
+		node := c.taskNode(r.Task)
+		if node == "" {
+			t.Fatalf("run %s works in no node", r.Key)
 		}
-		return attentionOf(c, noteItemRef(ns[0].ID))
+		return attentionOf(c, nodeRef(node))
 	}
 	levelOf := func(r *skillRun) string {
 		t.Helper()
-		ns, _ := c.notificationsWhere(`source = ? AND text LIKE ?`, notifyFromSkill, "%"+r.Key+"%")
+		ns, _ := c.notificationsWhere(`source = ? AND ref = ?`, "skill:veille", nodeRef(c.taskNode(r.Task)))
 		if len(ns) != 1 {
 			return ""
 		}
@@ -302,17 +303,15 @@ func TestSkillRunAttention(t *testing.T) {
 	rcpt := func(attention string) string {
 		return "\n```json\n" + `{"receipt": {"status": "done", "attention": ` + attention + `}}` + "\n```"
 	}
-	// An entry without refs is about the message: its notification, now
-	// from weight 4, for the brief below.
 	for key, w := range map[string]int{"k-a": 5, "k-b": 4, "k-c": 3, "k-g": 1} {
 		r := end(key, fmt.Sprintf("Prod, key %s.", key)+rcpt(fmt.Sprintf(`[{"weight": %d, "why": "la prod"}]`, w)))
 		it := alertOf(r)
-		if it == nil || it.Weight != w || it.Source != "skill:veille" || it.Why != "la prod" || !strings.Contains(it.Say, "Prod") {
+		if it == nil || it.Weight != w || it.Source != "skill:veille" || it.Why != "la prod" {
 			t.Errorf("weight %d: item %+v", w, it)
 		}
 		want := outcomeNow
-		if w < weightBlocksATask {
-			want = outcomeHeld
+		if w < weightProposal {
+			want = ""
 		}
 		if got := levelOf(r); got != want {
 			t.Errorf("weight %d: level %q, want %q", w, got, want)
@@ -337,35 +336,22 @@ func TestSkillRunAttention(t *testing.T) {
 	if msgs, _ := c.store.undelivered(); len(msgs) != 0 {
 		t.Errorf("a run woke the brain: %+v", msgs)
 	}
-	// Entries with refs go to the queue as they are; below 4 they speak
-	// alone, the message not told twice at the brief.
+	// Refs of no node: on the run's own node.
 	r := end("k-e", "Une facture, key k-e."+rcpt(`[{"refs": ["alert:42"], "weight": 2, "why": "une facture à payer"}]`))
-	if it := attentionOf(c, "alert:42"); it == nil || it.Weight != 2 || it.Source != "skill:veille" || it.Why != "une facture à payer" {
-		t.Errorf("block item %+v", it)
+	if it := alertOf(r); it == nil || it.Weight != 2 || it.Why != "une facture à payer" || levelOf(r) != "" {
+		t.Errorf("block item %+v, level %q", it, levelOf(r))
 	}
-	if levelOf(r) != "" {
-		t.Errorf("the message was told besides its item: %q", levelOf(r))
+	if attentionOf(c, "alert:42") != nil {
+		t.Error("an item on no node")
 	}
 	if r = c.runByID(r.ID); r.State != skillRunDone {
 		t.Errorf("run %+v", r)
 	}
-	// From 4, the message is told too, now, its alert with it: one message.
-	said := len(brainMessages(t, c))
-	r = end("k-j", "Une facture en retard, key k-j."+rcpt(`[{"refs": ["alert:43"], "weight": 4, "why": "une facture en retard"}]`))
-	if it := attentionOf(c, "alert:43"); it == nil || it.Weight != 4 || it.Held || levelOf(r) != outcomeNow || alertOf(r) == nil || alertOf(r).Held {
-		t.Errorf("weight 4 with refs: item %+v, level %q, alert %+v", it, levelOf(r), alertOf(r))
-	}
-	if n := len(brainMessages(t, c)) - said; n != 1 {
-		t.Errorf("%d messages for one run", n)
-	}
-	// A bad ref never silences a weight: the entry is about the message,
-	// and the run's note says what was dropped.
+	// A bad ref never silences a weight, and the run's note says what was
+	// dropped.
 	r = end("k-i", "Prod down, key k-i."+rcpt(`[{"refs": ["bogus:1"], "weight": 5, "why": "la prod"}]`))
 	if it := alertOf(r); it == nil || it.Weight != 5 || levelOf(r) != outcomeNow {
 		t.Errorf("bad ref: item %+v, level %q", it, levelOf(r))
-	}
-	if attentionOf(c, "bogus:1") != nil {
-		t.Error("a bad ref was kept")
 	}
 	if r = c.runByID(r.ID); !strings.Contains(r.Note, "bogus") {
 		t.Errorf("note %q", r.Note)

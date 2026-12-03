@@ -47,13 +47,11 @@ const (
 	feedOwn      = "own"
 	feedExternal = "external"
 
-	feedTextMax    = 160
-	feedDefault    = 50
-	feedMax        = 200
-	lastBriefKey   = "last_brief" // when the last brief was given, unix; the release on return writes it (attention.go)
-	sinceAway      = "away"
-	sinceLastBrief = "last_brief"
-	taintSince     = "since.external"
+	feedTextMax = 160
+	feedDefault = 50
+	feedMax     = 200
+	sinceAway   = "away"
+	taintSince  = "since.external"
 )
 
 var feedKinds = []string{feedTask, feedNotification, feedIntention, feedMessage, feedEvent, feedNode}
@@ -342,14 +340,14 @@ func messageHappenings(c *core, from time.Time, limit int) ([]happening, error) 
 
 // resolveSince reads t: a time (RFC3339, or YYYY-MM-DD[THH:MM] in the
 // user's zone), "away" (when the user left, before their return, or since
-// they are away) or "last_brief". It says what it took, for the brain.
+// they are away). It says what it took, for the brain.
 func (c *core) resolveSince(t string, now time.Time) (time.Time, string, error) {
 	t = strings.TrimSpace(t)
 	var from time.Time
 	var basis string
 	switch t {
 	case "":
-		return time.Time{}, "", errors.New("t is needed: a time, away or last_brief")
+		return time.Time{}, "", errors.New("t is needed: a time or away")
 	case sinceAway:
 		a, ok := c.lastAbsence(now)
 		if !ok {
@@ -362,18 +360,12 @@ func (c *core) resolveSince(t string, now time.Time) (time.Time, string, error) 
 		} else {
 			basis += "; back at " + a.Back.In(now.Location()).Format("2006-01-02 15:04")
 		}
-	case sinceLastBrief:
-		var unix int64
-		if _, err := fmt.Sscan(c.store.get(lastBriefKey), &unix); err != nil || unix <= 0 {
-			return time.Time{}, "", errors.New("no brief has been given yet: use away or a time")
-		}
-		from, basis = time.Unix(unix, 0), "since the last brief"
 	default:
 		var err error
 		if from, err = time.Parse(time.RFC3339, t); err != nil {
 			if from, err = time.ParseInLocation("2006-01-02T15:04", strings.Replace(t, " ", "T", 1), now.Location()); err != nil {
 				if from, err = time.ParseInLocation(time.DateOnly, t, now.Location()); err != nil {
-					return time.Time{}, "", errors.New("t is an RFC3339 time, YYYY-MM-DD, YYYY-MM-DDTHH:MM, away or last_brief")
+					return time.Time{}, "", errors.New("t is an RFC3339 time, YYYY-MM-DD, YYYY-MM-DDTHH:MM or away")
 				}
 			}
 		}

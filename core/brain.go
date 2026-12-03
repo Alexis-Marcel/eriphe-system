@@ -68,7 +68,7 @@ func (c *core) notifyBrain(id, state string) {
 	if c.skillTaskChanged(id, state, outcome) {
 		return // a triggered skill's: it tells the user itself (skill_runs.go)
 	}
-	c.pushTaskEnded(id, state) // and on the user's devices (push.go)
+	c.signalTaskEnded(id, state) // the user hears of a task they asked for (attention.go)
 	if c.stepTaskChanged(id, state, outcome) {
 		return // a step's: the brain hears of it only as an exception (node_steps.go)
 	}
@@ -521,16 +521,15 @@ func (c *core) copyBrainOutput(a Assistant, t *TaskRow) (undecided string) {
 				seq, err := c.store.addNodeMessage(roleBrain, text, "", c.turn.talkNode(), true)
 				if err == nil {
 					c.markBrainMessage(int(seq))
-					c.markAnswer(int(seq))              // the answer to the user's message, not an event's line (web_orb.go)
-					c.attachTurnCards(int(seq))         // what it proposed in this turn (convo_cards.go)
-					c.notifyWake(int(seq), e.Seq, text) // the answer to a due intention reaches the phone
+					c.markAnswer(int(seq))                                 // the answer to the user's message, not an event's line (web_orb.go)
+					c.attachTurnCards(int(seq))                            // what it proposed in this turn (convo_cards.go)
+					c.notifyWake(int(seq), e.Seq, text, c.turn.talkNode()) // the answer to a due intention reaches the user (notify.go)
 				}
 			}
 		}
 		if e.Type == "turn_end" {
-			c.fileTurnAnswer()                  // a long answer nothing filed goes in a node (node_net.go)
-			c.cardsTurnEnded()                  // what it proposed after its last message
-			c.attentionAnswered(c.notifyTime()) // its answer to the user done: a breakpoint (attention.go)
+			c.fileTurnAnswer() // a long answer nothing filed goes in a node (node_net.go)
+			c.cardsTurnEnded() // what it proposed after its last message
 		}
 		if e.Type == "turn_end" && failed != "" {
 			c.brainFailed(failed, "turn")

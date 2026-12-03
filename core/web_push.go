@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -252,9 +253,12 @@ func (w *web) pushWaiting() {
 			}
 			st.set(key, "1")
 			short := strings.TrimSpace(pv.Tool + " " + truncate(strings.Join(strings.Fields(pv.Subject), " "), 100))
-			note := waitingNote(short, permissionAt(pv.Task.ID, pv.ID), "perm-"+pv.Task.ID+"-"+pv.ID)
-			note.Perm = &notePerm{Task: pv.Task.ID, ID: pv.ID}
-			w.c.tell(note)
+			node := w.c.taskNode(pv.Task.ID)
+			if _, err := w.c.signal(signalIn{Node: node, Ref: "perm:" + pv.Task.ID + ":" + pv.ID, Weight: weightBlocksATask,
+				Why: withName("fr", "{{name}} attend ta réponse : ", assistantName()) + short, Source: "task:" + pv.Task.ID, Asked: true, home: node == "",
+				perm: &notePerm{Task: pv.Task.ID, ID: pv.ID}}); err != nil {
+				log.Printf("attention: permission %s: %v", pv.ID, err)
+			}
 		}
 	}
 	seen, err := strconv.Atoi(st.get("push_msg_seen"))
@@ -274,9 +278,10 @@ func (w *web) pushWaiting() {
 			continue // a notification went through notify, and was decided there
 		}
 		if q, ok := asksUser(m.Text); ok {
-			note := waitingNote(q, nodeAt(m.Node), "ask")
-			note.Waiting = true // on a channel the user writes from, a reply there may carry it already
-			w.c.tell(note)
+			if _, err := w.c.signal(signalIn{Node: m.Node, Ref: fmt.Sprintf("msg:%d", m.Seq), Weight: weightBlocksATask,
+				Why: withName("fr", "{{name}} attend ta réponse : ", assistantName()) + q, Source: notifyFromBrain, Asked: true, home: m.Node == "", question: true}); err != nil {
+				log.Printf("attention: question %d: %v", m.Seq, err)
+			}
 		}
 	}
 	st.set("push_msg_seen", strconv.Itoa(msgs[len(msgs)-1].Seq))

@@ -20,8 +20,18 @@ export const depthShown = (nodes: Record<string, GraphNode>, x: GraphNode) => {
   return x.file ? Math.max(1, d) : d;
 };
 
-// waits tells whether a node waits for the user (its status, eriphe-core's).
-export const waits = (x: GraphNode) => x.status === "waits";
+// waits tells whether a node calls the user: it waits for their answer
+// (its status, eriphe-core's), or something waits for them on it (its
+// attention, until they open it).
+export const waits = (x: GraphNode) => x.status === "waits" || !!x.attention;
+
+// attentionOf is how strongly a node calls the user, 0 to 5: its
+// attention's weight; a node that waits for an answer without one, 4.
+export const attentionOf = (x: Pick<GraphNode, "status" | "attention">) => x.attention?.weight ?? (x.status === "waits" ? 4 : 0);
+
+// haloOf is a halo's strength for an attention of 0 to 5: a faint glow
+// for 1, the full halo for 5.
+export const haloOf = (weight: number) => (weight <= 0 ? 0 : 0.3 + (0.7 * Math.min(5, weight)) / 5);
 
 // titleOf is a node's name as plain words (a label, a sentence): its
 // title, marked with ⚠ when it may be someone else's words, never

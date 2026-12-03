@@ -270,8 +270,8 @@ func TestTelegramNotifyAndFeedback(t *testing.T) {
 	linked(c)
 	tgOf(c).restart()
 	ownerSays(c, "Préviens-moi quand la PR est fusionnée")
-	out, err := c.brainNotify(notifyIn{Text: "La PR 42 est fusionnée.", Weight: 5, Why: "Tu m'as demandé de te prévenir.", Ref: "project:site"})
-	if err != nil || out["outcome"] != outcomeNow {
+	out, err := brainSignal(t, c, signalToolIn{Weight: 5, Why: "La PR 42 est fusionnée."})
+	if err != nil || out["outcome"] != signalSent {
 		t.Fatalf("%v %v", out, err)
 	}
 	tgOf(c).pending.Wait()
@@ -286,8 +286,8 @@ func TestTelegramNotifyAndFeedback(t *testing.T) {
 	id := out["id"].(int64)
 	text := fmt.Sprint(sent[0]["text"])
 	kb, _ := json.Marshal(sent[0]["reply_markup"])
-	if !strings.Contains(text, "La PR 42 est fusionnée.") || !strings.Contains(text, "Pourquoi : Tu m'as demandé") ||
-		!strings.Contains(text, "https://eriphe.example.org/settings/notifications?n=") ||
+	if !strings.Contains(text, "La PR 42 est fusionnée.") || strings.Contains(text, "Pourquoi") ||
+		!strings.Contains(text, "https://eriphe.example.org/espace?open=node-"+out["node"].(string)) ||
 		!strings.Contains(string(kb), fmt.Sprintf(`"callback_data":"fb:%d:down"`, id)) {
 		t.Fatalf("sent %q %s", text, kb)
 	}
@@ -303,11 +303,12 @@ func TestTelegramNotifyAndFeedback(t *testing.T) {
 	}
 
 	// A rule: Telegram only for this topic; push only for another.
-	c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: "project:getout", Floor: 5, Ceiling: 5, Channels: "telegram", State: ruleActive, By: "owner"})
-	c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: "project:site", Floor: 5, Ceiling: 5, Channels: "push", State: ruleActive, By: "owner"})
+	getout, site := workNode(t, c, ""), workNode(t, c, "")
+	c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: nodeRef(getout), Floor: 5, Ceiling: 5, Channels: "telegram", State: ruleActive, By: "owner"})
+	c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: nodeRef(site), Floor: 5, Ceiling: 5, Channels: "push", State: ruleActive, By: "owner"})
 	ownerSays(c, "Préviens-moi pour getout et le site")
-	c.brainNotify(notifyIn{Text: "Getout est en panne.", Weight: 5, Why: "Une alerte.", Ref: "project:getout:prod"})
-	c.brainNotify(notifyIn{Text: "Le site est en ligne.", Weight: 5, Why: "Le déploiement.", Ref: "project:site"})
+	brainSignal(t, c, signalToolIn{Node: getout, Weight: 5, Why: "Getout est en panne."})
+	brainSignal(t, c, signalToolIn{Node: site, Weight: 5, Why: "Le site est en ligne."})
 	tgOf(c).pending.Wait()
 	c.push.pending.Wait()
 	if got := b.received(); len(got) != 2 || got[1].Body != "Le site est en ligne." {
@@ -373,7 +374,7 @@ func TestTelegramRepliesRouted(t *testing.T) {
 		t.Fatalf("sent %q", texts)
 	}
 	// A question while the user writes from Telegram is not told twice there.
-	note := waitingNote("Tu valides ?", "/#m9", "ask")
+	note := pushNote{URL: "/#m9", Tag: "ask", Urgent: true, Body: map[string]string{"fr": "Tu valides ?"}}
 	note.Waiting = true
 	c.tell(note)
 	tgOf(c).pending.Wait()
@@ -403,7 +404,7 @@ func TestTelegramAnswersPermissions(t *testing.T) {
 	c.store.addEvents("t-1", []EventRow{{Seq: 1, Time: time.Now(), Type: "permission",
 		Data: map[string]any{"id": "p-1", "tool_name": "mcp__github__merge_pull_request"}}})
 	c.store.markUserOnly("t-1", "p-1", "a merge")
-	note := waitingNote("github.merge acme/site#7", "/#perm-t-1-p-1", "perm-t-1-p-1")
+	note := pushNote{URL: "/#perm-t-1-p-1", Tag: "perm-t-1-p-1", Urgent: true, Body: map[string]string{"fr": "github.merge acme/site#7"}}
 	note.Perm = &notePerm{Task: "t-1", ID: "p-1"}
 	c.tell(note)
 	tgOf(c).pending.Wait()

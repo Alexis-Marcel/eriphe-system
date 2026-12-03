@@ -76,8 +76,6 @@
 <section class="panel" aria-labelledby="notif-title">
   <h4 id="notif-title" class="notif-sub">{{t "notif.title"}}</h4>
   <p class="small muted">{{t "notif.lead"}}</p>
-  {{if .Held}}<h4 class="notif-sub">{{t "notif.held"}}</h4>
-  <ul class="list notif-list">{{range .Held}}{{template "notify-card" .}}{{end}}</ul>{{end}}
   <h4 class="notif-sub">{{t "notif.recent"}}</h4>
   {{if .Recent}}<ul class="list notif-list">{{range .Recent}}{{template "notify-card" .}}{{end}}</ul>
   {{else}}<p class="muted small">{{t "notif.none"}}</p>{{end}}
@@ -100,7 +98,6 @@
   <div class="list-main">
     <span class="strong">{{.Text}}</span>
     <span class="small muted">{{date .Created}} · <span class="tag{{if eq .Outcome "now"}} tag-ok{{else if eq .Outcome "held"}} tag-accent{{end}}">{{t (printf "notif.out.%s" .Outcome)}}</span>
-      {{if .Held}}<span class="tag">{{t "notif.waiting"}}</span>{{end}}
       {{if .Tainted}}<span class="tag tag-no" title="{{.Tainted}}">{{t "notif.tainted"}}</span>{{end}}</span>
     <span class="small">{{t "notif.why"}} {{.Why}}</span>
     <span class="small muted">{{t (printf "notif.reason.%s" .Reason)}}{{if .About}} · <span class="mono">{{.About}}</span>{{end}}{{if .Ref}} · <span class="mono">{{.Ref}}</span>{{end}}{{if .Msg}} · <a href="{{.MsgAt}}">{{t "notif.inchat"}}</a>{{end}}</span>

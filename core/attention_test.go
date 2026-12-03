@@ -1,76 +1,241 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
-	"slices"
-	"strconv"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Alexis-Marcel/eriphe-system/core/nodestore"
 )
 
-// shownAtOnce checks that a card made outside a brain turn is in the
-// conversation already, with no user message: under a message of its own
-// written as the brain's, pending, and in the attention queue with its
-// weight.
-func shownAtOnce(t *testing.T, c *core, x convoCard, weight int) {
+func attentionOf(c *core, ref string) *attentionItem {
+	items := c.attentionWhere(`ref = ?`, ref)
+	if len(items) == 0 {
+		return nil
+	}
+	return &items[0]
+}
+
+// attentionCore is a core with a graph, a pusher whose pushes a fake
+// browser receives, and its clock at now in the user's zone.
+func attentionCore(t *testing.T, now time.Time) (*core, *browser) {
 	t.Helper()
-	if x.Seq <= 0 || x.State != cardPending {
-		t.Fatalf("card not shown: %+v", x)
+	c := graphCore(t)
+	p, err := newPusher(c.store)
+	if err != nil {
+		t.Fatal(err)
 	}
-	msgs, err := c.store.messagesAfter(x.Seq-1, 1)
-	if err != nil || len(msgs) != 1 || msgs[0].Seq != x.Seq || msgs[0].Role != roleBrain || strings.TrimSpace(msgs[0].Text) == "" {
-		t.Fatalf("no message of its own: %+v %v", msgs, err)
+	c.push = p
+	b := newBrowser(t, p.pub)
+	p.client = b.srv.Client()
+	p.subscribe(b.sub("/push/1"))
+	t.Cleanup(p.pending.Wait)
+	c.store.set("notify_zone", "Europe/Paris")
+	c.notifyClock = func() time.Time { return now }
+	return c, b
+}
+
+func pushedCount(c *core, b *browser) int {
+	c.push.pending.Wait()
+	return len(b.received())
+}
+
+// A signal is about a node, where what it says is written: without one,
+// or on a node that is not there, it is refused.
+func TestSignalNeedsANode(t *testing.T) {
+	c, _ := attentionCore(t, at(t, "2026-11-04", "10:00"))
+	if _, err := c.signal(signalIn{Weight: 3, Why: "x"}); err == nil {
+		t.Fatal("a signal without a node entered")
 	}
-	if msgs, _ := c.store.queryMessages(`SELECT `+messageCols+` FROM messages WHERE role = ?`, roleUser); len(msgs) != 0 {
-		t.Fatalf("a user message: %+v", msgs)
+	if _, err := c.signal(signalIn{Node: "nothere000", Weight: 3, Why: "x"}); err == nil {
+		t.Fatal("a signal on no node entered")
 	}
-	if xs, _ := c.cardsWhere(`state = ?`, cardPending); !slices.ContainsFunc(xs, func(y convoCard) bool { return y.ID == x.ID }) {
-		t.Fatalf("card %d not among the pending cards", x.ID)
-	}
-	if got := attentionOf(c, cardItemRef(x.ID)); got == nil || got.Weight != weight {
-		t.Fatalf("attention item %+v, want weight %d", got, weight)
+	id := workNode(t, c, "")
+	if _, err := c.signal(signalIn{Node: id, Weight: 3}); err == nil {
+		t.Fatal("a signal without why entered")
 	}
 }
 
-func attentionOf(c *core, ref string) *attentionItem {
-	for _, it := range c.attentionOpen() {
-		if it.Ref == ref {
-			return &it
+// What enters lights its node on the graph at its weight, the heaviest
+// of its items; opening the node puts it out; a card's stays until its
+// card is answered.
+func TestSignalLightsItsNode(t *testing.T) {
+	c, _ := attentionCore(t, at(t, "2026-11-04", "10:00"))
+	id := workNode(t, c, "")
+	if g := c.graphRow(mustSum(t, c, id)); g.Attention != nil {
+		t.Fatalf("lit before anything: %+v", g.Attention)
+	}
+	c.signal(signalIn{Node: id, Ref: "mail:1", Weight: 2, Why: "Une facture", Source: "skill:mail"})
+	c.signal(signalIn{Node: id, Weight: 3, Why: "L'étude est prête", Source: "task:t-1"})
+	g := c.graphRow(mustSum(t, c, id))
+	if g.Attention == nil || g.Attention.Weight != 3 || g.Attention.Why != "L'étude est prête" || g.Attention.Act {
+		t.Fatalf("attention %+v", g.Attention)
+	}
+	if !strings.Contains(c.attentionBlock(), "L'étude est prête") {
+		t.Errorf("the brain does not read it: %q", c.attentionBlock())
+	}
+	c.attentionSeen([]string{id})
+	if g := c.graphRow(mustSum(t, c, id)); g.Attention != nil {
+		t.Fatalf("still lit once opened: %+v", g.Attention)
+	}
+	if c.attentionBlock() != "" {
+		t.Error("the brain still reads what the user saw")
+	}
+}
+
+// Items about the same ref merge while unseen: the heaviest weight, the
+// latest why. Once seen, a new signal starts afresh.
+func TestSignalMergeByRef(t *testing.T) {
+	c, _ := attentionCore(t, at(t, "2026-11-04", "23:30")) // quiet: nothing sent
+	id := workNode(t, c, "")
+	c.signal(signalIn{Node: id, Weight: 4, Why: "a bill due today"})
+	c.signal(signalIn{Node: id, Weight: 2, Why: "the bill, paid?"})
+	if it := attentionOf(c, nodeRef(id)); it == nil || it.Weight != 4 || it.Why != "the bill, paid?" {
+		t.Fatalf("merged %+v", it)
+	}
+	c.attentionSeen([]string{id})
+	c.signal(signalIn{Node: id, Weight: 2, Why: "another bill"})
+	if it := attentionOf(c, nodeRef(id)); it == nil || it.Weight != 2 || it.Seen {
+		t.Fatalf("afresh %+v", it)
+	}
+	c.attentionDone(nodeRef(id))
+	if attentionOf(c, nodeRef(id)) != nil {
+		t.Error("an item done stays")
+	}
+}
+
+// What is sent: 1 and 2 never (the graph only); 3 to 5 in the day, not in
+// the quiet hours, without a rule "even at night"; once at a weight, again only heavier;
+// what external content raised, never on its own weight.
+func TestSignalSentByWeight(t *testing.T) {
+	c, b := attentionCore(t, at(t, "2026-11-04", "10:00"))
+	a, n, x := workNode(t, c, ""), workNode(t, c, ""), workNode(t, c, "")
+	for w, want := range map[int]string{1: signalGraph, 2: signalGraph} {
+		if out, _ := c.signal(signalIn{Node: a, Ref: "k:" + string(rune('0'+w)), Weight: w, Why: "léger"}); out.Outcome != want {
+			t.Fatalf("weight %d: %+v", w, out)
 		}
 	}
-	return nil
+	if pushedCount(c, b) != 0 {
+		t.Fatal("a light thing was sent")
+	}
+	out, _ := c.signal(signalIn{Node: n, Weight: 3, Why: "L'étude est prête", Source: "task:t-1"})
+	if out.Outcome != signalSent || pushedCount(c, b) != 1 {
+		t.Fatalf("a 3 in the day: %+v", out)
+	}
+	got := b.received()[0]
+	if got.Body != "L'étude est prête" || got.URL != nodeAt(n) {
+		t.Fatalf("pushed %+v", got)
+	}
+	if out, _ := c.signal(signalIn{Node: n, Weight: 3, Why: "toujours prête"}); out.Outcome != signalGraph || pushedCount(c, b) != 1 {
+		t.Fatalf("sent twice at one weight: %+v", out)
+	}
+	if out, _ := c.signal(signalIn{Node: n, Weight: 4, Why: "elle t'attend"}); out.Outcome != signalSent || pushedCount(c, b) != 2 {
+		t.Fatalf("heavier, not sent: %+v", out)
+	}
+	if out, _ := c.signal(signalIn{Node: x, Weight: 5, Why: "La prod", Tainted: []string{"mail"}}); out.Outcome != signalGraph || pushedCount(c, b) != 2 {
+		t.Fatalf("external content sent: %+v", out)
+	}
+	if it := attentionOf(c, nodeRef(x)); it == nil || it.Weight != weightProposal || !it.tainted {
+		t.Fatalf("external item %+v", it)
+	}
+
+	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "23:30") }
+	night := workNode(t, c, "")
+	if out, _ := c.signal(signalIn{Node: night, Weight: 4, Why: "une PR attend"}); out.Outcome != signalGraph || out.Reason != reasonQuiet {
+		t.Fatalf("a 4 at night: %+v", out)
+	}
+	if out, _ := c.signal(signalIn{Node: night, Ref: "prod", Weight: 5, Why: "La prod est tombée"}); out.Outcome != signalGraph || pushedCount(c, b) != 2 {
+		t.Fatalf("a 5 alone at night: %+v", out)
+	}
 }
 
-// Items about the same ref merge: the highest weight, the latest why, a say
-// kept unless a new one comes; the heaviest come first.
-func TestAttentionMergeByRef(t *testing.T) {
-	c := startCore(t)
-	at := time.Now().Add(-time.Minute)
-	c.attend(attentionItem{Ref: "mail:1", Weight: 4, Why: "a bill due today", Say: "Ta facture est due.", Source: "skill:mail", Time: at})
-	c.attend(attentionItem{Ref: "mail:1", Weight: 2, Why: "the bill, paid?", Source: "skill:mail"})
-	c.attend(attentionItem{Ref: "node:n3", Weight: 9, Why: "the plan waits", Source: "node:n3"})
-	c.attend(attentionItem{Ref: "agenda:2026-11-12", Weight: 1, Why: "a quiet day", Source: "skill:brief"})
-	items := c.attentionOpen()
-	if len(items) != 3 {
-		t.Fatalf("items %+v", items)
+// A node open in front of the user is seen: what is signalled there is
+// shown, not sent.
+func TestSignalInFrontIsSeen(t *testing.T) {
+	c, b := attentionCore(t, at(t, "2026-11-04", "10:00"))
+	id := workNode(t, c, "")
+	c.push.seen("tab-1", true)
+	c.store.set(espaceViewKey, `{"open":["`+id+`"]}`)
+	out, _ := c.signal(signalIn{Node: id, Weight: 4, Why: "regarde"})
+	if out.Outcome != signalGraph || pushedCount(c, b) != 0 {
+		t.Fatalf("sent while in front: %+v", out)
 	}
-	if items[0].Ref != "node:n3" || items[0].Weight != 5 {
-		t.Errorf("a weight is 1 to 5, the heaviest first: %+v", items[0])
+	if g := c.graphRow(mustSum(t, c, id)); g.Attention != nil {
+		t.Fatalf("lit while in front: %+v", g.Attention)
 	}
-	m := attentionOf(c, "mail:1")
-	if m.Weight != 4 || m.Why != "the bill, paid?" || m.Say != "Ta facture est due." || !m.Time.After(at) {
-		t.Errorf("merged %+v", m)
+}
+
+// A skill's urgent text goes at any hour, once a run, as a 5 on the
+// run's node.
+func TestSignalUrgentSkillAtNight(t *testing.T) {
+	c, b := attentionCore(t, at(t, "2026-11-05", "03:00"))
+	out, err := c.signal(signalIn{Node: workNode(t, c, ""), Ref: "skill:veille", Weight: weightInterrupts, Why: "Ton skill « veille » est urgent",
+		Say: "La prod est en panne. Regarde Eriphe.", Source: notifyFromUrgent, Asked: true, Urgent: true})
+	if err != nil || out.Outcome != signalSent || out.Reason != reasonWatch {
+		t.Fatalf("%+v %v", out, err)
 	}
-	c.attentionDone("mail:1")
-	if attentionOf(c, "mail:1") != nil {
-		t.Error("an item done stays")
+	if pushedCount(c, b) != 1 || b.received()[0].Body != "La prod est en panne. Regarde Eriphe." {
+		t.Fatalf("pushed %+v", b.received())
+	}
+}
+
+// A receipt's attention block, as runs wrote before the signal tool, goes
+// the one way: each ref on its node, an entry without refs on the run's.
+func TestReceiptSignalsGoToNodes(t *testing.T) {
+	c, _ := attentionCore(t, at(t, "2026-11-04", "23:30"))
+	home, other := workNode(t, c, ""), workNode(t, c, "")
+	n := c.attendSignals([]attentionSignal{
+		{Weight: 3, Why: "Sixième coupure"},
+		{Refs: []string{nodeRef(other), "project:site"}, Weight: 2, Why: "À lier"},
+		{Refs: []string{"project:site"}, Weight: 4, Why: "Un projet"},
+	}, nil, "", home, "skill:veille", nil)
+	if n != 2 {
+		t.Fatalf("%d items", n)
+	}
+	if it := attentionOf(c, nodeRef(home)); it == nil || it.Weight != 4 || it.Source != "skill:veille" {
+		t.Fatalf("run's node %+v", it)
+	}
+	if it := attentionOf(c, nodeRef(other)); it == nil || it.Weight != 2 {
+		t.Fatalf("other node %+v", it)
+	}
+}
+
+// The user hears of a task they asked for once it ends, on its node, at
+// 3 (failed: 4); never of a task anyone else launched.
+func TestTaskEndedSignalsTheUser(t *testing.T) {
+	c, _ := attentionCore(t, at(t, "2026-11-04", "23:30"))
+	asked, other := workNode(t, c, ""), workNode(t, c, "")
+	ta, err := c.runTask(t.Context(), runRequest{Title: "Étudier", Prompt: "Étudie.", inNode: asked})
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := c.runTask(t.Context(), runRequest{Title: "Une étape", Prompt: "Fais.", inNode: other})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.store.db.Exec(`INSERT INTO task_launches (task, msg) VALUES (?, 12)`, ta.ID)
+	c.signalTaskEnded(ta.ID, stateIdle)
+	c.signalTaskEnded(to.ID, stateIdle)
+	if it := attentionOf(c, "task:"+ta.ID); it == nil || it.Node != asked || it.Weight != weightProposal || !strings.Contains(it.Why, "Étudier") {
+		t.Fatalf("asked task %+v", it)
+	}
+	if attentionOf(c, "task:"+to.ID) != nil {
+		t.Fatal("the user heard of a task they did not ask for")
+	}
+	c.signalTaskEnded(ta.ID, stateFailed)
+	if it := attentionOf(c, "task:"+ta.ID); it.Weight != weightBlocksATask {
+		t.Fatalf("failed %+v", it)
 	}
 }
 
 // A card enters the queue with a weight by its kind: one a task or a
 // node waits on, 4; what the user asked to be done, 3; a reminder, 2;
-// the small things, 1. Decided, it leaves.
+// the small things, 1.
 func TestAttentionWeightByKind(t *testing.T) {
 	for kind, want := range map[string]int{cardTaskStart: 4, cardAccess: 4, cardSkill: 3, cardMonitor: 3, cardCalls: 3,
 		cardIntention: 2, cardRule: 1, cardSetting: 1} {
@@ -78,219 +243,8 @@ func TestAttentionWeightByKind(t *testing.T) {
 			t.Errorf("%s: weight %d, want %d", kind, got, want)
 		}
 	}
-	tw, _ := newIntentsWeb(t)
-	c := tw.c
-	r := proposedRule(t, c, "facture", "")
-	brainSays(c, "Je ne te préviens plus des factures avant le brief ?")
-	x := cardOf(t, c, cardRule, r.ID)
-	it := attentionOf(c, cardItemRef(x.ID))
-	if it == nil || it.Weight != 1 || it.Held || it.Source != byBrain || !strings.Contains(it.Why, "facture") {
-		t.Fatalf("item %+v", it)
-	}
-	if !strings.Contains(c.attentionBlock(), cardItemRef(x.ID)) {
-		t.Errorf("the brain does not read it: %q", c.attentionBlock())
-	}
-	if err := c.decideProposal(t.Context(), cardRule, r.ID, false); err != nil {
-		t.Fatal(err)
-	}
-	if attentionOf(c, cardItemRef(x.ID)) != nil || c.attentionBlock() != "" {
-		t.Error("a card decided on its page stays in the queue")
-	}
 }
 
-func brainMessages(t *testing.T, c *core) []Message {
-	t.Helper()
-	msgs, err := c.store.queryMessages(`SELECT `+messageCols+` FROM messages WHERE role = ? ORDER BY seq`, roleBrain)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return msgs
-}
-
-// Below weight 4, an item is held: weight 3 until a breakpoint, 1 and 2
-// until the user's return; each release says what it delivers in one
-// message, the heaviest first. Weight 4 and 5 are delivered as they enter,
-// in a message of their own. A release with nothing held does nothing.
-func TestAttentionHeldUntilBreakpoint(t *testing.T) {
-	c, _, now := pollCore(t)
-	c.attend(attentionItem{Ref: "mail:1", Weight: 1, Why: "a newsletter", Say: "Une lettre d'information.", Source: "skill:mail", Time: *now})
-	c.attend(attentionItem{Ref: "mail:2", Weight: 3, Why: "a bill due today", Say: "Ta facture est due aujourd'hui.", Source: "skill:mail", Time: *now})
-	c.attend(attentionItem{Ref: "agenda:2026-11-04", Weight: 2, Why: "a quiet day", Say: "Journée calme.", Source: "skill:agenda", Time: *now})
-	c.attend(attentionItem{Ref: "node:n3", Weight: 4, Why: "the plan waits", Source: "node:n3", Time: *now})
-	c.attend(attentionItem{Ref: "site:down", Weight: 5, Why: "the site is down", Source: "skill:prod", Time: *now})
-	for ref, held := range map[string]bool{"mail:1": true, "mail:2": true, "agenda:2026-11-04": true, "node:n3": false, "site:down": false} {
-		if it := attentionOf(c, ref); it == nil || it.Held != held {
-			t.Errorf("%s: %+v, want held %v", ref, it, held)
-		}
-	}
-	if it := attentionOf(c, "mail:2"); !it.Due.Equal(now.Add(attentionCap3).Truncate(time.Second)) {
-		t.Errorf("a weight 3 item's cap: %v", it.Due)
-	}
-	if it := attentionOf(c, "mail:1"); !it.Due.IsZero() {
-		t.Errorf("a weight 1 item waits for a breakpoint, no time: %v", it.Due)
-	}
-	if b := c.attentionBlock(); !strings.Contains(b, "mail:2 (poids 3, skill:mail) : a bill due today (retenu") {
-		t.Errorf("the brain does not read the held item as held: %q", b)
-	}
-	if msgs := brainMessages(t, c); len(msgs) != 2 || msgs[0].Text != "the plan waits" || msgs[1].Text != "the site is down" {
-		t.Fatalf("weight 4 and 5 not said at once: %+v", msgs)
-	}
-	if n := c.attentionBreak(breakAnswer, *now); n != 1 {
-		t.Fatalf("delivered %d at the answer", n)
-	}
-	if msgs := brainMessages(t, c); len(msgs) != 3 || msgs[2].Text != "Ta facture est due aujourd'hui." {
-		t.Fatalf("messages %+v", msgs)
-	}
-	if n := c.attentionBreak(breakReturn, *now); n != 2 {
-		t.Fatalf("delivered %d at the return", n)
-	}
-	msgs := brainMessages(t, c)
-	day, letter := strings.Index(msgs[3].Text, "calme"), strings.Index(msgs[3].Text, "lettre")
-	if len(msgs) != 4 || !strings.HasPrefix(msgs[3].Text, tr("fr", "attention.brief")) || day < 0 || day > letter {
-		t.Errorf("not the brief in weight order: %+v", msgs)
-	}
-	for _, it := range c.attentionOpen() {
-		if it.Held {
-			t.Errorf("still held: %+v", it)
-		}
-	}
-	if n := c.attentionBreak(breakReturn, *now); n != 0 || len(brainMessages(t, c)) != 4 {
-		t.Error("a release with nothing held said something")
-	}
-	// A delivered item merged with a new one stays delivered.
-	c.attend(attentionItem{Ref: "mail:2", Weight: 2, Why: "the bill, again", Source: "skill:mail", Time: *now})
-	if it := attentionOf(c, "mail:2"); it.Held || it.Weight != 3 {
-		t.Errorf("merged %+v", it)
-	}
-}
-
-// Nothing waits past its cap: a weight 3 item goes two hours after it
-// entered, breakpoint or not; a lighter one waits for a breakpoint.
-func TestAttentionCap(t *testing.T) {
-	c, _, now := pollCore(t)
-	c.attend(attentionItem{Ref: "mail:old", Weight: 3, Why: "a bill", Say: "Ta facture.", Source: "skill:mail", Time: now.Add(-3 * time.Hour)})
-	c.attend(attentionItem{Ref: "mail:new", Weight: 3, Why: "a parcel", Say: "Ton colis.", Source: "skill:mail", Time: now.Add(-time.Hour)})
-	c.attend(attentionItem{Ref: "mail:glance", Weight: 2, Why: "a newsletter", Source: "skill:mail", Time: now.Add(-10 * time.Hour)})
-	if n := c.attentionBreak(breakCap, *now); n != 1 {
-		t.Fatalf("delivered %d at the cap", n)
-	}
-	if msgs := brainMessages(t, c); len(msgs) != 1 || msgs[0].Text != "Ta facture." {
-		t.Errorf("messages %+v", msgs)
-	}
-	if !attentionOf(c, "mail:new").Held || !attentionOf(c, "mail:glance").Held || attentionOf(c, "mail:old").Held {
-		t.Errorf("queue %+v", c.attentionOpen())
-	}
-	if n := c.attentionBreak(breakCap, now.Add(time.Hour)); n != 1 || !attentionOf(c, "mail:glance").Held {
-		t.Errorf("the second cap delivered %d", n)
-	}
-}
-
-// The end of the brain's answer to a user message is a breakpoint, once:
-// a turn that answers no new message (a wake) is not.
-func TestAttentionAnswerBreakpoint(t *testing.T) {
-	c, _, now := pollCore(t)
-	c.attend(attentionItem{Ref: "mail:1", Weight: 3, Why: "a bill", Say: "Ta facture.", Source: "skill:mail", Time: *now})
-	ownerSays(c, "Salut")
-	brainSays(c, "Salut Sam.")
-	c.attentionAnswered(*now)
-	if msgs := brainMessages(t, c); len(msgs) != 2 || msgs[1].Text != "Ta facture." {
-		t.Fatalf("messages %+v", msgs)
-	}
-	c.attend(attentionItem{Ref: "mail:2", Weight: 3, Why: "a parcel", Say: "Ton colis.", Source: "skill:mail", Time: *now})
-	c.attentionAnswered(*now) // a wake's turn
-	if !attentionOf(c, "mail:2").Held {
-		t.Error("a turn that answered no new message was a breakpoint")
-	}
-}
-
-// A notification held for the brief waits in the queue for the user's
-// return, not for another breakpoint; the return tells it, as the brief.
-func TestAttentionReturnTellsTheBrief(t *testing.T) {
-	c, _, now := pollCore(t)
-	c.subscribeEvents(c.attentionOnEvent)
-	n, err := c.notify(&notification{Text: "La prod a redémarré cette nuit.", Why: "Skill « prod »", Ref: "skill:prod", Source: notifyFromSkill},
-		notifyItem{Weight: 2, Ref: "skill:prod"})
-	if err != nil || !n.Held {
-		t.Fatalf("%+v %v", n, err)
-	}
-	if it := attentionOf(c, noteItemRef(n.ID)); it == nil || !it.Held || it.Weight != weightBrief || it.Source != "skill:prod" {
-		t.Fatalf("item %+v", it)
-	}
-	if c.attentionBreak(breakAnswer, *now) != 0 || c.attentionBreak(breakNode, *now) != 0 {
-		t.Fatal("the brief was told before the return")
-	}
-	say := func(when time.Time) {
-		seq := ownerSays(c, "salut")
-		c.store.db.Exec(`UPDATE messages SET time = ? WHERE seq = ?`, when.Unix(), seq)
-	}
-	say(now.Add(-5 * time.Hour))
-	say(now.Add(-2 * time.Minute))
-	c.tickReturned(*now)
-	msgs := brainMessages(t, c)
-	if len(msgs) != 1 || !strings.HasPrefix(msgs[0].Text, tr("fr", "attention.brief")) || !strings.Contains(msgs[0].Text, "redémarré") {
-		t.Fatalf("brief %+v", msgs)
-	}
-	if n, _ = c.notificationByID(n.ID); n.Held || n.Msg != msgs[0].Seq {
-		t.Errorf("notification %+v", n)
-	}
-	if it := attentionOf(c, noteItemRef(n.ID)); it == nil || it.Held || c.store.get(lastBriefKey) != strconv.FormatInt(now.Unix(), 10) {
-		t.Error("the brief is not kept as given")
-	}
-	// « Pas maintenant » holds it again for the next brief.
-	if _, err := c.notificationFeedback(n.ID, "later"); err != nil {
-		t.Fatal(err)
-	}
-	if it := attentionOf(c, noteItemRef(n.ID)); it == nil || !it.Held {
-		t.Errorf("not held again: %+v", it)
-	}
-}
-
-// A skill's plain message in the quiet hours: held for the user's return
-// (weight 2), whatever its entry said; the brief tells it.
-func TestAttentionQuietMessageToldAtTheBrief(t *testing.T) {
-	c, _, now := pollCore(t)
-	*now = at(t, "2026-11-04", "23:30")
-	n, err := c.notify(&notification{Text: "Le site est revenu.", Why: "Skill « prod »", Ref: "skill:prod", Source: notifyFromSkill},
-		notifyItem{Weight: 5, Ref: "skill:prod"})
-	if err != nil || !n.Held || n.Reason != reasonQuiet {
-		t.Fatalf("%+v %v", n, err)
-	}
-	c.attend(runSignal(n.ID, attentionSignal{Weight: weightInterrupts}, n.Text, "skill:prod", false))
-	if it := attentionOf(c, noteItemRef(n.ID)); it == nil || !it.Held || it.Weight != weightBrief || len(brainMessages(t, c)) != 0 {
-		t.Fatalf("item %+v", it)
-	}
-	if c.attentionBreak(breakAnswer, *now) != 0 {
-		t.Fatal("told before the return")
-	}
-	if c.attentionBreak(breakReturn, *now) != 1 {
-		t.Fatal("not told at the brief")
-	}
-	if n, _ = c.notificationByID(n.ID); n.Held {
-		t.Error("still held for the brief")
-	}
-}
-
-// A node done is a breakpoint while the user is there; away, what is
-// held waits for their return.
-func TestAttentionNodeDoneBreakpoint(t *testing.T) {
-	c, _, now := pollCore(t)
-	c.subscribeEvents(c.attentionOnEvent)
-	seq := ownerSays(c, "Lance le travail")
-	c.store.db.Exec(`UPDATE messages SET time = ? WHERE seq = ?`, now.Add(-3*time.Hour).Unix(), seq)
-	c.attend(attentionItem{Ref: "mail:1", Weight: 3, Why: "a bill", Say: "Une facture.", Source: "skill:mail", Time: *now})
-	c.emitLogged(journalEvent{Kind: evNodeDone, Key: "k3x9m2p7qa", Source: "node"})
-	if !attentionOf(c, "mail:1").Held {
-		t.Fatal("released while the user is away")
-	}
-	seq = ownerSays(c, "Me revoilà")
-	c.store.db.Exec(`UPDATE messages SET time = ? WHERE seq = ?`, now.Add(-time.Minute).Unix(), seq)
-	c.emitLogged(journalEvent{Kind: evNodeDone, Key: "k3x9m2p7qb", Source: "node"})
-	if attentionOf(c, "mail:1").Held {
-		t.Fatal("not released when the node was done")
-	}
-}
-
-// A ref is a known kind, a colon and an id of that kind's form.
 func TestParseRef(t *testing.T) {
 	for _, tc := range []struct{ in, kind, id string }{
 		{"node:k3x9m2p7qa", refNode, "k3x9m2p7qa"},
@@ -315,97 +269,94 @@ func TestParseRef(t *testing.T) {
 	}
 }
 
-// A notification's item is notification:<id>, never the alert subject a
-// signal may name: both stay apart.
-func TestAttentionNoteRefApart(t *testing.T) {
-	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
-	n, err := c.notify(&notification{Text: "Le build est cassé.", Why: "Skill « ci »", Ref: "skill:ci", Source: notifyFromSkill},
-		notifyItem{Weight: 2, Ref: "skill:ci"})
+// A queue made before it lit nodes: what it held was delivered, and stays
+// seen; its node is read from its ref or its about.
+func TestAttentionToNodes(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "core.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	alert := "alert:" + strconv.FormatInt(n.ID, 10)
-	c.attendSignals([]attentionSignal{{Refs: []string{alert}, Weight: 2, Why: "une alerte"}}, nil, "", "skill:ci", false)
-	if attentionOf(c, noteItemRef(n.ID)) == nil || attentionOf(c, alert) == nil {
-		t.Fatalf("one item for two things: %+v", c.attentionOpen())
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE attention (ref TEXT PRIMARY KEY, weight INTEGER NOT NULL, why TEXT NOT NULL DEFAULT '', say TEXT NOT NULL DEFAULT '',
+		source TEXT NOT NULL DEFAULT '', time INTEGER NOT NULL, tainted INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0,
+		due INTEGER NOT NULL DEFAULT 0, about TEXT NOT NULL DEFAULT '');
+		INSERT INTO attention (ref, weight, time, delivered, about) VALUES ('node:abc', 3, 100, 120, 'topic:x'), ('notification:4', 2, 200, 0, 'node:def'), ('card:9', 4, 300, 0, '')`); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := parseRef(noteItemRef(n.ID)); err == nil {
-		t.Error("a signal may name a notification's item")
+	if err := attentionToNodes(db); err != nil {
+		t.Fatal(err)
 	}
-}
-
-// Only a notification decided now at weight 5 pushes; a 4 is written in
-// the conversation at once and pushes nothing; a 5 at night, nothing until
-// the user's return, not even at its cap; the queue alone never pushes.
-func TestAttentionPushesOnlyAFive(t *testing.T) {
-	c, b := notifyCore(t, at(t, "2026-11-04", "10:00"))
-	pushed := func() int { c.push.pending.Wait(); return len(b.received()) }
-	c.notify(&notification{Text: "Une PR attend.", Why: "x", Source: notifyFromSkill}, notifyItem{Weight: 4})
-	if pushed() != 0 {
-		t.Fatal("a 4 pushed")
+	has, _ := columns(db, "attention")
+	if has["delivered"] || has["due"] || !has["node"] || !has["seen"] || !has["pushed"] {
+		t.Fatalf("columns %v", has)
 	}
-	if msgs := brainMessages(t, c); len(msgs) != 1 || msgs[0].Text != "Une PR attend." {
-		t.Fatalf("a 4 not written at once: %+v", msgs)
+	rows, _ := db.Query(`SELECT ref, node, seen FROM attention ORDER BY ref`)
+	defer rows.Close()
+	want := map[string]string{"card:9": "", "node:abc": "abc", "notification:4": "def"}
+	for rows.Next() {
+		var ref, node string
+		var seen int64
+		rows.Scan(&ref, &node, &seen)
+		if want[ref] != node || seen == 0 {
+			t.Errorf("%s: node %q seen %d", ref, node, seen)
+		}
 	}
-	c.attend(attentionItem{Ref: "mail:1", Weight: 5, Why: "urgent!", Source: "skill:mail", tainted: true})
-	if pushed() != 0 {
-		t.Fatal("the queue pushed")
-	}
-	c.notify(&notification{Text: "La prod est tombée.", Why: "x", Source: notifyFromSkill}, notifyItem{Weight: 5})
-	if pushed() != 1 {
-		t.Fatal("a 5 did not push")
-	}
-	night := at(t, "2026-11-04", "23:30")
-	c.notifyClock = func() time.Time { return night }
-	said := len(brainMessages(t, c))
-	n, _ := c.notify(&notification{Text: "La prod est encore tombée.", Why: "x", Source: notifyFromSkill}, notifyItem{Weight: 5})
-	if pushed() != 1 || len(brainMessages(t, c)) != said || !n.Held {
-		t.Fatalf("a 5 at night went: %+v", n)
-	}
-	if c.attentionBreak(breakCap, night.Add(3*time.Hour)) != 0 || c.attentionBreak(breakAnswer, night) != 0 {
-		t.Fatal("released before the return")
-	}
-	if c.attentionBreak(breakReturn, night.Add(9*time.Hour)) != 1 {
-		t.Fatal("not told at the return")
+	if err := attentionToNodes(db); err != nil {
+		t.Fatal("not idempotent:", err)
 	}
 }
 
-// A signal is held as a notification is: to 3 when its writer read
-// external content, to 2 in the quiet hours; what is said at once is never
-// pushed again as a question nor relayed.
-func TestAttentionSignalGated(t *testing.T) {
-	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
-	c.attendSignals([]attentionSignal{{Refs: []string{"mail:1"}, Weight: 5, Why: "Tu réponds ?"}}, nil, "", "skill:mail", true)
-	if it := attentionOf(c, "mail:1"); it == nil || it.Weight != weightProposal || !it.Held || len(brainMessages(t, c)) != 0 {
-		t.Fatalf("a tainted signal at 5: %+v", it)
+// Nothing reaches the user but through the queue: the router's tell is
+// called by the queue's sending alone (and the settings' test of a device).
+func TestOnlyTheQueueTells(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	call := regexp.MustCompile(`\.tell\(`)
+	allowed := map[string]bool{"notify.go": true, "web_push.go": true, "route_send.go": true}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if call.Match(raw) && !allowed[f] {
+			t.Errorf("%s tells the user outside the attention queue", f)
+		}
 	}
-	c.attendSignals([]attentionSignal{{Refs: []string{"mail:2"}, Weight: 4, Why: "Tu réponds ?"}}, nil, "", "skill:mail", false)
-	msgs := brainMessages(t, c)
-	if len(msgs) != 1 || c.store.get(notifiedKey(msgs[0].Seq)) == "" {
-		t.Fatalf("said at once, open to a push as a question: %+v", msgs)
+	raw, _ := os.ReadFile("web_push.go")
+	if n := strings.Count(string(raw), ".tell("); n != 1 || !strings.Contains(string(raw), "OnlyFor: id, Anyway: true") {
+		t.Errorf("web_push.go tells %d time(s): only the test of a device may", n)
 	}
-	c.notifyClock = func() time.Time { return at(t, "2026-11-05", "03:00") }
-	c.attendSignals([]attentionSignal{{Refs: []string{"mail:3"}, Weight: 5, Why: "La prod"}}, nil, "", "skill:prod", false)
-	if it := attentionOf(c, "mail:3"); it == nil || it.Weight != weightBrief || !it.Held || len(brainMessages(t, c)) != 1 {
-		t.Fatalf("a signal at 5 in the quiet hours: %+v", it)
+	raw, _ = os.ReadFile("notify.go")
+	if n := strings.Count(string(raw), ".tell("); n != 1 {
+		t.Errorf("notify.go tells %d times: only sendNote may", n)
 	}
 }
 
-// A wake's answer held by the quiet hours is in the queue, and told at
-// the user's return.
-func TestAttentionHeldWakeToldAtReturn(t *testing.T) {
-	c, _ := notifyCore(t, at(t, "2026-11-05", "02:00"))
-	c.setWakeTurn(&wakeTurn{Text: "Appeler le garage", Asked: true})
-	seq, _ := c.store.addMessage(roleBrain, "Pense à appeler le garage.", true)
-	c.notifyWake(int(seq), 1, "Pense à appeler le garage.")
-	ns, _ := c.notificationsWhere(`source = ?`, notifyFromWake)
-	if len(ns) != 1 || !ns[0].Held {
-		t.Fatalf("wake %+v", ns)
+func mustSum(t *testing.T, c *core, id string) nodestore.Summary {
+	t.Helper()
+	sum, err := c.nodes.Get(id)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if c.attentionBreak(breakReturn, at(t, "2026-11-05", "09:00")) != 1 {
-		t.Fatal("not told at the return")
+	return sum
+}
+
+// sendTest signals a node at a weight, as the brain would, and returns
+// what the queue did: what tests of the router, the channels and the
+// feedback read. A core without a graph takes any node.
+// sendTest signals on a node, or with none as eriphe-core's own (a core
+// without a graph).
+func sendTest(t *testing.T, c *core, node, why string, weight int) signalOut {
+	t.Helper()
+	ref := "alert:test"
+	if node != "" {
+		ref = nodeRef(node)
 	}
-	if n, _ := c.notificationByID(ns[0].ID); n.Held {
-		t.Error("held forever")
+	out, err := c.signal(signalIn{Node: node, Ref: ref, Weight: weight, Why: why, Source: notifyFromBrain, home: node == ""})
+	if err != nil {
+		t.Fatal(err)
 	}
+	return out
 }

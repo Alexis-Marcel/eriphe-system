@@ -463,7 +463,10 @@ func (w *web) handleEspaceView(rw http.ResponseWriter, r *http.Request, _ *sessi
 	if err := w.c.store.set(espaceViewKey, string(raw)); err != nil {
 		log.Printf("espace: view: %v", err)
 	}
-	// A node just opened: its glance past its threshold is seen (node_glance.go).
+	// A node just opened: its glance past its threshold is seen
+	// (node_glance.go). What waited for the user on a node is seen once
+	// its page is open on a screen they act on (attention.go).
 	w.c.glanceOpened(slices.DeleteFunc(slices.Clone(in.Open), func(id string) bool { return slices.Contains(was, id) }))
+	w.c.attentionSeen(in.Open)
 	rw.WriteHeader(http.StatusNoContent)
 }

@@ -60,11 +60,11 @@ func init() { extraSchema = append(extraSchema, notifySchema) }
 
 const (
 	// What the code decided: the outcome column.
-	outcomeNow   = "now"   // delivered at once; pushed at weight 5
-	outcomeHeld  = "held"  // waits in the queue for its breakpoint
+	outcomeNow   = "now"   // sent to the user, its node lit
+	outcomeHeld  = "held"  // its node lit on the graph, not sent
 	outcomeNever = "never" // a rule of the user's says never
 
-	weightSent = 4 // from this weight a notification is delivered at once
+	weightSent = weightProposal // from this weight it is sent, outside the quiet hours
 
 	notifyFromBrain = "brain" // the notify tool
 	notifyFromWake  = "wake"  // the brain's answer to a due intention (brain_wake.go)
@@ -77,27 +77,23 @@ const (
 	// Why the code decided as it did: the reason column, shown in the
 	// workspace (notif.reason.*) and told to the brain (notifyReasons).
 	reasonNow     = "now"
-	reasonPause   = "pause"   // weighed 3: the next breakpoint
-	reasonBrief   = "brief"   // weighed 1 or 2: the user's return
+	reasonBrief   = "brief"   // weighed 1 or 2: the graph only
 	reasonRule    = "rule"    // a rule of the user's raised or lowered its weight
 	reasonTainted = "tainted" // external content never interrupts alone
 	reasonQuiet   = "quiet"
 	reasonCap     = "cap"
 	reasonUrgent  = "urgent" // a rule "even at night" let it through
-	reasonLater   = "later"  // the user said « pas maintenant »
 	reasonWatch   = "watch"  // the fixed message of a watch the user marked urgent
 )
 
 var notifyReasons = map[string]string{
-	reasonNow:     "delivered now (pushed to a device at weight 5)",
-	reasonPause:   "held for the next pause: weighed 3",
-	reasonBrief:   "held for the user's return, the brief: weighed 1 or 2",
+	reasonNow:     "sent to the user now, its node lit on the graph",
+	reasonBrief:   "on the graph only: weighed 1 or 2",
 	reasonRule:    "weighed again by a rule of the user's",
-	reasonTainted: "held for the next pause: this turn read external content, which never interrupts on its own",
-	reasonQuiet:   "held for the user's return: quiet hours",
-	reasonCap:     "held for the next pause: today's cap of pushes is reached",
-	reasonUrgent:  "delivered now: a rule of the user's allows it even at night",
-	reasonLater:   "the user said not now: held for their return",
+	reasonTainted: "on the graph only: drawn from external content, which never reaches the user on its own",
+	reasonQuiet:   "on the graph only: quiet hours (only a rule \"even at night\" goes through them)",
+	reasonCap:     "on the graph only: today's cap of 5s is reached",
+	reasonUrgent:  "sent now: a rule of the user's allows it even at night",
 	reasonWatch:   "sent now, at any hour: the fixed message of a watch the user marked urgent",
 }
 
@@ -121,6 +117,7 @@ type notification struct {
 	Feedback   string    `json:"feedback,omitempty"`
 	FeedbackAt time.Time `json:"feedback_at,omitzero"`
 	token      string    // lets a push's buttons answer without a session
+	node       string    // the node it lights: its push opens it
 }
 
 // notifyItem is what decideNotify judges.
@@ -159,8 +156,9 @@ type notifyDecision struct {
 // rule for what it is about (or its kind) raises the weight to its floor and lowers
 // it to its ceiling, a ceiling of 0 being never; a tainted turn may be
 // lowered, never raised. From weightSent it is sent, unless the turn read
-// external content, the quiet hours or the daily cap hold it: only a rule
-// "even at night" goes through those two, or eriphe-core's own urgent text.
+// external content, the quiet hours or the daily cap of 5s hold it on the
+// graph: only a rule "even at night" goes through those two, or
+// eriphe-core's own urgent text.
 func decideNotify(it notifyItem, cx notifyContext) notifyDecision {
 	w := min(max(it.Weight, 1), weightInterrupts)
 	if it.Urgent && !it.Tainted && w == weightInterrupts {
@@ -182,22 +180,22 @@ func decideNotify(it notifyItem, cx notifyContext) notifyDecision {
 		}
 	}
 	switch {
-	case w < weightProposal:
-		return notifyDecision{outcomeHeld, cmpOr(reason, reasonBrief), ruleID, w}
 	case w < weightSent:
-		return notifyDecision{outcomeHeld, cmpOr(reason, reasonPause), ruleID, w}
+		return notifyDecision{outcomeHeld, cmpOr(reason, reasonBrief), ruleID, w}
 	case it.Tainted:
-		return notifyDecision{outcomeHeld, reasonTainted, ruleID, weightProposal}
+		return notifyDecision{outcomeHeld, reasonTainted, ruleID, min(w, weightProposal)}
 	}
 	urgent := r != nil && r.Night && r.Floor == weightInterrupts
-	if _, quiet := quietAt(cx.Rules, cx.Now); quiet {
-		if !urgent {
-			return notifyDecision{outcomeHeld, reasonQuiet, ruleID, weightBrief}
-		}
-		return notifyDecision{outcomeNow, reasonUrgent, ruleID, w}
+	// The quiet hours hold everything but what a rule "even at night"
+	// lets through: a 5 the brain weighed alone waits for the morning.
+	if _, quiet := quietAt(cx.Rules, cx.Now); quiet && !urgent {
+		return notifyDecision{outcomeHeld, reasonQuiet, ruleID, w}
 	}
 	if w == weightInterrupts && !it.Asked && !urgent && cx.SentNow >= cx.Cap {
-		return notifyDecision{outcomeHeld, reasonCap, ruleID, weightProposal}
+		return notifyDecision{outcomeHeld, reasonCap, ruleID, weightBlocksATask} // the day's 5s are spent: on the graph
+	}
+	if urgent {
+		return notifyDecision{outcomeNow, reasonUrgent, ruleID, w}
 	}
 	return notifyDecision{outcomeNow, cmpOr(reason, reasonNow), ruleID, w}
 }
@@ -242,45 +240,36 @@ func (c *core) notifyContext() (notifyContext, error) {
 	return notifyContext{Now: now, Rules: rules, SentNow: sent, Cap: c.notifyCap()}, err
 }
 
-// notify decides on n, keeps it, puts it in the attention queue (not when
-// never), and pushes it when it is delivered now at weight 5.
-func (c *core) notify(n *notification, it notifyItem) (*notification, error) {
+// sendNote keeps a notification decided now (signal, attention.go) and
+// sends it to the user by the router, a link to its node with it.
+func (c *core) sendNote(n *notification, d notifyDecision, s signalIn) error {
 	n.About = c.store.noteAbout(n.About)
-	it.About, it.Ref = n.About, n.Ref
-	cx, err := c.notifyContext()
-	if err != nil {
-		return nil, err
-	}
-	d := decideNotify(it, cx)
-	n.Created, n.Weight, n.Outcome, n.Reason, n.RuleID, n.Asked = cx.Now, d.Weight, d.Outcome, d.Reason, d.RuleID, it.Asked
-	n.Held = d.Outcome == outcomeHeld
+	n.Created, n.Weight, n.Outcome, n.Reason, n.RuleID, n.Asked = c.notifyTime(), d.Weight, d.Outcome, d.Reason, d.RuleID, s.Asked
 	n.token = randomToken(16)
 	res, err := c.store.db.Exec(`INSERT INTO notifications (created, text, why, ref, about, source, weight, outcome, reason, rule_id,
 		asked, tainted, msg, held, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		n.Created.Unix(), n.Text, n.Why, n.Ref, n.About, n.Source, n.Weight, n.Outcome, n.Reason, nullID(n.RuleID),
-		n.Asked, n.Tainted, nullID(int64(n.Msg)), n.Held, n.token)
+		n.Asked, n.Tainted, nullID(int64(n.Msg)), false, n.token)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	n.ID, _ = res.LastInsertId()
-	log.Printf("notify: %d weight %d → %d %s (%s)", n.ID, it.Weight, d.Weight, d.Outcome, d.Reason)
-	if d.Outcome != outcomeNever {
-		c.attendNote(n, it.Spoken && d.Outcome == outcomeNow) // the one path to the user (attention.go)
+	log.Printf("notify: %d weight %d → %d %s (%s)", n.ID, s.Weight, d.Weight, d.Outcome, d.Reason)
+	note := notifyNote(n)
+	note.Perm, note.Waiting = s.perm, s.question
+	it := notifyItem{Weight: s.Weight, About: n.About, Ref: n.Ref}
+	note.Route = routeNote{Level: outcomeNow, Tainted: len(s.Tainted) > 0, Fixed: s.Urgent, First: s.Where}
+	cx, _ := c.notifyContext()
+	if r := itemRule(cx.Rules, it); r != nil {
+		note.Channels = r.Channels // the rule's channels, else the default (channels.go)
+		note.Route.Only, note.Route.Also, note.Route.Never = r.Channels, r.Also, r.Never
+		note.Route.Urgent = r.Night && r.Floor == weightInterrupts
 	}
-	if d.Outcome == outcomeNow && d.Weight == weightInterrupts {
-		note := notifyNote(n)
-		note.Route = routeNote{Level: outcomeNow, Tainted: it.Tainted, Fixed: n.Source == notifyFromUrgent, First: it.Where}
-		if r := itemRule(cx.Rules, it); r != nil {
-			note.Channels = r.Channels // the rule's channels, else the default (channels.go)
-			note.Route.Only, note.Route.Also, note.Route.Never = r.Channels, r.Also, r.Never
-			note.Route.Urgent = r.Night && r.Floor == weightInterrupts
-		}
-		if d.Reason == reasonWatch {
-			note.Route.Urgent = true // the shorter delay, and escalation in the quiet hours
-		}
-		c.tell(note)
+	if d.Reason == reasonWatch {
+		note.Route.Urgent = true // the shorter delay, and escalation in the quiet hours
 	}
-	return n, nil
+	c.tell(note)
+	return nil
 }
 
 // notifyNote is the push of a notification: its text; opening it shows why.
@@ -289,8 +278,19 @@ func notifyNote(n *notification) pushNote {
 	if n.Source == notifyFromWake {
 		tag = "wake"
 	}
-	return pushNote{Body: map[string]string{"fr": n.Text, "en": n.Text}, URL: notificationURL(n.ID), Tag: tag,
-		Topic: tag, Urgent: true, React: fmt.Sprintf("/notify/react?id=%d&k=%s", n.ID, n.token), Notif: n.ID, Why: n.Why}
+	url := notificationURL(n.ID)
+	if id, ok := strings.CutPrefix(n.Ref, refNode+":"); ok {
+		url = nodeAt(id)
+	}
+	if n.node != "" {
+		url = nodeAt(n.node) // opening it brings the user to the node it lights
+	}
+	why := n.Why
+	if why == n.Text {
+		why = "" // its text says it already
+	}
+	return pushNote{Body: map[string]string{"fr": n.Text, "en": n.Text}, URL: url, Tag: tag,
+		Topic: tag, Urgent: n.Weight >= weightBlocksATask, React: fmt.Sprintf("/notify/react?id=%d&k=%s", n.ID, n.token), Notif: n.ID, Why: why}
 }
 
 func notificationURL(id int64) string {
@@ -335,19 +335,10 @@ func (c *core) notificationByID(id int64) (*notification, error) {
 	return scanNotification(c.store.db.QueryRow(`SELECT `+notifyCols+` FROM notifications WHERE id = ?`, id))
 }
 
-// heldNotifications are those waiting in the attention queue, oldest first.
-func (c *core) heldNotifications() ([]*notification, error) {
-	return c.notificationsWhere(`held = 1 ORDER BY id LIMIT 100`)
-}
-
-// notificationsSince are those made since a time, oldest first, all or
-// only what still waits in the queue: what a brief, or the point made on
-// the user's return, summarises (each with its source, time, why, ref,
-// outcome and feedback).
-func (c *core) notificationsSince(since time.Time, heldOnly bool) ([]*notification, error) {
-	if heldOnly {
-		return c.notificationsWhere(`created >= ? AND held = 1 ORDER BY id LIMIT 200`, since.Unix())
-	}
+// notificationsSince are those sent since a time, oldest first: what
+// reached the user (each with its source, time, why, ref, outcome and
+// feedback).
+func (c *core) notificationsSince(since time.Time) ([]*notification, error) {
 	return c.notificationsWhere(`created >= ? ORDER BY id LIMIT 200`, since.Unix())
 }
 
@@ -364,11 +355,7 @@ func (c *core) notificationFeedback(id int64, fb string) (*notification, error) 
 	if !containsStr(feedbacks, fb) {
 		return nil, fmt.Errorf("feedback is up, down or later")
 	}
-	q := `UPDATE notifications SET feedback = ?, feedback_at = ? WHERE id = ? AND outcome != 'never'`
-	if fb == "later" {
-		q = `UPDATE notifications SET feedback = ?, feedback_at = ?, held = 1 WHERE id = ? AND outcome != 'never'`
-	}
-	res, err := c.store.db.Exec(q, fb, c.notifyTime().Unix(), id)
+	res, err := c.store.db.Exec(`UPDATE notifications SET feedback = ?, feedback_at = ? WHERE id = ? AND outcome != 'never'`, fb, c.notifyTime().Unix(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -376,11 +363,7 @@ func (c *core) notificationFeedback(id int64, fb string) (*notification, error) 
 		return nil, sql.ErrNoRows
 	}
 	c.ackNotification(id, ackFeedback) // seen: no next device (route_send.go)
-	n, err := c.notificationByID(id)
-	if err == nil && fb == "later" {
-		c.noteLater(n) // held again for the user's return (attention.go)
-	}
-	return n, err
+	return c.notificationByID(id)      // « pas maintenant »: its node stays lit until the user opens it
 }
 
 // reactWithToken is a push button's answer: no session, the notification's
@@ -422,16 +405,18 @@ func (c *core) setWakeTurn(w *wakeTurn) {
 // does not push it again as a question.
 func notifiedKey(seq int) string { return fmt.Sprintf("notified_msg:%d", seq) }
 
-// notifyWake makes the first brain message of a wake turn a notification.
-// Called with relayMu held, right after the message is written.
-func (c *core) notifyWake(seq, eventSeq int, text string) {
+// notifyWake makes the first brain message of a wake turn a signal at
+// weight 5: the answer to a due intention reaches the user, question or
+// not, on the intention's node, else the node the answer is in. Called
+// with relayMu held, right after the message is written.
+func (c *core) notifyWake(seq, eventSeq int, text, node string) {
 	raw := c.store.get(wakeTurnKey)
 	var w wakeTurn
 	if raw == "" || json.Unmarshal([]byte(raw), &w) != nil || eventSeq <= w.EventSeq {
 		return
 	}
-	c.setWakeTurn(nil) // its first message only
-	c.store.set(notifiedKey(seq), "1")
+	c.setWakeTurn(nil)                 // its first message only
+	c.store.set(notifiedKey(seq), "1") // signalled here: not again as a question (pushWaiting)
 	ref := ""
 	if len(w.IDs) > 0 {
 		ref = fmt.Sprintf("intention:%d", w.IDs[0])
@@ -441,17 +426,25 @@ func (c *core) notifyWake(seq, eventSeq int, text string) {
 		why = fmt.Sprintf("%d intentions sont dues, dont « %s »", len(w.IDs), truncate(w.Text, 160))
 	}
 	// Its taint is the intentions': a reminder approved by the user is not
-	// held back because the brain read a mail earlier in the turn; that
-	// turn's taint is still kept with it.
+	// held back because the brain read a mail earlier in the turn.
 	about := "" // the first intention's
 	if len(w.IDs) > 0 {
 		if x, err := c.intents.intention(w.IDs[0]); err == nil {
 			about = x.About
 		}
 	}
-	n := &notification{Text: truncate(strings.TrimSpace(text), notifyTextMax), Why: why, Ref: ref, About: about, Source: notifyFromWake,
-		Msg: seq, Tainted: strings.Join(c.turnTaint(), ", ")}
-	if _, err := c.notify(n, notifyItem{Weight: weightInterrupts, Ref: ref, Asked: w.Asked, Tainted: w.External}); err != nil {
+	if id, ok := strings.CutPrefix(about, refNode+":"); ok && c.onGraph(id) {
+		node = id
+	}
+	var taint []string
+	if w.External {
+		taint = []string{"intention"}
+	}
+	if ref == "" {
+		ref = fmt.Sprintf("msg:%d", seq)
+	}
+	if _, err := c.signal(signalIn{Node: node, Ref: ref, Weight: weightInterrupts, Why: why, Say: truncate(strings.TrimSpace(text), notifyTextMax),
+		Source: notifyFromWake, About: about, Tainted: taint, Asked: w.Asked, home: node == ""}); err != nil {
 		log.Printf("notify: wake: %v", err)
 	}
 }

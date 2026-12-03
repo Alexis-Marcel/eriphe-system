@@ -990,32 +990,28 @@ returns it as `receipt`, the task's card shows its status and how much is verifi
 verified and not verified side by side, the checks with the end of a failed one's output, and the
 mismatches. The last receipt is kept in `task_harness`.
 
-### Attention signals (`attention_signal.go`)
+### Drawing attention (`draw_attention`, `attention_signal.go`)
 
-A skill's run says what deserves the user's attention with an **attention signal**, a
-structured block rather than a prefix in its prose, in its receipt (`attentionInstruction`, after
-`receiptInstruction` in `skillVoice`):
+What deserves the user's attention is written in its node first, then signalled on that node with
+the **`draw_attention`** tool: `node` (the brain's turn node or the task's own when left out),
+`weight` (5 urgent, 4 needs the user now, 3 matters today, 2 a glance, 1 background) and `why`
+(one line, read on the node). The brain and every task have the same tool (`signalAs`); a skill's
+run is told to use it (`attentionInstruction`, after `receiptInstruction` in `skillVoice`). The
+item enters the [attention queue](#workspace-web) with its source (`brain`, `task:<id>`,
+`skill:<name>`), marked as drawn from external content when the turn or the task read some: it is
+then lowered to 3 at most and never sent on its own weight, and its why may hold no link.
+
+A receipt may still carry an `attention` block, as runs wrote before the tool:
 
 ```json
-"attention": [{"refs": ["node:k3x9m2p7qa"], "weight": 4, "why": "une facture due aujourd'hui", "say": "Ta facture est due."}]
+"attention": [{"refs": ["node:k3x9m2p7qa"], "weight": 4, "why": "une facture due aujourd'hui"}]
 ```
 
-`refs` name the objects it is about, `<kind>:<id>` with a kind among `node`, `card`, `task` and
-the keys' kinds (`project`, `alert`…); no kind is a tool's (no `mail:`, `agenda:`, `event:`): an
-item of a node's page is raised through its node. Only the form is checked, by `parseRef`. An
-entry whose refs are all nodes raises them on the graph and is not told in the run's message.
-`weight` is 5 interrupts, 4 needs the user now, 3 matters today, 2 a glance, 1 background; `why` is
-cut to 80 characters, `say` is optional. One block alone, or refs given as one string, are read as
-a list. A ref of another form, a weight outside 1 to 5 (or not whole), an entry that is not an
-object are dropped and logged, never fatal; the rest of the receipt stands. Each ref of a kept
-signal enters the [attention queue](#workspace-web) (`c.attend`) with its source (`skill:<name>`,
-`assistant:<name>`), marked as drawn from external content when the run read some:
-the brain reads it as data.
-
-In a skill's receipt the block is also what tells: no entry tells the user nothing (the run's
-message stays in its note), and an entry may leave `refs` out to be about the run's own message,
-which then enters the queue as the notification it became (`notification:<id>`), at its weight
-(`tellRun`, [Triggered skills](#triggered-skills)). A worker's receipt carries no signal.
+Only its form is checked (`parseRef`); a ref of another form, a weight outside 1 to 5, an entry
+that is not an object are dropped and logged, never fatal. Each entry goes to a node
+(`attendSignals`): a `node:` ref to that node, a `card:` ref to the node its card waits in, a
+`task:` ref to the task's node, anything else (or no ref) to the run's own node; one item a node,
+the heaviest. A worker's receipt carries no signal.
 
 ### The brain on nodes (`node_tools.go`, `node_turn.go`, `node_net.go`)
 
@@ -1107,7 +1103,7 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
 - **Done.** `node_set` `done` (`setNodeDone`) marks the front matter's `done` and the state
   `done` (`nodestore.SetDone`, a version of its own that never conflicts with an author's write),
   once: done again changes nothing. A node done now leaves the journal's event
-  `node.done` (key: its id), a breakpoint of the attention queue while the user is there. A
+  `node.done` (key: its id). A
   node a skill maintains is never set done (`maintainers`).
 - **Taint.** Reading a node marked external (or holding a callout marked `external`) taints
   the turn (`c.turn.taint`); a node written or opened in a tainted turn is marked external, so is
@@ -2298,18 +2294,11 @@ version, read with its diff.
   keeps its items as lines of the page, with the user's preferences about what they see
   in its prompt (`seePreferences`), and `page_format` beside its node's tools. A skill with `node` works in its home
   ([live pages](#live-pages-node_homego)).
-- **Its last message** is optional, the run's report, weighed by its receipt's
-  [attention signal](#attention-signals-attention_signalgo) (`tellRun`), the same 1-to-5 scale
-  as everywhere; a skill's instructions write no prefix. Entries whose refs are all nodes
-  raise them on the graph and never tell the message. No entry (or no receipt) tells nothing:
-  the run is `silent`, its message kept in its note. Otherwise its message is a notification, why
-  « Skill « name » », ref `skill:<name>`, its link-free rules when the task is tainted, weighed as
-  its heaviest entry (delivered at once from 4, pushed at 5). One entry without refs (or whose refs
-  were all bad: a bad ref never silences a weight) is about the message, the notification it
-  became (`notification:<id>`). Entries about objects alone tell the message only from 4, their
-  items coming with it (no heavier, delivered with it: one message); below, their items speak
-  alone in the queue, not twice. The run's note lists
-  what was dropped.
+- **Its last message** is optional, the run's report, kept in its note. What deserves the user's
+  attention the run [draws to its node](#drawing-attention-draw_attention-attention_signalgo) as
+  it goes (or in its receipt's `attention` block, `tellRun`), the same 1-to-5 scale as
+  everywhere; a skill's instructions write no prefix. A run that drew nothing and left no card
+  told nothing: it is `silent`. The run's note lists what was dropped.
   Then its task stops. The brain is not told of its state and never woken by a run (but for a version of its skill it proposes, [Skills](#skills)); its
   permissions are the user's, as any task's.
 - **One run open per skill and key**: the key's new events wait, and when its turn ends, its task
@@ -2328,10 +2317,10 @@ version, read with its diff.
 - **Its about**: its runs are about their events' key when it names a thing (a monitor's,
   `topic:<name>`, or `kind:slug`; about.go). Their tasks, notifications, cards and signals carry
   it. A run works in its node.
-- **Urgent**: with `urgent: <text>`, a run whose attention list weighs something 5 sends that
-  fixed text over the quiet hours and the daily cap, once per run, as an urgent rule's. Nothing the
-  run read enters it: a tainted run cannot write what wakes the user. Its own message goes as any
-  weight 5's, under the rules; without `urgent`, a weight 5 is only that.
+- **Urgent**: with `urgent: <text>`, a run that draws attention at 5 sends that fixed text over
+  the quiet hours and the daily cap, once per run, as an urgent rule's. Nothing the run read
+  enters it: a tainted run cannot write what wakes the user. Its own signal goes as any weight
+  5's, under the rules; without `urgent`, a weight 5 is only that.
 - **Limits**: 100 runs a skill in 24 hours (a run past it is kept `refused`), 50 events a run;
   a triggered task's own end never triggers a skill.
 - **Tables**: `skill_queue` (events waiting, by skill and key), `skill_runs` (skill, version, key,
@@ -2655,7 +2644,7 @@ server (a receiving middleware of `newMCPServer`) and on its catalog calls (the 
 |---|---|---|
 | `brainWriteRunes` | 800 | a node write carrying more text (`node_open`'s title, description and body; `node_write`'s body; `node_edit`'s new text): a whole page; and the turn's `node_write` and `node_edit` together past it, so a page split in pieces is one. A work's `steps` are not counted |
 | `brainNodeWrites` | 3 | a fourth `node_write` or `node_edit` |
-| `brainGestures` | 6 | a seventh change of any kind: the writes above, `node_set`, an intention, `notify`, a rule, a setting, a catalog call that is not a read |
+| `brainGestures` | 6 | a seventh change of any kind: the writes above, `node_set`, an intention, `draw_attention`, a rule, a setting, a catalog call that is not a read |
 
 A call that fails (stale, invalid, refused by the policy) gives back what it took: it changed
 nothing. Each refusal is a tool error that says why and ends with the way out: launch a task on the node
@@ -3528,39 +3517,42 @@ approved, declined, no longer current). Some proposals (a skill's run, a
 turn that said nothing) are queued and enter the attention queue at their card's weight
 (`cardWeight`: one a task or a node waits on 4; a skill, a monitor or a run's calls 3; a
 reminder 2; a rule or a setting 1; `attendQueuedCards` as they are queued: a
-turn that ends without a message); the queue
-delivers them like anything else that goes to the user. A card made
-outside a brain turn (the start of a task the brain did not launch, such as a step of a work;
-a skill run's calls when its message is held or not sent; an access asked at a task's call)
-enters the queue with the message eriphe-core will write for it (`cardNow`); the brain is not
-woken for it, and nothing it does waits on it.
+turn that ends without a message), on the node they wait in. A card in no node is not on the
+graph: one that weighs 4 comes at once under a message of its own written as the brain's
+(`cardAlone`), the lighter ones wait in « À valider ». The brain is not woken for a card made
+outside its turn, and nothing it does waits on it.
 
-**Attention queue** (`attention.go`). It is the one path of what goes to the user, kept by code,
-one item per object: a ref (`card:<id>`, `notification:<id>`, `node:<id>`, `mail:<id>`…), a
-weight from 1 to 5 (5 interrupts, 4 needs the user now, 3 matters today, 2 is a glance, 1 is
-background), a short why, an optional say, its source (`brain`, `task:<id>`, `node:<id>`,
-`skill:<name>`) and its time. Items about the same ref merge (the highest weight, the latest why).
-Every notification (`notification:<id>`, a record's ref no signal can name, apart from the `alert`
-key kind), every card (weighted by its kind, above) and every assistant's
-[attention signal](#attention-signals-attention_signalgo) enters it; what is in front of the user
-already enters delivered (the brain's own message, a card under it). An item leaves once decided
-or gone. An item about a node raises it on the graph (its card at the foot of its page);
-an item drawn from external content stays marked so, and the brain reads it as data. What the
-user wants shown more, less or never is not applied to the queue: it is a
-preference, written in the node of its subject, that whoever notes
-items follows. The rest is delivered by code, in a message of its own written by eriphe-core as the
-brain's, the heaviest first, its cards under it (`attentionBreak`): **weight 4 and 5 at once**
-(nothing a running task or node waits on is ever delayed; one message for what enters
-together); **weight 3 at the next breakpoint**, where an interruption costs the user least
-(Iqbal & Bailey, OASIS): the end of the brain's answer to a user message, a node set done
-while the user is there (away, it waits), or its cap, two hours after it entered (checked every
-minute, never in the quiet hours); **weight 1 and 2 only at the user's return** after an absence
-(`user.returned`), together: the brief (« Pendant ton absence : … »), three light cards at most
-each time, the rest waiting for the next. A delivered notification leaves its hold and points to
-the message; the return writes the kv `last_brief`. The queue never pushes to a device: only a
-notification decided now at weight 5 does (the brain's notifications, `notify.go`). The brain's turn lists the open items
-(`[en attente de … : …]`), the heaviest first, a held one marked « retenu »: nothing the brain
-does waits on it. A plain yes or no answers a card in words only when the message is
+**Attention queue** (`attention.go`). It is the one path of what reaches the user, kept by code,
+one item per object, and every item is on a node: what deserves the user's attention is written
+in a node. An item has a ref (`node:<id>`, `card:<id>`, `task:<id>`, `perm:<task>:<id>`…), its
+node, a weight from 1 to 5 (5 urgent, 4 needs the user now, 3 matters today, 2 a glance, 1
+background), a short why, its source (`brain`, `task:<id>`, `skill:<name>`, `card`) and its time.
+What enters it: what the brain, a task or a skill's run
+[draws attention to](#drawing-attention-draw_attention-attention_signalgo), every card on a node
+(weighed by its kind, above), the end of a task the user launched (`signalTaskEnded`: done 3,
+failed 4; a sub-task never), a task's permission and a question the brain ends its message with
+(4, `pushWaiting`), a due intention's reminder (5, `notifyWake`).
+
+**On the graph**: the item lights its node (`graphNode.attention`: weight, why, whether a card
+waits, whether it was drawn from external content), the halo and the node's size growing with its
+weight, until the user opens the node (`attentionSeen`, from the view the workspace reports); a
+card's item stays until the card is answered. Items about the same ref merge while unseen (the
+highest weight, the latest why); seen, a new one starts afresh. An item that enters while its node
+is open in front of the user enters seen.
+
+**Out of the graph**: from weight 3 the item is also sent to the user, once at a weight, by the
+router (`sendNote`, `route_send.go`), with a link back to its node, unless the rules decide
+otherwise (`decideNotify`, below): outside the quiet hours (a rule "even at night" or an urgent
+watch goes through them), a weight 5 within the daily cap of 5s, and never what external content
+raised on its own weight. Weights 1 and 2 stay on the graph. Only eriphe-core's own items with no
+node yet (a reminder given at the home, a permission or a question with no node) are sent without
+lighting one. The queue is the only caller of the router (`TestOnlyTheQueueTells`), but the test
+push of a device.
+
+The brain's turn lists the open items (`[en attente de … : …]`), the heaviest first, those sent
+marked « prévenu »: nothing the brain does waits on them. What the user wants shown more, less or
+never is a rule, or a preference written in the node of its subject that whoever signals follows.
+A plain yes or no answers a card in words only when the message is
 the user's own (workspace, Telegram or a trusted channel; never a channel the user did not trust, nor `/v1/messages`, whose token may
 be lent to the brain), is nothing but a yes or a no, has no file, comes right
 after a recent message of the brain's written in a clean turn that shows exactly one waiting card,
@@ -3704,7 +3696,7 @@ workspace's words, the bot channels' messages), and so do the models' lines: a s
 and a task's final message (`skillVoice`, `workerVoice` name it), and a `[langue de l'utilisateur : …]` line at the head of each turn of
 the brain and the assistants, for their notifications, cards, nodes and
 summaries (the brain answers a message in the language it is written in). The fields of the tools
-the user reads (`notify`'s text and why, a rule's or a setting's why, an intention, attention's why
+the user reads (`draw_attention`'s why, a rule's or a setting's why, an intention, attention's why
 and say, a node's text) ask for "the user's language". What only the models read (their
 prompts, packets, receipts, reports) stays in French.
 | `session_days` | how long a login lasts, 30 by default (a week without use ends it sooner) |
@@ -4660,14 +4652,12 @@ and gives the public key to the page (`GET /push/key`, or the page's own attribu
 Notifications, the switch "Me prévenir sur cet appareil" asks the browser's permission, then
 subscribes and sends the subscription (`POST /push/subscribe`; `POST /push/unsubscribe` removes
 one); the page lists the devices notified, each with a remove button and "cet appareil" on the
-one in hand, and sends a test to it. Three things are pushed, titled with the assistant's name, in
+one in hand, and sends a test to it. What is pushed is titled with the assistant's name, in
 the language the device used:
 
 | When | Text | A tap opens |
 |---|---|---|
-| a worker task finished its turn, or failed (or was lost) | « Tâche finie : <title> », « La tâche « <title> » a échoué » | that task's page (`/tasks/<id>`) |
-| a permission waits for the user (one that is theirs, or any while the assistant is away), or the assistant ended a message on a question | « <Name> attend ta réponse : <tool and command, or the question> » | the permission in À valider (`/settings/approve#a-perm-<task>-<id>`), or the message's node (`/espace?open=node-<id>`) |
-| the brain tells something on its own (`notify`), or answers a due intention, and the decision below says now at weight 5 | its text, with 👍 / 👎 / « pas maintenant » buttons where the platform shows them | that notification in Settings → Notifications, with why |
+| an item of the [attention queue](#workspace-web) the decision below sends: a task the user launched finished (« Tâche finie : <title> », 3) or failed (« La tâche « <title> » a échoué », 4), a permission or a question waits for the user (« <Name> attend ta réponse : … », 4), what the brain, a task or a skill drew attention to (its why), a due intention's reminder | its text, with 👍 / 👎 / « pas maintenant » buttons where the platform shows them | its node (`/espace?open=node-<id>`); one with no node, that notification in Settings → Notifications, with why |
 
 Each is pushed once, and not at all while a workspace tab is visible and focused: every open tab
 tells eriphe-core when it comes in front or leaves (`POST /presence`, and every 20 s while in
@@ -4678,35 +4668,33 @@ and takes it there, or opens one, on the workspace's own origin. Push needs a tr
 (see the certificate above); on iPhone and iPad it reaches the installed app only (iOS 16.4 or
 later), while Android and computers receive it in the browser too.
 
-**The brain's notifications** (`notify.go`, `notify_rules.go`, `notify_quiet.go`). The brain has
-four tools: `notify(text, weight 1-5, why, ref)`, `notifications` (what it said, what waits
-for the brief, the feedback, the rules, the quiet hours, the known topics, the settings), `rule` and `setting`. The model writes and weighs
-on the attention scale (5 interrupts, 4 needs the user now, 3 matters today, 2 a glance, 1
-background); the code decides (`decideNotify`, no model), and the notification enters the
-[attention queue](#workspace-web) at its decided weight (outcome `now`, `held` or `never`): from
-weight 4 it is delivered at once (written in the conversation), and only a 5 is pushed to a
-device; a 3 waits for the next breakpoint; a 1 or a 2 for the user's return, the brief. Stored
-outcomes `brief` were rewritten `held` at start.
+**What reaches the user** (`notify.go`, `notify_rules.go`, `notify_quiet.go`). The brain has
+`draw_attention` (node, weight 1-5, why), `notifications` (what was sent, what waits on the graph,
+the feedback, the rules, the quiet hours, the known topics, the settings), `rule` and `setting`.
+The model weighs on the attention scale; the code decides (`decideNotify`, no model) whether an
+item of the [attention queue](#workspace-web) is also sent (outcome `now`), stays on the graph
+(`held`) or is never shown (`never`, a ceiling of 0). A notification row is kept for what is sent
+only.
 
 - **Quiet hours always hold.** The window is a rule (data): for every night, or for the nights
   before a weekday or a weekend day, 4 to 16 hours long; without one, the seed 22:00–08:00. A
-  weight 4 or 5 inside it waits for the user's return (weight 2), unless a topic rule of the user's says "even at night", or it
+  weight 3 to 5 inside it stays on the graph, unless a topic rule of the user's says "even at night", or it
   is the fixed message of a skill the user marked urgent (`urgent`). A weight 5 from the model alone
   never goes through.
   The time zone is the configuration's, or the one set in Settings.
-- **A daily cap** of pushes (weight 5; 4 by default, 0 to 20 in Settings), besides reminders the
-  user asked for in their own words; over it, the next breakpoint (weight 3).
+- **A daily cap** of weight-5 notifications (4 by default, 0 to 20 in Settings), besides what the
+  user asked for in their own words; over it, the graph only.
 - **Topic rules** bound the weight of what is about a node or a key (`project:getout`, which also
   matches `project:getout:prod`) or a kind of key or record alone with its colon (`project:`, `skill:`; a word without one is a
   topic, `mail` is `topic:mail`; the longest match
   wins): a floor raises it, a ceiling lowers it, a ceiling of 0 is never. A turn that read external
-  content may be lowered, never raised: what it notifies never interrupts, waits for the next
-  breakpoint at most, marked as such, and may hold no link.
-- **The answer to a due intention** is pushed through the same decision, question or not, once per
-  wake; a reminder from an intention drawn from external content is held.
-- Every notification is kept (`notifications`) with its why, weight, outcome and reason. What is
-  held is listed for the brain and in Settings, and waits in the attention queue for its release.
-  Feedback (👍, 👎, « pas maintenant », which holds it again for the user's return) is given in Settings or on the push
+  content may be lowered, never raised: what it signals is never sent on its own weight, stays on
+  the graph at 3 at most, marked as such, and may hold no link.
+- **The answer to a due intention** goes through the same decision at weight 5, question or not,
+  once per wake, on the intention's node; a reminder from an intention drawn from external content
+  stays on the graph.
+- Every notification sent is kept (`notifications`) with its why, weight, outcome and reason.
+  Feedback (👍, 👎, « pas maintenant ») is given in Settings or on the push
   itself (`POST /notify/react`, authorised by the notification's own token, which only its push
   carries), and returned to the brain per ref.
 - **Rules are written by the brain only when the user asked in that clean turn** (its `source_ref`
@@ -4725,11 +4713,11 @@ outcomes `brief` were rewritten `held` at start.
   suggestion. The brain sees it in `notifications` and proposes a quiet rule; nothing changes until
   the user approves. Further signals (a Home Assistant sleep sensor, the phone's focus mode) join
   `activitySources`. The same signals give the user's last activity (`lastSeen`, `awaySince`), and
-  `notificationsSince` what was held since then, each with its source, time, why, ref, outcome and
-  feedback: what a brief or a point made on the user's return summarises.
+  `notificationsSince` what was sent since then, each with its source, time, why, ref, outcome and
+  feedback.
 
 - **One topic vocabulary** (`topics.go`). A rule matches what a notification is about (set by
-  the code, or given to `notify`: its node or key), else its record's ref,
+  the code: its node, or a skill's run's key), else its record's ref,
   so labels must not drift: an about is kept by `aboutKey` ([About and names](#about-and-names)),
   on both sides of the match; a record's ref (`skill:<name>`, `intention:<id>`) as written. The
   known topics (rules, notifications of the last 90 days, the nodes running or waiting) are listed in
@@ -4968,9 +4956,9 @@ it.
 occupancy and motion sensors; eriphe-core knows no sensor. The voice line is used only while such
 a channel listens and says a place.
 
-**Where a notification goes: `where_now` and `notify`'s `where`.** `where_now` gives the brain what
+**Where a notification goes: `where_now` and `draw_attention`'s `where`.** `where_now` gives the brain what
 the router sees: each line and whether it reaches the user (and on which device, channel or
-room), the devices as their machines say, the voice's room and the quiet hours. `notify(…, where)`
+room), the devices as their machines say, the voice's room and the quiet hours. `draw_attention(…, where)`
 puts that line first (`routeNote.First`, a closed value); without it the router keeps its order.
 The lines off, the quiet hours and the rules still win, and a tainted turn's `where` is ignored.
 
@@ -4979,8 +4967,8 @@ At start, the signal context's and Home Assistant follower's tables and settings
 `POST /v1/context` is gone.
 
 - **`since(t, kinds?, limit?, include_external?)`** returns one chronological feed since `t` (an
-  RFC3339 time, `YYYY-MM-DD[THH:MM]` in the user's zone, `away`: since the user left before their
-  return, or `last_brief`, from the kv `last_brief` the brief writes on the user's return): tasks (started; turns
+  RFC3339 time, `YYYY-MM-DD[THH:MM]` in the user's zone, or `away`: since the user left before their
+  return): tasks (started; turns
   finished with their receipt's verdict in numbers, waiting, failed, stopped, from the append-only
   `task_log` written where the brain is told), notifications (sent, held, dropped, feedback),
   intentions (due, done, snoozed, cancelled, from `intention_log`), the user's and the brain's
@@ -5179,7 +5167,7 @@ ref (which record: `intention:12`, `skill:<name>`).
 - **A record's about, set by the code**, and one given explicitly wins:
   - **the brain's turn** (`turnAbout`): its node (`brainTurn.node`), else the one entity the
     user's messages name; two named give none, and a clock wake none. What the brain makes in the
-    turn takes it: `notify`, `intend`,
+    turn takes it: `draw_attention`, `intend`,
     `run_task`, a card it proposes;
   - **a maker** (`sourceAbout`): a node (`node:`) gives itself, a task (`task:`) its about;
     notifications and signals of a task take its about, a card raised by a task or a node its

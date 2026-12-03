@@ -37,7 +37,7 @@ func (n notifCard) MsgAt() string {
 }
 
 type notifyPage struct {
-	Recent, Held    []notifCard
+	Recent          []notifCard
 	Rules, Proposed []notifyRule
 	Weekdays        notifyRule // the quiet windows in force
 	Weekend         notifyRule
@@ -56,11 +56,6 @@ func (w *web) notifyPage(open int64) notifyPage {
 	if recent, err := c.recentNotifications(30); err == nil {
 		for _, n := range recent {
 			v.Recent = append(v.Recent, card(n))
-		}
-	}
-	if held, err := c.heldNotifications(); err == nil {
-		for _, n := range held {
-			v.Held = append(v.Held, card(n))
 		}
 	}
 	if rules, err := c.notifyRules(); err == nil {

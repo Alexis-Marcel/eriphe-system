@@ -11,10 +11,10 @@ import (
 	"github.com/Alexis-Marcel/eriphe-system/core/nodefile"
 )
 
-// The attention signal: what a skill's run says deserves the user's
-// attention, as a structured block rather than a prefix in its prose. A
-// skill writes it in its receipt (receipt.go); code checks its form and puts each of its refs in
-// the attention queue (attention.go), with who raised it. Nothing in a
+// The attention signal of a receipt: what a skill's run said deserves the
+// user's attention, as a block of its receipt (receipt.go), before the
+// draw_attention tool. Still read, it goes the one way: each of its refs on its
+// node in the attention queue (attention.go), with who raised it. Nothing in a
 // signal is trusted beyond its form: a ref of a kind not known, or a
 // weight outside 1 to 5, is dropped and logged, never fatal.
 
@@ -35,14 +35,11 @@ const (
 	signalRefMax  = 200
 )
 
-// attentionInstruction tells an assistant how to write its signal, after
-// the receipt's own instruction (receiptInstruction).
-const attentionInstruction = "When something deserves the user's attention, add to the receipt an \"attention\" list, one entry per thing: " +
-	`"attention": [{"refs": ["node:<id>"], "weight": 3, "why": "at most 80 characters, in the user's language", "say": "optional: what Eriphe could tell the user, one sentence in the user's language"}]` + ". " +
-	"refs name the objects it is about, each in one of these forms: node:<id> (the node rises on the graph), card:<id>, task:<id>, or a key kind:slug (project:<name>, pr:<owner>/<repo>#<n>, alert:<id>, person:<slug>…). " +
-	"weight: 5 interrupts the user, 4 needs the user now, 3 matters today, 2 is a glance, 1 is background. " +
-	"Leave refs out when the entry is about your final message itself. " +
-	"Leave the list out when nothing deserves it: the user is then told nothing."
+// attentionInstruction tells a skill's run how to draw the user's
+// attention: the draw_attention tool, on the node where it wrote what deserves it.
+const attentionInstruction = "When something deserves the user's attention, write it in its node (yours when it is about your work), then call draw_attention on that node with its weight: " +
+	"5 is urgent, 4 needs them now, 3 matters today (all three are sent to the user too, outside the quiet hours), 2 is a glance and 1 background (the graph only). " +
+	"One call a thing, on its node. Call none when nothing deserves it: the user is then told nothing, and the graph stays as it is."
 
 // The kinds of records an attention item may be about: kind:id. It may be
 // about a key too (about_key.go): project:<name>, pr:<owner>/<repo>#<n>,
@@ -184,41 +181,77 @@ func cleanSignals(in []attentionSignal, own bool) ([]attentionSignal, []string) 
 	return out, dropped
 }
 
-// attendSignals puts each ref of the signals in the attention queue, from
-// source (skill:<name>, assistant:<name>), about what maker is about (a
-// run's task:<id>; "" for none: sourceAbout); tainted when who wrote them read
-// external content. The dropped are logged. A signal without refs makes
-// no item here: its caller knows what it is about.
-func (c *core) attendSignals(signals []attentionSignal, dropped []string, maker, source string, tainted bool) int {
-	return c.attendSignalsWith(signals, dropped, maker, source, tainted, weightInterrupts, false)
-}
-
-// attendSignalsWith is attendSignals for signals a message carries (a
-// skill's run that is told): their weight is at most the message's, and
-// they are delivered with it when it was. As a notification's, a signal's
-// weight is held to 3 when who wrote it read external content, and to 2
-// in the quiet hours.
-func (c *core) attendSignalsWith(signals []attentionSignal, dropped []string, maker, source string, tainted bool, ceiling int, delivered bool) int {
-	about := c.sourceAbout(maker)
-	if tainted {
-		ceiling = min(ceiling, weightProposal) // external content never interrupts on its own
-	}
-	if !delivered && c.inQuietHours(c.notifyTime()) {
-		ceiling = min(ceiling, weightBrief) // the quiet hours: the user's return
-	}
+// attendSignals puts what a receipt's attention block says in the queue
+// (a skill's run that wrote one: the draw_attention tool is the way now), each on
+// its node: a node's ref on that node, a card's or a task's on the node it
+// waits or works in, anything else (and an entry about the run's message
+// itself) on here, the run's node. One item a node, the heaviest. maker is
+// who wrote it (a run's task:<id>): the user's rules know it by its about.
+// The dropped are logged. It returns how many items entered.
+func (c *core) attendSignals(signals []attentionSignal, dropped []string, maker, here, source string, tainted []string) int {
 	for _, d := range dropped {
 		log.Printf("attention: %s: dropped %s", source, d)
 	}
-	n := 0
+	about := c.sourceAbout(maker)
+	type entry struct {
+		weight   int
+		why, say string
+	}
+	byNode, order := map[string]entry{}, []string{}
 	for _, s := range signals {
+		nodes := []string{}
 		for _, ref := range s.Refs {
-			c.attendHeld(attentionItem{Ref: ref, Weight: min(s.Weight, ceiling), Why: s.Why, Say: s.Say, Source: source, About: about,
-				tainted: tainted, Delivered: delivered})
-			n++
+			if id := c.refNode(ref); id != "" {
+				nodes = append(nodes, id)
+			}
+		}
+		if len(nodes) == 0 {
+			nodes = []string{here}
+		}
+		for _, id := range nodes {
+			if id == "" {
+				continue
+			}
+			was, ok := byNode[id]
+			if !ok {
+				order = append(order, id)
+			}
+			if !ok || s.Weight > was.weight {
+				byNode[id] = entry{s.Weight, cmpOr(s.Why, s.Say), s.Say}
+			}
 		}
 	}
-	if n > 0 {
-		c.attentionNow() // what weighs 4 or 5, in one message
+	n := 0
+	for _, id := range order {
+		e := byNode[id]
+		if _, err := c.signal(signalIn{Node: id, Weight: e.weight, Why: e.why, Say: e.say, Source: source, About: about, Tainted: tainted}); err != nil {
+			log.Printf("attention: %s: %v", source, err)
+			continue
+		}
+		n++
 	}
 	return n
+}
+
+// refNode is the node a ref is about: a node's, the one a card waits in,
+// the one a task works in; "" for any other.
+func (c *core) refNode(ref string) string {
+	r, err := parseRef(ref)
+	if err != nil {
+		return ""
+	}
+	switch r.Kind {
+	case refNode:
+		if c.onGraph(r.ID) {
+			return r.ID
+		}
+	case refCard:
+		id, _ := strconv.ParseInt(r.ID, 10, 64)
+		if x, err := c.card(id); err == nil {
+			return c.liveCardNode(x.Ref)
+		}
+	case refTask:
+		return c.taskNode(r.ID)
+	}
+	return ""
 }

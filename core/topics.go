@@ -69,7 +69,7 @@ func (c *core) knownTopics() []topicView {
 		for rows.Next() {
 			var ref string
 			var n int
-			if rows.Scan(&ref, &n) == nil {
+			if rows.Scan(&ref, &n) == nil && !strings.HasPrefix(ref, refNode+":") { // a node is no topic
 				if t := add(ref); t != nil {
 					t.Uses += n
 				}

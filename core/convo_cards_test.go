@@ -410,8 +410,9 @@ func TestChannelCardConfirm(t *testing.T) {
 	if say != "Je te l'ai mis à confirmer sur ton téléphone." || x.Ref != cardOf(t, c, cardRule, r.ID).Ref {
 		t.Fatalf("say %q, card %+v", say, x)
 	}
-	if n := c.channelCardNote(x); strings.Contains(n.Body["fr"], "facture") || !strings.Contains(n.Body["fr"], "canal sans confiance") {
-		t.Fatalf("note %q", n.Body["fr"])
+	c.signalChannelCard(x)
+	if it := attentionOf(c, cardItemRef(x.ID)); it == nil || strings.Contains(it.Why, "facture") || !strings.Contains(it.Why, "canal sans confiance") || it.Weight != weightBlocksATask {
+		t.Fatalf("item %+v", it)
 	}
 	yes, _ := c.store.addMessageVia(roleUser, "oui", "Home Assistant, Salon", false)
 	c.store.setMsgTaint(int(yes), channelTaint("Home Assistant"))
