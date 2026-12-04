@@ -764,6 +764,7 @@ whatever address it dials) and one client certificate per device.
 | `task_status` | state, the agent's last message (without its receipt), its checked [receipt](#receipts-receiptgo), the pending permission; `wait` blocks until the task needs you |
 | `list_tasks` | recent tasks |
 | `answer_task` | reply to the agent's question (a permission is never the brain's: it is refused); `release` asks the user on a card to release the tools it was lent [held back](#resources). For a task with a node, the reply goes to its node's trace (« Eriphe a répondu : … »), so the user can see and contradict it; display only |
+| `tell_task` | give a task at work a new direction (`task_id`, `text`), the user adding or changing something on the work it does: its agent reads it at its next step and goes on with it, without a stop nor a new task ([Telling a task at work](#telling-a-task-at-work-task_tellgo)); an idle task takes it as its next turn. The line goes to its node's trace (« Nouvelle consigne en cours de route : … ») |
 | `stop_task` | stop the agent |
 | `withdraw_proposal` | withdraw a card the brain made that still waits and the work made obsolete (`ref`): nothing of it runs, nothing is decided for the user; never a task's own ask or start ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
 | `node_settle` | decide on an exception of a work cut in steps that no living task opened (a task settles its own), when woken by `[nœud <id> « title »]`: on a step `accept`, `retry` (with what to fix), `drop` or `replan` (with the `steps` that replace it); on the work, no step, `accept` (more time, or done after a final check that fails), `retry` (the final check again), `replan` (with `steps` to add) or `drop` ([Work in steps](#work-in-steps-node_stepsgo)) |
@@ -1424,7 +1425,7 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   line edit and `node_append` are made on the last version (`ChangeLast`), a line edit refused
   once its line is gone. Each answers what is wrong in the page (`problems`), a `do:` link on a
   tool the task is not lent included. `node_open`
-  opens a child (title, description, body) of its node, or of a node where it works (`parent`); with `steps`, its work cut in steps ([below](#work-in-steps-node_stepsgo)). `node_steps` cuts its work in steps right under its node (or a node where it works), no node in between, and `node_settle` settles the exceptions of the steps it opened. `page_format` gives how a page is written ([below](#the-page-format-tool-page_formatgo)). `progress` adds one line to its trace. A task that follows a skill has
+  opens a child (title, description, body) of its node, or of a node where it works (`parent`); with `steps`, its work cut in steps ([below](#work-in-steps-node_stepsgo)). `node_steps` cuts its work in steps right under its node (or a node where it works), no node in between, `node_tell` gives a step it opened a new direction while that step's agent works ([Telling a task at work](#telling-a-task-at-work-task_tellgo)), and `node_settle` settles the exceptions of the steps it opened. `page_format` gives how a page is written ([below](#the-page-format-tool-page_formatgo)). `progress` adds one line to its trace. A task that follows a skill has
   `skill_propose` too ([Skills improve with use](#skills)). It never starts a task (its steps do), and never
   archives, approves or closes a node (no `node_set`); it sets a node's properties and tags with a
   front matter at the top of the page it writes, folded into the node's (`nodefile.AuthorBody`).
@@ -1484,6 +1485,27 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   wake it: the engine judges it ([below](#work-in-steps-node_stepsgo)); nor a task whose turn ends
   while a work it opened runs: it sleeps until its steps wake it. What Eriphe or the user
   settles for a task (`answer_task`, a release's card) is a line of its node's trace.
+
+## Telling a task at work (`task_tell.go`)
+
+A new direction of the user's on work a task is already doing goes to that task: it takes it at its
+next step and goes on with it, instead of being stopped and replaced by a new task, or waited for
+and then told the opposite. The brain says it with `tell_task`, a task to a step it opened (and
+only those) with `node_tell`. The words go to the task's inbox as a message marked `now`
+(`{"text", "now": true}`), behind a line saying who they come from (`[New direction while you
+work, from Eriphe]`, or `… from the task that opened your step`), and to its node's trace; what
+the brain's turn carries of someone else's words, or the telling task's taint, taints the task told.
+Its device hands it to the agent during its turn when the agent's harness takes a message while it
+works (`Steer`, Claude Code only: device/README.md, Agents), and the turn ends once the agent has
+done with it: one turn, its receipt and checks at its end. Any other agent reads a message only at
+its turn's end: `tell_task` refuses it while it works (wait, or stop it), since a message waiting in
+its inbox would hold back the answers to its permissions behind it. An idle task takes the words as
+its next turn (`answer`); a task not started yet, at its first step; one that is over, never. A
+device reports that it hands such a message (`tells_at_work` in `GET /v1/device`): a task on an
+older one is refused, as for another agent. Its turn ending before its device has the words, the
+task stays running (`reportedFields`): its turn is not judged without them. `node_tell` never
+tells a step whose turn is over: Eriphe judges it on its proof, and a change is a counted retry
+(`node_settle`).
 
 ## Work in steps (`node_steps.go`)
 

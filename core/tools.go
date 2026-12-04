@@ -131,7 +131,7 @@ func newMCPServer(c *core) *mcp.Server {
 		// Release asks the user to release tools lent held back (access_card.go).
 		Release []string `json:"release,omitempty" jsonschema:"tools or accesses the task was lent held back (run_task resources with hold), as their ref there (server.tool): the user is asked on a card, and only their yes authorizes them"`
 	}
-	tool(s, "answer_task", "Answer what a task waits for: reply to its question; with checks, fix its contract's misconfigured checks; with release, ask the user on a card to release the tools it was lent held back.",
+	tool(s, "answer_task", "Answer what a task waits for: reply to its question (a task at work takes a new direction with tell_task); with checks, fix its contract's misconfigured checks; with release, ask the user on a card to release the tools it was lent held back.",
 		func(ctx context.Context, in answerIn) (map[string]string, error) {
 			// What it settles goes to the task's node's trace (task_node.go).
 			reply := func() (string, error) {
@@ -164,6 +164,23 @@ func newMCPServer(c *core) *mcp.Server {
 			}
 			res, err := reply()
 			return map[string]string{"result": res}, err
+		})
+
+	type tellIn struct {
+		TaskID string `json:"task_id"`
+		Text   string `json:"text" jsonschema:"what changes, in the user's words where they are clear: the agent reads it at its next step and goes on with it"`
+	}
+	tool(s, "tell_task", "Give a task at work a new direction: the user adds or changes something on the work it is doing. Its agent reads it at its next step, without stopping, and goes on with it; an idle task takes it as its next turn. Rather than stopping it and launching another, or waiting for its end.",
+		func(ctx context.Context, in tellIn) (map[string]string, error) {
+			res, err := c.tellTask(ctx, in.TaskID, tellFromEriphe, in.Text)
+			if err != nil {
+				return nil, err
+			}
+			for _, why := range c.turnTaint() {
+				c.taskRead(in.TaskID, why) // the turn's words may be someone else's
+			}
+			c.traceTask(in.TaskID, byBrain, fmt.Sprintf(tr(c.userLang(), "tasknode.told"), strings.TrimSpace(in.Text)), c.answerTaint(in.TaskID))
+			return map[string]string{"result": res}, nil
 		})
 
 	tool(s, "stop_task", "Stop a task's agent, when its work is done or must be abandoned.",

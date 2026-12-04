@@ -11,7 +11,10 @@ import (
 
 // claudeCode runs `claude -p` in stream-json mode: one JSON line per user
 // turn on stdin, its events on stdout. Permission requests come back
-// through the device's MCP tool approve (perm.go).
+// through the device's MCP tool approve (perm.go). A message written while
+// it works is read at its next step, in the same turn (add); each message
+// it reads comes back (--replay-user-messages), so the device knows when
+// all are read and the turn is over.
 type claudeCode struct{}
 
 // The files Claude Code reads its configuration from, in the task's run
@@ -61,6 +64,7 @@ func (claudeCode) files(n *device, t *Task) map[string][]byte {
 func (claudeCode) command(n *device, t *Task) ([]string, map[string]string) {
 	spec := t.Spec
 	args := []string{"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--replay-user-messages",
 		"--mcp-config", runPath(claudeMCP), "--strict-mcp-config",
 		"--permission-prompt-tool", "mcp__eriphe_device__approve", "--permission-mode", "default",
 		"--settings", runPath(claudeSettings)}
@@ -129,6 +133,15 @@ type claudeSession struct {
 	// context is the last main-thread API call's prompt size in the turn
 	// (usage.go): what the session's next call reads at least.
 	context int64
+	// sent and read count the messages written to the agent and those it
+	// gave back as read: a result while one is unread is not the turn's
+	// end, the agent goes on with it.
+	sent, read int
+	// added: a message was given during this turn (add).
+	added bool
+	// carry is what the results of a turn that went on add up to, until
+	// its end (mergeResult).
+	carry map[string]any
 }
 
 func (c *claudeSession) send(text string) error {
@@ -141,7 +154,23 @@ func (c *claudeSession) send(text string) error {
 	if _, err := c.stdin.Write(append(msg, '\n')); err != nil {
 		return err
 	}
-	c.busy = true
+	c.busy, c.sent = true, c.sent+1
+	return nil
+}
+
+// add gives the agent a message while it works: it reads it at its next
+// step, and its turn goes on until it has done with it.
+func (c *claudeSession) add(text string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.busy {
+		return errIdle
+	}
+	msg, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}})
+	if _, err := c.stdin.Write(append(msg, '\n')); err != nil {
+		return err
+	}
+	c.sent, c.added = c.sent+1, true
 	return nil
 }
 
@@ -163,6 +192,14 @@ func (c *claudeSession) run(first string, stdout io.Reader) error {
 			t.mu.Unlock()
 		}
 		switch ev["type"] {
+		case "user":
+			// A message of ours it read (--replay-user-messages); a tool's
+			// result is no replay.
+			if replay, _ := ev["isReplay"].(bool); replay {
+				c.mu.Lock()
+				c.read++
+				c.mu.Unlock()
+			}
 		case "stream_event":
 			if text := textDelta(ev); text != "" {
 				t.write(text)
@@ -209,13 +246,77 @@ func (c *claudeSession) run(first string, stdout io.Reader) error {
 				data["auth_error"] = true
 			}
 			c.mu.Lock()
-			c.busy = false
+			// read > 0: this Claude Code gives its messages back; one that
+			// did not would never end the turn.
+			if c.added && c.read > 0 && c.read < c.sent {
+				// A message came too late for this result: the agent takes
+				// it up next, in the same turn for us.
+				c.carry = mergeResult(c.carry, data)
+				c.mu.Unlock()
+				continue
+			}
+			data = mergeResult(c.carry, data)
+			// Even: whatever went amiss in the count stays in this turn.
+			c.carry, c.busy, c.added, c.sent, c.read = nil, false, false, 0, 0
 			c.mu.Unlock()
 			t.emit("turn_end", data)
 			t.setState(stateIdle)
 		}
 	}
 	return err
+}
+
+// mergeResult adds a result to those of the same turn before it: the
+// tokens and the time summed, the rest (its cost, the session's total
+// so far, its subtype and errors) the last one's; the denials of all.
+func mergeResult(before, last map[string]any) map[string]any {
+	if before == nil {
+		return last
+	}
+	out := map[string]any{}
+	for k, v := range last {
+		out[k] = v
+	}
+	if u0, ok := before["usage"].(map[string]any); ok {
+		u := map[string]any{}
+		if u1, ok := last["usage"].(map[string]any); ok {
+			for k, v := range u1 {
+				u[k] = v
+			}
+		}
+		for _, k := range []string{"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"} {
+			u[k] = toInt64(u0[k]) + toInt64(u[k])
+		}
+		if c, ok := last["usage"].(map[string]any); ok && c["context_tokens"] != nil {
+			u["context_tokens"] = c["context_tokens"]
+		}
+		out["usage"] = u
+	}
+	if d := toInt64(before["duration_ms"]) + toInt64(last["duration_ms"]); d > 0 {
+		out["duration_ms"] = d
+	}
+	var denials []any
+	for _, r := range []map[string]any{before, last} {
+		if d, ok := r["denials"].([]any); ok {
+			denials = append(denials, d...)
+		}
+	}
+	if denials != nil {
+		out["denials"] = denials
+	}
+	return out
+}
+
+func toInt64(v any) int64 {
+	switch n := v.(type) {
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	case float64:
+		return int64(n)
+	}
+	return 0
 }
 
 // textDelta is the piece of text a stream_event adds to the agent's answer:

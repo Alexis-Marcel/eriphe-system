@@ -294,7 +294,7 @@ A probe for another system is a `sessionProbe`.
 
 | Call | What |
 |---|---|
-| `GET /v1/device` | OS, CPUs, `memory_bytes`, Docker version, default image, runtimes, labels (`-labels gpu`), `volumes`, `folders` (the shared folders: `{id, name, access, missing, problem, program}`, never a path; see Folders it cannot use), `images` (up to 50 local `repo:tag`), `agents_ready` (the runtimes whose agent is unpacked, see Agents), active tasks, `wake` (its network card, see Waking the machine), `syncthing` (its Syncthing's `device_id`, see Copies) |
+| `GET /v1/device` | OS, CPUs, `memory_bytes`, Docker version, default image, runtimes, labels (`-labels gpu`), `volumes`, `folders` (the shared folders: `{id, name, access, missing, problem, program}`, never a path; see Folders it cannot use), `images` (up to 50 local `repo:tag`), `agents_ready` (the runtimes whose agent is unpacked, see Agents), `tells_at_work` (it hands a `now` message to an agent at work, see Runtimes), active tasks, `wake` (its network card, see Waking the machine), `syncthing` (its Syncthing's `device_id`, see Copies) |
 | `GET /v1/shares` | the folders shared on this machine: `{folders: [{id, name, access, missing, problem, program}]}`, never a path (see Shares) |
 | `DELETE /v1/shares/{id}` | take a folder off the list (eriphe-core may restrict, never add); the tasks holding it are stopped |
 | `POST /v1/shares/{id}/files` | the files of a shared folder (or, with `copy`, of the copy kept here), held to the folder: `{op: list\|search\|read\|write\|update\|move\|delete, path, to?, query?, content?, expect?, copy?}`; see Files of a folder |
@@ -534,7 +534,13 @@ inbox. The device injects the agent of `claude-code`, `opencode`, `codex` and `v
 
 - `claude-code` (`runtime_claude.go`): `claude -p` in stream-json mode. Permission requests go
   through an MCP tool served by the device (`approve`, on `/perm/{id}/mcp`). The session id is
-  Claude Code's, resumed with `--resume`.
+  Claude Code's, resumed with `--resume`. A message of the inbox marked `now` (eriphe-core's
+  `tell_task`) is written to it during its turn: Claude Code reads it at its next step. With
+  `--replay-user-messages` it gives back each message it reads; a result while a message is unread
+  is not the turn's end (it goes on with it): one `turn_end` once all are read, the tokens and
+  time of its results summed, the cost the last one's (the session's total). Another runtime
+  gets such a message at its turn's end, as any (`adder` in `runtime.go`); a `message_added`
+  event marks one handed during a turn.
   Its MCP servers (with the task's secret), its settings and the system prompt it appends are
   files, never arguments: a command line is any local user's to read (`ps`). The device writes
   them to `<root>/tasks/<id>/run` (0700, files 0600), mounts it read-only at `/run/eriphe`, passes

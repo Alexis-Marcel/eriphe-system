@@ -33,7 +33,7 @@ type assignment struct {
 
 type inboxItem struct {
 	Seq  int            `json:"seq"`
-	Kind string         `json:"kind"` // message or permission
+	Kind string         `json:"kind"` // message (now: for an agent at work) or permission
 	Data map[string]any `json:"data"`
 }
 
@@ -297,6 +297,21 @@ func (n *device) deliver(t *Task) {
 			}
 		case "message":
 			text, _ := it.Data["text"].(string)
+			// now: a message for an agent at work, which it reads at its
+			// next step if its session takes one (adder); else, or once its
+			// turn is over, it waits for the turn's end as any message.
+			if now, _ := it.Data["now"].(bool); now && run != nil {
+				if a, ok := run.(adder); ok && t.state() != stateIdle {
+					err := a.add(text)
+					if err == nil {
+						t.emit("message_added", map[string]any{"text": text})
+						break
+					}
+					if !errors.Is(err, errIdle) {
+						return
+					}
+				}
+			}
 			if run == nil || t.state() != stateIdle || t.busyFinishing() {
 				return // the agent is busy: later
 			}

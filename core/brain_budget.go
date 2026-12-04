@@ -75,7 +75,7 @@ var brainToolClass = map[string]string{
 	"node_read": budgetRead, "page_format": budgetRead, "notifications": budgetRead,
 	"where_now": budgetRead, "since": budgetRead,
 	// Routing and launching: the way out of a refusal.
-	"run_task": budgetRoute, "answer_task": budgetRoute, "stop_task": budgetRoute, "node_open": budgetRoute,
+	"run_task": budgetRoute, "answer_task": budgetRoute, "tell_task": budgetRoute, "stop_task": budgetRoute, "node_open": budgetRoute,
 	"node_show": budgetRoute, "turn_home": budgetRoute, "node_settle": budgetRoute, "withdraw_proposal": budgetRoute,
 	// Writes.
 	"node_write": budgetWrite, "node_edit": budgetWrite,

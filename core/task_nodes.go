@@ -58,7 +58,7 @@ const (
 // skill_propose is only a task's that follows a skill (skill_propose.go),
 // since only a skill's run's (since.go), the skills' and monitors' tools
 // only a task's that makes skills (skill_maker.go).
-var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "node_settle", "progress", "draw_attention", "page_format", "skill_propose", "since",
+var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "node_settle", "node_tell", "progress", "draw_attention", "page_format", "skill_propose", "since",
 	"list_skills", "read_skill", "skill_runs", "monitors", "write_skill", "write_monitor", "try_monitor"}
 
 // taskNodesTools are its tools as the task's agent names them: allowed in
@@ -267,6 +267,18 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 		})
 	tool(s, "node_settle", "Decide on an exception of the steps you opened, when a message « [Tes étapes, …] » wakes you. On a step: accept (its work holds though its proof failed; never failed checks), retry saying what to fix (2 at most), drop (with the steps after it), or replan (steps in place of it and those after it). On the work (no step): accept gives it more time or holds it done, retry runs its final check again, replan adds steps, drop stops it.",
 		func(ctx context.Context, in settleIn) (map[string]any, error) { return c.taskSettle(ctx, w, in) })
+	type tellIn struct {
+		Step string `json:"step" jsonschema:"the step's node, one of the steps you opened"`
+		Text string `json:"text" jsonschema:"what changes: its agent reads it at its next step and goes on with it"`
+	}
+	tool(s, "node_tell", "Give a step you opened (node_steps) a new direction while its agent works: it reads it at its next step, without stopping, and goes on with it. Rather than waiting for its end to retry it, when the work asks for a change (the user's new wish, what another step found).",
+		func(ctx context.Context, in tellIn) (map[string]any, error) {
+			res, err := c.tellStep(ctx, w, in.Step, in.Text)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"note": res}, nil
+		})
 	tool(s, "progress", "Say where your work is, in one line the user reads (« Trois articles lus sur dix »): it goes to your node's trace.",
 		func(ctx context.Context, in progressIn) (map[string]any, error) {
 			text := oneLine(in.Text)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -31,6 +32,19 @@ type session interface {
 	// stop interrupts the agent's turn and closes its input.
 	stop()
 }
+
+// An adder is a session whose agent takes a message while it works: it
+// reads it at its next step, within the same turn, and the turn ends once
+// it has done with it (Claude Code's stream-json). eriphe-core's "now"
+// messages (sync.go): a session that is no adder gets them at the end of
+// its turn, as any message.
+type adder interface {
+	// add gives the agent a message during its turn: errIdle when no turn
+	// runs, the message then starts one (send).
+	add(text string) error
+}
+
+var errIdle = errors.New("the agent is not at work: send it a turn")
 
 // A fileRuntime hands its agent files as well as a command line: what the
 // command line must not carry, since every user of the machine sees it (ps,
