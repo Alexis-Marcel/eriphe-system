@@ -86,7 +86,10 @@ func parseInfo(n DeviceRow) deviceInfo {
 
 // waitingError means no online device can run a task now, but a registered
 // one could by what it last reported: the task can wait for it.
-type waitingError struct{ reason string }
+type waitingError struct {
+	reason  string
+	offline []string // the devices it waits for, which may be woken (wake.go)
+}
 
 func (e *waitingError) Error() string { return e.reason }
 
@@ -159,14 +162,14 @@ func schedule(devices []DeviceRow, want string, p placement, active func(string)
 			}
 		}
 		if len(offline) > 0 {
-			return "", &waitingError{fmt.Sprintf("waiting for the folders to be up to date on a machine that can run %s (%s)", free, strings.Join(offline, ", "))}
+			return "", &waitingError{fmt.Sprintf("waiting for the folders to be up to date on a machine that can run %s (%s)", free, strings.Join(offline, ", ")), offline}
 		}
 	}
 	switch {
 	case best != "":
 		return best, nil
 	case len(offline) > 0:
-		return "", &waitingError{fmt.Sprintf("waiting for a device that can run %s (offline: %s)", p, strings.Join(offline, ", "))}
+		return "", &waitingError{fmt.Sprintf("waiting for a device that can run %s (offline: %s)", p, strings.Join(offline, ", ")), offline}
 	}
 	return "", fmt.Errorf("no device can run %s", p)
 }

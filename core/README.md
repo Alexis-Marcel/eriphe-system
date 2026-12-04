@@ -3464,10 +3464,15 @@ be on the same network as the machine that stays on. On a Windows or Mac home, w
 that stays on runs its device in WSL behind NAT, or as a macOS LaunchAgent held off the LAN, the
 packets may not leave it (not checked).
 
-The scheduler wakes a device by itself: when a task waits for a device (`placePending`) and the
-device its folders are on is off, may be woken and reported its card, eriphe-core wakes it, in the
-background, at most once per 15 minutes per device (`last_auto`), and logs it ("task t-… waits for
-pc, which is off: waking it").
+The scheduler wakes a device by itself (`wakeFor`), when a task can only run on devices that are
+off: when no device that is on can run it (`placePending`: its agent `needs` a label only they
+carry, such as `gpu`, its runtime, or its folders are there), eriphe-core wakes the first of them
+that may be woken and reported its card. A task given a device by hand (`device` of `run_task`)
+that is off waits on it, pinned, and that device is woken, if it may be (otherwise `run_task`
+refuses it, as before); one held for the user's yes wakes it at the yes. A device that is on but
+less fit (`prefers`) is still taken: nothing is woken while a device that is on can run the task.
+At most once per 15 minutes per device (`last_auto`), in the background, and logged ("task t-…
+waits for pc, which is off: waking it"). `list_devices` marks such a device `wakeable`.
 
 ## Task API (bearer token)
 

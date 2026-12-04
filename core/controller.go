@@ -266,7 +266,7 @@ func (c *core) placePending() {
 		}
 		var waiting *waitingError
 		if errors.As(err, &waiting) {
-			c.wakeFor(t) // the device it needs, if it may be woken (wake.go)
+			c.wakeFor(t, waiting.offline) // one it waits for, if it may be woken (wake.go)
 			if waiting.reason != t.PendingReason {
 				c.store.updateTask(t.ID, map[string]any{"pending_reason": waiting.reason})
 			}
@@ -433,6 +433,14 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 	if errors.As(err, &waiting) {
 		name, err = "", nil
 	}
+	// Given a device that is off, which Eriphe may wake and which could run
+	// it: the task waits there, and it is woken (wake.go).
+	if err != nil && r.Device != "" {
+		if i := slices.IndexFunc(ready, func(n DeviceRow) bool { return n.Name == r.Device }); i >= 0 && p.fits(ready[i]) && c.wakeable(ready[i]) {
+			name, err = r.Device, nil
+			waiting = &waitingError{fmt.Sprintf("waiting for device %s, which is off: waking it", r.Device), []string{r.Device}}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -491,6 +499,9 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		if err := c.store.setContract(t.ID, r.Contract); err != nil {
 			return nil, err
 		}
+	}
+	if waiting != nil && name != "" && t.Desired != desiredHeld {
+		c.wakeFor(t, waiting.offline) // else once the user says yes (task_start.go)
 	}
 	if name != "" {
 		c.logPlaced(t, name) // its access log (device_access.go)

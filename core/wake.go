@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,8 +32,9 @@ import (
 // Only on the home network: a magic packet is a broadcast, which no router
 // carries to another network.
 //
-// The scheduler wakes the device a task waits for, when the task needs it
-// (its folders are there): wakeFor, once per wakeBackoff and device.
+// The scheduler wakes a device a task waits for, when no device that is on
+// can run it, or when the task was given that device: wakeFor, once per
+// wakeBackoff and device.
 
 func init() {
 	extraSchema = append(extraSchema, `
@@ -232,35 +234,36 @@ func (c *core) wake(ctx context.Context, name string) ([]string, error) {
 	return via, nil
 }
 
-// wakeFor is the scheduler's hook (placePending): a task waits for a device;
-// if it needs one device, the one its folders are on, and that device is
-// off, may be woken and was not woken for a task within wakeBackoff, it is
-// woken, in the background.
-func (c *core) wakeFor(t *TaskRow) {
-	if t.Folders == "" {
-		return
-	}
-	_, machine, err := c.folderGrant(splitNames(t.Folders))
-	if err != nil || machine == "" {
-		return
-	}
+// wakeFor is the scheduler's hook: a task waits for devices that are off,
+// the only ones that can run it (placePending: their labels, their runtime,
+// its folders), or the one it was given by hand (startTask). The first of
+// them the user lets Eriphe wake, that reported its card, is woken in the
+// background, unless it was woken for a task within wakeBackoff.
+func (c *core) wakeFor(t *TaskRow, offline []string) {
 	devices, err := c.store.devices()
 	if err != nil {
 		return
 	}
-	for _, n := range devices {
-		if n.Name != machine {
+	for _, name := range offline {
+		i := slices.IndexFunc(devices, func(n DeviceRow) bool { return n.Name == name })
+		if i < 0 || !c.wakeable(devices[i]) {
 			continue
 		}
-		if n.Online || n.Suspended || len(deviceWakeInfo(n).MACs) == 0 || !c.store.wakeAutoDue(machine, time.Now()) {
-			return
+		if !c.store.wakeAutoDue(name, time.Now()) {
+			return // woken lately: it may be on its way
 		}
-		log.Printf("task %s waits for %s, which is off: waking it", t.ID, machine)
+		log.Printf("task %s waits for %s, which is off: waking it", t.ID, name)
 		go func() {
-			if _, err := c.wake(context.Background(), machine); err != nil {
-				log.Printf("wake %s for task %s: %v", machine, t.ID, err)
+			if _, err := c.wake(context.Background(), name); err != nil {
+				log.Printf("wake %s for task %s: %v", name, t.ID, err)
 			}
 		}()
 		return
 	}
+}
+
+// wakeable says whether Eriphe may wake a device for a task: it is off, its
+// access is not cut, it reported its card and the user allows it.
+func (c *core) wakeable(n DeviceRow) bool {
+	return !n.Online && !n.Suspended && len(deviceWakeInfo(n).MACs) > 0 && c.store.wakeAllowed(n.Name)
 }
