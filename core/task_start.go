@@ -242,6 +242,8 @@ func (c *core) decideTaskStart(id int64, approve bool) error {
 	log.Printf("task %s: start approved by the user", s.TaskID)
 	if t, err := c.store.task(s.TaskID); err == nil && t.Device == "" {
 		c.placePending()
+	} else if err == nil {
+		c.wakeFor(t, []string{t.Device}) // given a device that is off (wake.go)
 	}
 	c.bump()
 	return nil

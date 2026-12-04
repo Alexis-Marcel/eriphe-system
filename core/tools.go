@@ -36,11 +36,12 @@ func newMCPServer(c *core) *mcp.Server {
 			return map[string]any{"agents": agents}, err
 		})
 
-	tool(s, "list_devices", "Machines that can run tasks: online or not (asleep: away but it comes back by itself), CPUs, memory, labels, runtimes, folders (volumes) and images they offer, active tasks.",
+	tool(s, "list_devices", "Machines that can run tasks: online or not (asleep: away but it comes back by itself; wakeable: off, but Eriphe wakes it for a task given it, or that only it can run), CPUs, memory, labels, runtimes, folders (volumes) and images they offer, active tasks.",
 		func(ctx context.Context, _ struct{}) (map[string]any, error) {
 			devices, err := c.store.devices()
 			for i := range devices {
 				devices[i].Asleep = c.asleep(devices[i])
+				devices[i].Wakeable = c.wakeable(devices[i])
 			}
 			return map[string]any{"devices": devices}, err
 		})

@@ -28,7 +28,7 @@ type launchRequest struct {
 	Node      string        `json:"node,omitempty" jsonschema:"the node it works in, the page of what it is for: it writes its result there, and opens a child itself for a result of its own; empty for this turn's node"`
 	Resources []ResourceRef `json:"resources,omitempty" jsonschema:"what it is lent: only what it needs, the least access; given, they replace the skill's"`
 	Agent     string        `json:"agent,omitempty" jsonschema:"from list_agents; empty for the skill's model, else the default"`
-	Device    string        `json:"device,omitempty" jsonschema:"empty: the scheduler chooses"`
+	Device    string        `json:"device,omitempty" jsonschema:"empty: the scheduler chooses; a device that is off and wakeable is woken for it"`
 	// MakeSkills: the task writes the user's skills and monitors
 	// (skill_maker.go).
 	MakeSkills bool `json:"make_skills,omitempty" jsonschema:"true for a task that creates or changes the user's skills or monitors: it gets their tools (read them and their runs, try a monitor, propose them on cards); never otherwise"`

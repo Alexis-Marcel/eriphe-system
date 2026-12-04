@@ -51,6 +51,8 @@ type DeviceRow struct {
 	// Asleep: away, but it comes back by itself (device_sleep.go). Not
 	// stored: set where it is shown.
 	Asleep bool `json:"asleep,omitempty"`
+	// Wakeable: off, and Eriphe may wake it (wake.go); list_devices only.
+	Wakeable bool `json:"wakeable,omitempty"`
 }
 
 type TaskRow struct {

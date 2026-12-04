@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,7 +22,7 @@ import (
 
 const (
 	testMAC     = "00:00:5e:00:53:01" // RFC 7042's documentation range
-	pcWakeInfo  = `{"runtimes":["claude-code"],"os":"linux","install":"windows","folders":[{"id":"c1","name":"Clients","access":"read"}],"wake":{"macs":["00:00:5e:00:53:01"],"broadcast":"192.0.2.255"}}`
+	pcWakeInfo  = `{"runtimes":["claude-code"],"labels":["gpu"],"os":"linux","install":"windows","folders":[{"id":"c1","name":"Clients","access":"read"}],"wake":{"macs":["00:00:5e:00:53:01"],"broadcast":"192.0.2.255"}}`
 	nasWakeInfo = `{"runtimes":["claude-code"],"always_on":true}`
 )
 
@@ -50,9 +51,12 @@ func wakeCore(t *testing.T) (*core, *Store, func() []wakeInfo) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	secret := filepath.Join(t.TempDir(), "claude")
+	os.WriteFile(secret, []byte("tok"), 0o600)
 	c := newCore(&Config{User: "Sam", DefaultAgent: "small",
-		Providers: map[string]Provider{"p": {Kind: "claude-subscription", Secret: "/nonexistent"}},
-		Agents:    map[string]Agent{"small": {Runtime: "claude-code", Provider: "p"}}}, store)
+		Providers: map[string]Provider{"p": {Kind: "claude-subscription", Secret: secret}},
+		Agents: map[string]Agent{"small": {Runtime: "claude-code", Provider: "p"},
+			"render": {Runtime: "claude-code", Provider: "p", Needs: []string{"gpu"}}}}, store)
 	store.registerDevice("pc", hashSecret("x"))
 	store.setDeviceStatus("pc", true, []byte(pcWakeInfo))
 	store.setDeviceStatus("pc", false, nil)
@@ -169,31 +173,89 @@ func TestWakeForWaitingTask(t *testing.T) {
 	task := &TaskRow{ID: "t-wait", Agent: "small", Runtime: "claude-code", Prompt: "Sort the invoices", State: statePending, Folders: "Clients"}
 	store.insertTask(task)
 
-	c.wakeFor(task)
+	c.placePending()
 	time.Sleep(50 * time.Millisecond)
-	if len(*here) != 0 {
+	if len(*here) != 0 || len(relayed()) != 0 {
 		t.Fatal("woken without the user's leave")
 	}
 	store.setWakeAllowed("pc", true)
-	c.placePending() // the task waits for pc: it is woken
+	c.placePending() // the task waits for pc, where its folders are: it is woken
 	waitUntil(t, func() bool { return len(relayed()) == 1 })
 	c.placePending() // within the back-off: not again
-	c.wakeFor(task)
 	time.Sleep(100 * time.Millisecond)
 	if len(relayed()) != 1 {
 		t.Fatalf("woken again within the back-off: %d", len(relayed()))
 	}
 	// After the back-off, once more.
 	store.db.Exec(`UPDATE device_wake SET last_auto = ? WHERE name = 'pc'`, time.Now().Add(-wakeBackoff-time.Minute).Unix())
-	c.wakeFor(task)
+	c.placePending()
 	waitUntil(t, func() bool { return len(relayed()) == 2 })
-	// A task that needs no device of its own wakes nothing.
-	store.db.Exec(`UPDATE device_wake SET last_auto = 0 WHERE name = 'pc'`)
-	c.wakeFor(&TaskRow{ID: "t-any", Agent: "small"})
-	time.Sleep(100 * time.Millisecond)
-	if len(relayed()) != 2 {
-		t.Fatal("a task without folders woke a device")
+}
+
+// A task whose agent needs what only a device that is off has (a GPU)
+// wakes it; one a device that is on can run wakes nothing.
+func TestWakeForLabel(t *testing.T) {
+	c, store, relayed := wakeCore(t)
+	fakeWakeHere(t)
+	store.setWakeAllowed("pc", true)
+	ctx := context.Background()
+
+	any, err := c.startTask(ctx, "memory", runRequest{Prompt: "Sum the column"}, deviceTaskSpec{})
+	if err != nil || any.Device != "nas" {
+		t.Fatalf("a task the NAS can run: %+v, %v", any, err)
 	}
+	c.placePending()
+	time.Sleep(100 * time.Millisecond)
+	if len(relayed()) != 0 {
+		t.Fatal("a task the NAS runs woke the PC")
+	}
+	gpu, err := c.startTask(ctx, "memory", runRequest{Prompt: "Encode the video", Agent: "render"}, deviceTaskSpec{})
+	if err != nil || gpu.Device != "" || !strings.Contains(gpu.PendingReason, "pc") {
+		t.Fatalf("a task that needs the GPU: %+v, %v", gpu, err)
+	}
+	c.placePending()
+	waitUntil(t, func() bool { return len(relayed()) == 1 })
+}
+
+// A task given a device that is off waits on it, and it is woken, if
+// Eriphe may wake it; else it is refused, as before. Held for the user's
+// yes, it wakes nothing until the yes.
+func TestWakeForPinnedTask(t *testing.T) {
+	c, store, relayed := wakeCore(t)
+	fakeWakeHere(t)
+	ctx := context.Background()
+
+	if _, err := c.startTask(ctx, "memory", runRequest{Prompt: "Encode the video", Device: "pc"}, deviceTaskSpec{}); err == nil || !strings.Contains(err.Error(), "offline") {
+		t.Fatalf("a device off that may not be woken: %v", err)
+	}
+	store.setWakeAllowed("pc", true)
+	task, err := c.startTask(ctx, "memory", runRequest{Prompt: "Encode the video", Device: "pc"}, deviceTaskSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Device != "pc" || !task.Pinned || task.State != statePending || !strings.Contains(task.PendingReason, "waking it") {
+		t.Fatalf("task %+v", task)
+	}
+	waitUntil(t, func() bool { return len(relayed()) == 1 })
+
+	// Held: woken at the yes, not before.
+	store.db.Exec(`UPDATE device_wake SET last_auto = 0 WHERE name = 'pc'`)
+	held := &TaskRow{ID: "t-held", Device: "pc", Agent: "small", Runtime: "claude-code", Prompt: "x", State: statePending, Desired: desiredHeld, Pinned: true}
+	store.insertTask(held)
+	c.placePending()
+	time.Sleep(100 * time.Millisecond)
+	if len(relayed()) != 1 {
+		t.Fatal("a held task woke its device")
+	}
+	res, err := store.db.Exec(`INSERT INTO task_starts (task_id, needs, state, created) VALUES (?, '[]', ?, ?)`, "t-held", startProposed, time.Now().Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	if err := c.decideTaskStart(id, true); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool { return len(relayed()) == 2 })
 }
 
 // Settings → Devices → pc: the switch, "Wake now" and whether it came back.
