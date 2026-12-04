@@ -379,6 +379,9 @@ func (n *device) handleDevice(w http.ResponseWriter, r *http.Request) {
 		"update": n.upd.info(),
 		// The agents unpacked here: a task of theirs starts at once (inject.go).
 		"agents_ready": n.agents.readyRuntimes(),
+		// It hands a "now" message to an agent at work (sync.go): an older
+		// device would hold it, and the answers behind it, until its turn ends.
+		"tells_at_work": true,
 		// A model server eriphe-core may reach through the tunnel (model.go).
 		"model_server": n.opt.modelServer != "",
 		// Its Syncthing's device ID, for the copies of shared folders (syncthing.go).

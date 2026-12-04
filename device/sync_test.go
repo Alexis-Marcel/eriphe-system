@@ -500,3 +500,75 @@ func TestNoTasksWithoutEngine(t *testing.T) {
 	waitFor(t, func() bool { return task.state() == stateIdle })
 	n.stopContainer(task)
 }
+
+// addSession is an agent that takes a message while it works (adder).
+type addSession struct {
+	fakeSession
+	added []string
+	busy  bool
+}
+
+func (s *addSession) add(text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.busy {
+		return errIdle
+	}
+	s.added = append(s.added, text)
+	return nil
+}
+
+// A "now" message reaches an agent at work at once when it takes one; one
+// that does not, or an agent whose turn just ended, gets it as a new turn
+// once idle, as any message.
+func TestDeliverNow(t *testing.T) {
+	n := newDevice(options{root: t.TempDir()})
+	run := &addSession{busy: true}
+	os.MkdirAll(n.taskDir("t-1"), 0o700)
+	task := &Task{ID: "t-1", State: stateRunning, dir: n.taskDir("t-1"), perms: map[string]*permission{}, run: run}
+	task.inbox = []inboxItem{{Seq: 1, Kind: "message", Data: map[string]any{"text": "menus in English too", "now": true}}}
+	n.deliver(task)
+	if !slices.Equal(run.added, []string{"menus in English too"}) || len(run.sent) != 0 || task.delivered != 1 || task.state() != stateRunning {
+		t.Fatalf("added %v, sent %v, delivered %d, state %s", run.added, run.sent, task.delivered, task.state())
+	}
+	if len(eventsOf(task, "message_added")) != 1 {
+		t.Error("no message_added event")
+	}
+
+	// Waiting for a permission, it still takes it.
+	task.State = stateWaitingPermission
+	task.inbox = append(task.inbox, inboxItem{Seq: 2, Kind: "message", Data: map[string]any{"text": "and a pause menu", "now": true}})
+	n.deliver(task)
+	if len(run.added) != 2 || task.delivered != 2 {
+		t.Fatalf("while waiting for a permission: added %v, delivered %d", run.added, task.delivered)
+	}
+
+	// Its turn just ended (the session no longer busy, the device not yet
+	// idle): it waits, then starts the next turn.
+	run.busy = false
+	task.State = stateRunning
+	task.inbox = append(task.inbox, inboxItem{Seq: 3, Kind: "message", Data: map[string]any{"text": "late", "now": true}})
+	n.deliver(task)
+	if task.delivered != 2 || len(run.sent) != 0 {
+		t.Fatalf("a message given to an agent between turns: delivered %d, sent %v", task.delivered, run.sent)
+	}
+	task.State = stateIdle
+	n.deliver(task)
+	if !slices.Equal(run.sent, []string{"late"}) || task.delivered != 3 || task.state() != stateRunning {
+		t.Fatalf("sent %v, delivered %d, state %s", run.sent, task.delivered, task.state())
+	}
+
+	// An agent that takes no message while it works gets it at its turn's end.
+	plain := &fakeSession{}
+	other := &Task{ID: "t-2", State: stateRunning, dir: n.taskDir("t-1"), perms: map[string]*permission{}, run: plain,
+		inbox: []inboxItem{{Seq: 1, Kind: "message", Data: map[string]any{"text": "more", "now": true}}}}
+	n.deliver(other)
+	if other.delivered != 0 || len(plain.sent) != 0 {
+		t.Fatalf("delivered %d to an agent at work that takes none", other.delivered)
+	}
+	other.State = stateIdle
+	n.deliver(other)
+	if !slices.Equal(plain.sent, []string{"more"}) {
+		t.Fatalf("sent %v", plain.sent)
+	}
+}

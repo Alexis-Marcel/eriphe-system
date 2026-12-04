@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -273,3 +274,108 @@ func TestReportDraft(t *testing.T) {
 		t.Errorf("the text's report = %+v", got[2])
 	}
 }
+
+// Claude Code gives back each message it reads (--replay-user-messages).
+func TestClaudeReplayFlag(t *testing.T) {
+	n := newDevice(options{callbackURL: "http://eriphe-device:8790"})
+	if args, _ := (claudeCode{}).command(n, &Task{ID: "t-1"}); !slices.Contains(args, "--replay-user-messages") {
+		t.Fatalf("args %v", args)
+	}
+}
+
+// A message added while the agent works is read at its next step: the
+// turn ends once, after it. One that comes as a result is written is read
+// in the turn Claude Code starts for it, the same turn for eriphe-core:
+// one turn_end, the tokens of both summed, the cost the last one's.
+func TestClaudeAdd(t *testing.T) {
+	const (
+		replay = `{"type":"user","message":{"role":"user","content":"x"},"isReplay":true,"session_id":"s-1"}` + "\n"
+		tool   = `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"one"}]},"session_id":"s-1"}` + "\n"
+	)
+	result := func(out int, cost float64) string {
+		return fmt.Sprintf(`{"type":"result","subtype":"success","result":"ok","session_id":"s-1","duration_ms":1000,"total_cost_usd":%v,`+
+			`"usage":{"input_tokens":1,"output_tokens":%d,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}`+"\n", cost, out)
+	}
+	var written []string
+	var wmu sync.Mutex
+	stdin := nopCloser{writerFunc(func(p []byte) (int, error) {
+		wmu.Lock()
+		defer wmu.Unlock()
+		written = append(written, string(p))
+		return len(p), nil
+	})}
+	task := &Task{ID: "t-1", State: stateRunning, perms: map[string]*permission{}}
+	agentOut, fromAgent := io.Pipe()
+	s := claudeCode{}.attach(task, stdin)
+	a := s.(adder)
+	done := make(chan error, 1)
+	go func() { done <- s.run("Run three commands", agentOut) }()
+	waitFor(t, func() bool { wmu.Lock(); defer wmu.Unlock(); return len(written) == 1 })
+
+	// Read at its next step.
+	fromAgent.Write([]byte(replay + tool))
+	if err := a.add("Also run echo extra"); err != nil {
+		t.Fatal(err)
+	}
+	fromAgent.Write([]byte(replay + tool + result(300, 0.04)))
+	waitFor(t, func() bool { return len(eventsOf(task, "turn_end")) == 1 })
+
+	// Idle: it takes a turn, not an addition.
+	if err := a.add("late"); !errors.Is(err, errIdle) {
+		t.Fatalf("add to an idle agent: %v", err)
+	}
+
+	// Added as the result is written: the turn goes on with it.
+	if err := s.send("Second job"); err != nil {
+		t.Fatal(err)
+	}
+	task.setState(stateRunning) // as deliver does
+	fromAgent.Write([]byte(replay))
+	if err := a.add("one more thing"); err != nil {
+		t.Fatal(err)
+	}
+	fromAgent.Write([]byte(result(100, 0.05)))
+	time.Sleep(50 * time.Millisecond)
+	if n := len(eventsOf(task, "turn_end")); n != 1 {
+		t.Fatalf("the turn ended with a message unread: %d turn ends", n)
+	}
+	if task.state() == stateIdle {
+		t.Fatal("idle with a message unread")
+	}
+	fromAgent.Write([]byte(replay + result(20, 0.06)))
+	fromAgent.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	ends := eventsOf(task, "turn_end")
+	if len(ends) != 2 {
+		t.Fatalf("turn ends %v", ends)
+	}
+	end := ends[1].Data
+	u, _ := end["usage"].(map[string]any)
+	if u["output_tokens"] != int64(120) || u["input_tokens"] != int64(2) || end["cost_usd"] != 0.06 || end["duration_ms"] != int64(2000) {
+		t.Errorf("merged turn_end = %v", end)
+	}
+}
+
+// A Claude Code that gives no message back still ends its turns.
+func TestClaudeAddNoReplay(t *testing.T) {
+	task := &Task{ID: "t-1", State: stateRunning, perms: map[string]*permission{}}
+	agentOut, fromAgent := io.Pipe()
+	s := claudeCode{}.attach(task, nopCloser{io.Discard})
+	done := make(chan error, 1)
+	go func() { done <- s.run("hello", agentOut) }()
+	waitFor(t, func() bool { return s.(adder).add("more") == nil })
+	fromAgent.Write([]byte(lineResult + "\n"))
+	fromAgent.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(eventsOf(task, "turn_end")) != 1 {
+		t.Fatal("the turn never ended")
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }

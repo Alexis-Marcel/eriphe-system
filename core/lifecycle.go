@@ -253,15 +253,16 @@ func (c *core) handleReport(w http.ResponseWriter, r *http.Request) {
 }
 
 // reportedFields are what a report changes of its task: its session, and
-// its state unless it has ended. A task answered by eriphe-core stays
-// running until the device has the answer.
+// its state unless it has ended. A task answered or told by eriphe-core
+// stays running until the device has the words (told while it waited for a
+// permission too: task_tell.go), so its turn is not judged without them.
 func (c *core) reportedFields(t *TaskRow, in deviceReport) map[string]any {
 	fields := map[string]any{}
 	if in.SessionID != "" && in.SessionID != t.SessionID {
 		fields["session_id"] = in.SessionID
 	}
 	state := in.State
-	if state == stateIdle && t.State == stateRunning && c.hasUndelivered(t.ID) {
+	if state == stateIdle && (t.State == stateRunning || t.State == stateWaitingPermission) && c.hasUndelivered(t.ID) {
 		state = stateRunning
 	}
 	if state != "" && state != t.State && !finished(t.State) {

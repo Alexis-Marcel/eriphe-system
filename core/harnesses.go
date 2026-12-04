@@ -36,6 +36,7 @@ type harness struct {
 	Skills            string // how it takes the user's skills: skills*
 	ModelServer       bool   // reaches a self-hosted model server by its address (Task.ModelEndpoint)
 	EffortEnv         string // the variable that sets how hard it thinks (low, medium, high); "" when none does
+	Steer             bool   // takes a message while it works, at its next step (task_tell.go)
 }
 
 // harnesses by runtime. MCP for codex and opencode, and their standing
@@ -43,10 +44,11 @@ type harness struct {
 // release that sends them.
 var harnesses = map[string]harness{
 	// Native stream-json. A PDF is saved and read with its own Read,
-	// without asking (tested with 2.1.311).
+	// without asking (tested with 2.1.311). A message written during a
+	// turn is read at its next step (tested with 2.1.336).
 	"claude-code": {MCP: true, SystemPrompt: promptFlag, Streams: true, PDFInToolResult: true, ImageInToolResult: true,
 		BuiltinWebSearch: true, BuiltinWebFetch: true, Resume: true, AutoModel: true, Skills: skillsTrusted,
-		EffortEnv: "CLAUDE_CODE_EFFORT_LEVEL"},
+		EffortEnv: "CLAUDE_CODE_EFFORT_LEVEL", Steer: true},
 	// Native app-server. A PDF becomes a JSON text of its bytes: it gets the text.
 	"codex": {MCP: true, SystemPrompt: promptDeveloper, Streams: true, ImageInToolResult: true,
 		BuiltinWebSearch: true, Resume: true, Skills: skillsTrusted},

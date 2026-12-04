@@ -69,6 +69,9 @@ type deviceInfo struct {
 	// The folders shared on it, by the user there (device/shared.go); none
 	// from an older one.
 	Folders []sharedFolder `json:"folders"`
+	// It hands a message marked now to an agent at work (task_tell.go);
+	// false from an older one.
+	TellsAtWork bool `json:"tells_at_work"`
 	// It lends a model server through its tunnel (its -model-server,
 	// model_relay.go).
 	ModelServer bool `json:"model_server"`
