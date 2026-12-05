@@ -676,7 +676,9 @@ button, input, select, textarea { font: inherit; }
 .gl-area { fill: color-mix(in oklab, var(--fg3) 10%, transparent); stroke: none; }
 .gl-dot { fill: var(--fg2); }
 .gr-label { top: auto !important; translate: -50% 0 !important; display: grid; justify-items: center; gap: 1px; white-space: nowrap; text-align: center; pointer-events: none;
-  text-shadow: 0 0 10px var(--bg), 0 0 4px var(--bg), 0 0 2px var(--bg); transition: margin-top 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  text-shadow: 0 0 10px var(--bg), 0 0 4px var(--bg), 0 0 2px var(--bg); transition: margin-top 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.2s ease; }
+/* a label hidden where it would overlap a bigger node's (Graph.tsx, declutter) */
+.gr-node.lbl-off .gr-label { opacity: 0; }
 .gr-label b { font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; }
 /* A done node's core fades (Graph.tsx); its label stays readable: the
    faint grey, AA on the ground in both themes (contrast.test.ts). */

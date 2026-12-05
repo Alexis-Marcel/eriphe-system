@@ -12,7 +12,8 @@ import { degrees, lifeRadius, linkLife, SLEEP_BUBBLE, type End } from "./life";
 import { FAMILIES, Painter, scene, type Scene } from "./paint";
 import { CENTRING, edgePush, edgeStep, extent, FORCES, onForces, pairs, setFamily, Sim, SLICE, type LNode, type Pos, type Pt } from "./layout";
 import { coreShape, pickTiles, TILE, variation } from "./glance";
-import { attentionOf, codeOf, depthShown, haloOf, labelBox, plainTitle, radiusOf, titleOf, waits } from "./model";
+import { shownLabels, type LabelBox } from "./labels";
+import { attentionOf, codeOf, depthShown, haloOf, labelBox, plainTitle, radii, SIZE, titleOf, waits } from "./model";
 import { FILE_R, shownNodes } from "./files";
 import { FileGlyph } from "./FileGlyph";
 import { TileFace } from "./Tile";
@@ -148,7 +149,7 @@ export function Graph({ live }: { live: boolean }) {
   // below SLEEP_BUBBLE: a bubble the pointer still reaches.
   const rOf = (x: GraphNode) => {
     const l = life.get(x.id);
-    if (!l) return radiusOf(x, nodes);
+    if (!l) return weighed.get(x.id) ?? FILE_R;
     return l.sleeps && !lod ? Math.max(SLEEP_BUBBLE, l.r) : l.r;
   };
   // The nodes drawn as tiles (graph/glance.ts): a tile's body is its
@@ -165,10 +166,12 @@ export function Graph({ live }: { live: boolean }) {
     const id = setInterval(() => setNow(Date.now()), 5 * 60_000);
     return () => clearInterval(id);
   }, []);
-  const lifeKey = `${LOD.life}:${LOD.lifeStrength}:${LOD.sleep}:${LOD.sleepDays}`;
+  const lifeKey = `${LOD.sleep}:${LOD.sleepDays}`;
   // A file node shown changes nothing of the notes: it counts in none's
   // links nor makes a root; it is always small and asleep (files.ts).
   const degree = useMemo(() => degrees(list.filter((x) => !x.file).map((x) => ({ id: x.id, parent: x.parent, links: x.links }))), [list]);
+  // Each node's size by its weight (model.ts, radii).
+  const weighed = useMemo(() => radii(list, degree), [list, degree]);
   const life = useMemo(() => {
     const out = new Map<string, { r: number; sleeps: boolean; root: boolean }>();
     const above = new Set<string>();
@@ -180,10 +183,10 @@ export function Graph({ live }: { live: boolean }) {
       }
       const tile = !!(x.glance?.shown && !x.glance.seen);
       const root = above.has(x.id) && !(x.parent && ids.has(x.parent));
-      out.set(x.id, { ...lifeRadius(radiusOf(x, nodes), { status: x.status, updated: x.updated, maintained: x.maintained, tile, attention: x.attention?.weight }, degree.get(x.id) ?? 0, now, LOD, root), root });
+      out.set(x.id, { ...lifeRadius(weighed.get(x.id) ?? SIZE.min, { status: x.status, updated: x.updated, maintained: x.maintained, tile, attention: x.attention?.weight }, now, LOD, root), root });
     }
     return out;
-  }, [degree, list, nodes, now, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [weighed, list, now, lifeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // A big graph's continents keep each family together (layout.ts, FAMILY).
   useEffect(() => setFamily(lod && LOD.zones ? LOD.group : 0), [lod, lodV]);
   useEffect(() => () => setFamily(0), []);
@@ -276,6 +279,29 @@ export function Graph({ live }: { live: boolean }) {
   );
   const links: Link[] = useMemo(() => pairs(bodies).map(([a, b]) => ({ key: `${a}-${b}`, a, b })), [bodies]);
   const linkBy = useMemo(() => new Map(links.map((l) => [l.key, l])), [links]);
+  // Each label's box under its node, and each node's neighbours: what the
+  // labels' declutter reads at each frame.
+  const labelInfo = useMemo(() => {
+    const out = new Map<string, { r: number; w: number; top: number; h: number }>();
+    const byId = new Map(list.map((x) => [x.id, x]));
+    for (const b of bodies) {
+      const x = byId.get(b.id);
+      if (!x || b.box) continue;
+      const d = depthShown(nodes, x), R = b.r + (d === 0 ? 12 : 6);
+      out.set(b.id, { r: b.r, w: b.lw, top: (b.tile ? b.tile[1] / 2 + 10 : R + (d === 0 ? 14 : 8)) - 2 - b.r, h: b.lh });
+    }
+    return out;
+  }, [bodies]); // eslint-disable-line react-hooks/exhaustive-deps
+  const neighbours = useMemo(() => {
+    const out = new Map<string, string[]>();
+    for (const l of links) {
+      out.set(l.a, [...(out.get(l.a) ?? []), l.b]);
+      out.set(l.b, [...(out.get(l.b) ?? []), l.a]);
+    }
+    return out;
+  }, [links]);
+  const labelsNow = useRef({ labelInfo, neighbours });
+  labelsNow.current = { labelInfo, neighbours };
   // A link to a file node is dashed (and faint: its end is asleep).
   const fileLink = (l: Link) => !!(nodes[l.a]?.file || nodes[l.b]?.file);
   // The links of a node open or held are lit, whatever their ends' life.
@@ -330,11 +356,33 @@ export function Graph({ live }: { live: boolean }) {
       const a = l && sim.at(l.a), b = l && sim.at(l.b);
       if (a && b) putLink(el, a, b);
     }
+    declutter();
     // The canvas, in the same frame as the bubbles.
     if (lodNow.current) paint();
     // The bodies moving (the loop), they are looked at every few frames.
     if (raf.current === null || ++placed.current % 6 === 0) pick(true);
     for (const f of framed) f();
+  };
+  // declutter shows a label only where it does not overlap the label of a
+  // bigger node (labels.ts); the node hovered, the one held and their
+  // neighbours always keep theirs.
+  const declutter = () => {
+    const E = els.current, { labelInfo: info, neighbours: nb } = labelsNow.current;
+    const keep = new Set<string>();
+    for (const id of [hovered.current, sim.heldId()]) {
+      if (!id) continue;
+      keep.add(id);
+      for (const o of nb.get(id) ?? []) keep.add(o);
+    }
+    const all: LabelBox[] = [];
+    for (const id of E.nodes.keys()) {
+      const p = sim.at(id), i = info.get(id);
+      if (!p || !i) continue;
+      const t = p[1] + i.r + i.top;
+      all.push({ id, r: i.r, l: p[0] - i.w / 2, rt: p[0] + i.w / 2, t, b: t + i.h });
+    }
+    const shown = shownLabels(all, keep);
+    for (const [id, el] of E.nodes) el.classList.toggle("lbl-off", info.has(id) && !shown.has(id));
   };
   const regs = useRef(new Map<string, (el: Element | null) => void>());
   const reg = (kind: "nodes" | "links", key: string) => {
@@ -908,6 +956,7 @@ export function Graph({ live }: { live: boolean }) {
     for (const el of v.querySelectorAll(".near")) el.classList.remove("near");
     const was = hovered.current;
     hovered.current = id;
+    declutter();
     // A big graph: the hovered node becomes a bubble; the canvas fades the
     // rest as the page does.
     if (lodNow.current) {

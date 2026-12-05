@@ -3992,8 +3992,14 @@ token in `X-CSRF-Token`:
   hidden, one opened from a note's link is on the graph while its page is open. Shown, each is small and pale
   (always asleep, whatever its weight), a page rather than a ball with the icon of its kind (`FileGlyph.tsx`:
   PDF, image, video, audio, text) in its kind's colour, its kind in its core's words, its links dashed and faint;
-  it counts in no note's links nor makes a root, so showing them changes nothing of the notes. A bubble's size and light come from what the node is (`model.ts`): a subject is
-  bigger, what waits for the user brighter, what runs a little, what is done or old quieter. Under
+  it counts in no note's links nor makes a root, so showing them changes nothing of the notes. A bubble's size is its weight on the graph (`model.ts`, `radii`):
+  its links, plus its children's weights (they add up the tree, never along a link), plus 15 for a
+  node without a parent, a domain's start; the radius grows as the logarithm of the weight (9 px
+  plus 7 times its log, 64 at most), so a parent is always bigger than its children and a thousand
+  nodes under one never make it immense. Its light comes from what the node is: what waits for the
+  user brighter, what runs a little, what is done or old quieter. A label shows only where it does
+  not overlap the label of a bigger node, the biggest placed first, as a map names its towns
+  (`labels.ts`); the node hovered, the one held and their neighbours always show theirs. Under
   760 px wide the graph is a list (`graph/List.tsx`, `listOrder`): each subject, then its bubbles
   under it, depth first, in the order they were made, one that waits for the user said by its
   accent dot alone (its words for a screen reader only), one at work by its line; a tap opens its page alone over the list,

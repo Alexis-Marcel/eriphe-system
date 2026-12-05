@@ -3,14 +3,36 @@ import { depthOf } from "../data/store";
 import { FILE_R } from "./files";
 
 // What a node looks like on the graph comes from what it is, never chosen
-// by a model: its weight, computed once by eriphe-core from its links, its
-// status and its freshness (node_weight.go), sizes and lights its bubble;
-// a subject is bigger than its bubbles.
+// by a model. Its size is its weight on the graph: its links, plus the
+// weights of its children (they add up the tree, never along a link), plus
+// SIZE.root for a node without a parent, a domain's start even with few
+// children yet. So a parent is always bigger than any of its children. The
+// radius grows as the logarithm of the weight: ten times the weight, the
+// same few pixels more, a thousand nodes under one never making it
+// immense. A node that carries a file is always small (files.ts), and
+// counts in no one's weight.
+export const SIZE = { min: 9, grow: 7, max: 64, root: 15 };
 
-// A node that carries a file is always small (files.ts).
-export function radiusOf(x: GraphNode, nodes: Record<string, GraphNode>): number {
-  if (x.file) return FILE_R;
-  return depthOf(nodes, x.id) === 0 ? 20 + 18 * x.weight : 9 + 13 * x.weight;
+// radii are the nodes' radii, by their weight; degree their links (the
+// parent's and the children's counting, life.ts degrees).
+export function radii(list: readonly Pick<GraphNode, "id" | "parent" | "file">[], degree: ReadonlyMap<string, number>): Map<string, number> {
+  const ids = new Set(list.filter((x) => !x.file).map((x) => x.id));
+  const kids = new Map<string, string[]>();
+  for (const x of list) if (!x.file && x.parent && ids.has(x.parent)) kids.set(x.parent, [...(kids.get(x.parent) ?? []), x.id]);
+  const parent = new Map(list.map((x) => [x.id, x.parent && ids.has(x.parent) ? x.parent : undefined]));
+  const weight = new Map<string, number>();
+  const of = (id: string, depth = 0): number => {
+    const had = weight.get(id);
+    if (had !== undefined) return had;
+    let w = (degree.get(id) ?? 0) + (parent.get(id) ? 0 : SIZE.root);
+    // (a loop of parents, never in a real graph, ends the climb)
+    if (depth < 64) for (const k of kids.get(id) ?? []) w += of(k, depth + 1);
+    weight.set(id, w);
+    return w;
+  };
+  const out = new Map<string, number>();
+  for (const x of list) out.set(x.id, x.file ? FILE_R : Math.min(SIZE.max, SIZE.min + SIZE.grow * Math.log1p(of(x.id))));
+  return out;
 }
 
 // depthShown is a node's depth as the graph draws it: a file node is never

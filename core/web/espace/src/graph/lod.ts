@@ -15,15 +15,13 @@ export type Knobs = {
   size: number; // the discs' size, times their radius (eased to 1 as they near bubbleAt)
   color: boolean; // a disc's colour by its family (its root)
   cap: number; // bubbles at most, those kept aside
-  life: boolean; // a node's size by its life (life.ts): what waits, runs, is kept up or fresh is bigger
-  lifeStrength: number; // ... how much (0: none, 1: as designed)
   sleep: boolean; // a node idle for sleepDays days, nothing waiting, running or kept up, is a pale dot (life.ts)
   sleepDays: number;
   zones: boolean; // each family a soft zone behind its nodes, its name far out (zones.ts)
   group: number; // ... and how much a family keeps together in the layout (layout.ts, FAMILY), with its zone
 };
 
-export const LOD: Knobs = { from: 200, bubbleAt: 16, labelAt: 7, size: 1, color: true, cap: 120, life: true, lifeStrength: 1, sleep: true, sleepDays: 21, zones: true, group: 3 };
+export const LOD: Knobs = { from: 200, bubbleAt: 16, labelAt: 7, size: 1, color: true, cap: 120, sleep: true, sleepDays: 21, zones: true, group: 3 };
 
 const told = new Set<() => void>();
 let version = 0;

@@ -504,7 +504,6 @@ export function startLeger() {
 // The level of detail's knobs (graph/lod.ts), live: what a node needs on
 // screen to be a bubble, to show its label; the discs' size, their colour.
 const KNOBS: { key: keyof Knobs; label: string; min: number; max: number; step: number; on?: keyof Knobs }[] = [
-  { key: "lifeStrength", label: "taille par la vie (force)", min: 0, max: 2, step: 0.05, on: "life" },
   { key: "sleepDays", label: "endormi après (jours)", min: 1, max: 120, step: 1, on: "sleep" },
   { key: "group", label: "familles groupées", min: 0, max: 10, step: 0.5, on: "zones" },
   { key: "bubbleAt", label: "bulle dès (rayon px)", min: 4, max: 60, step: 1 },
@@ -523,7 +522,6 @@ function Knobs() {
       <legend>Niveau de détail</legend>
       {(
         [
-          ["life", "taille par la vie"],
           ["sleep", "nœuds endormis"],
           ["zones", "continents"],
         ] as const
