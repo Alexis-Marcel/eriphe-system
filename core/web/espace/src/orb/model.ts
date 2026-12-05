@@ -139,7 +139,18 @@ const SIDES: Beside[] = ["right", "left", "below", "below-left", "above", "above
 // Placed is where the orb is drawn: its centre, its words' box (none when
 // it says nothing), the side taken; dir: its words open to the right (1)
 // or to the left (-1), away from the subject.
-export type Placed = { orb: [number, number]; words: Rect | null; side: Side | "home"; dir: 1 | -1 };
+export type Placed = { orb: [number, number]; words: Rect | null; side: Side | "home"; dir: 1 | -1; ring?: Ring };
+
+// Ring is a spot around a subject (placeBeside's "around"): its distance
+// past the side, its angle (of 24), kept to be tried first next frame.
+export type Ring = [number, number];
+
+// inTheWay tells what of the graph the orb gives way to: its subject, an
+// open page, a glance tile (what the user reads). It floats over the
+// graph: a closed bubble and its title are no obstacle, it passes over
+// them, so that it finds its place beside its subject at once and keeps
+// it while the bubbles around drift.
+export const inTheWay = (b: { id: string; box?: unknown; tile?: unknown }, subject: string | null) => b.id === subject || !!b.box || !!b.tile;
 
 const hits = (a: Rect, b: Rect, pad = CLEAR) => a.l < b.r + pad && a.r > b.l - pad && a.t < b.b + pad && a.b > b.t - pad;
 const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
@@ -172,9 +183,10 @@ function cost(box: Rect, obstacles: Rect[], screen: Rect): number {
 // the first side
 // where it covers nothing and stays on screen, the side it had (prev)
 // first, so that it does not hop while things move around it; when none
-// is free, the free spot nearest around it; null when there is none: the
-// orb never covers a title, a page or the bar, it stays in the bar.
-export function placeBeside(target: Rect, words: [number, number], obstacles: Rect[], screen: Rect, prev?: Side | "home"): Placed | null {
+// is free, the free spot nearest around it (the one it had, ring, first);
+// null when there is none: the orb never covers what it is given to
+// avoid (its subject, a page, the bar: inTheWay), it stays in the bar.
+export function placeBeside(target: Rect, words: [number, number], obstacles: Rect[], screen: Rect, prev?: Side | "home", ring?: Ring): Placed | null {
   const ay = target.t + Math.min(target.b - target.t, 2 * ORB) / 2;
   const cx = (target.l + target.r) / 2;
   const h = Math.max(ORB, words[1]);
@@ -203,14 +215,21 @@ export function placeBeside(target: Rect, words: [number, number], obstacles: Re
   // opening away from it.
   const tx = (target.l + target.r) / 2, ty = (target.t + target.b) / 2;
   const far = (target.r - target.l) / 2 + AWAY, deep = (target.b - target.t) / 2 + AWAY;
+  const spot = (r: number, i: number): Placed | null => {
+    const a = (i / 24) * Math.PI * 2;
+    const [x, y] = [tx + Math.cos(a) * (far + r), ty + Math.sin(a) * (deep + r)];
+    const dir = Math.cos(a) < 0 ? -1 : 1;
+    const b = bodyAt(dir === 1 ? x : x + ORB, y - ORB / 2, words, dir);
+    if (hits(b.box, target, AWAY - CLEAR) || cost(b.box, obstacles, screen) > 0) return null;
+    return { ...b.placed, side: "around", ring: [r, i] };
+  };
+  // The spot it had, while it stays free: it does not hop around either.
+  const kept = prev === "around" && ring ? spot(ring[0], ring[1]) : null;
+  if (kept) return kept;
   for (let r = 0; r <= NEAR; r += 20) {
     for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      const [x, y] = [tx + Math.cos(a) * (far + r), ty + Math.sin(a) * (deep + r)];
-      const dir = Math.cos(a) < 0 ? -1 : 1;
-      const b = bodyAt(dir === 1 ? x : x + ORB, y - ORB / 2, words, dir);
-      if (hits(b.box, target, AWAY - CLEAR) || cost(b.box, obstacles, screen) > 0) continue;
-      return { ...b.placed, side: "around" };
+      const p = spot(r, i);
+      if (p) return p;
     }
   }
   return null;
