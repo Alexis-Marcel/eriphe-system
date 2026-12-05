@@ -1,24 +1,20 @@
 // The graph's layout: a force graph like Obsidian's, with four forces and
-// one constant each (FORCES):
+// one constant each (FORCES), and nothing else:
 //
 //   - centre: every body is pulled to the middle, the graph is a disc;
-//   - repulsion: every body pushes every other away (many-body);
+//   - repulsion: every body pushes every other away (many-body), from the
+//     edge of its shape (its circle, a tile, an open page's rectangle),
+//     not its middle: a big body takes the room it needs, and the push
+//     grows as two come to touch, so that none sits on another;
 //   - link force: two linked bodies (a bubble and its parent, two subjects
 //     a text links) pull on each other like a spring;
 //   - link distance: that spring's rest length, the room between the two
-//     bodies' shapes (their circle, a page's rectangle), not their labels.
+//     bodies' shapes, not their labels.
 //
-// And collision: no two bodies ever overlap, a bubble by its circle and its
-// label, an open page by its rectangle. A page is a node like any other,
-// only a bigger shape: the same forces act on it, open or closed, so a
-// subject and the page it links to end up side by side because they are
-// linked.
-//
-// An open page is big: a body linked to something on its far side would
-// be pulled straight into it and held there by the collision, its link
-// drawn behind the page. So a link's pull goes round an open page that is
-// neither of its ends: the body heads for the page's corner that starts
-// the shortest way round, then the next, and rejoins what it is linked to.
+// A label is drawn, never pushed: only the shapes take part. A page is a
+// node like any other, only a bigger shape: the same forces act on it,
+// open or closed, so a subject and the page it links to end up side by
+// side because they are linked.
 //
 // One energy (alpha) drives it all, as in d3: any change (a node come or
 // gone, a link, a page opened, closed or resized, the forces tuned, a
@@ -33,13 +29,13 @@
 // the forces again from where they were let go, as if born there, so they
 // stay on the side the user chose while the centre keeps them in the disc.
 // The node in focus (focus) can be the centre: the centre force pulls to
-// its shape (an open page's rectangle, a bubble's circle), not its middle,
-// so that a body that reaches it is pulled no more and a subject's bubbles
-// stay round it, not flattened against the page; it stays where it is,
-// and what belongs to it is spread all round
-// it (what is linked to it, and each group that hangs nowhere on it, by
-// its root); a body that hangs on it through another follows that one.
-// Nothing here knows a node by its name.
+// its shape, counted from its edge as the repulsion is (a body that
+// reaches it is pulled no more), and it stays where it is. The forces alone would wrap the graph round
+// it, but slowly, the graph cooling long before: so what belongs to it is
+// sent at once to its place all round it (spreadRound: what is linked to
+// it, and each group that hangs nowhere on it, by its root), a shortcut to
+// where the forces lead; a body that hangs on it through another follows
+// that one. Nothing here knows a node by its name.
 
 export type Pt = [number, number];
 export type Pos = Record<string, Pt>;
@@ -53,7 +49,10 @@ export type LNode = { id: string; parent?: string; links: string[]; r: number; l
 // (hud/Settings.tsx; eriphe-core keeps them, web_gestures.go). One object
 // shared by the simulations; setForces changes it and warms them.
 export type Forces = { centre: number; repulsion: number; link: number; distance: number };
-export const DEFAULT_FORCES: Readonly<Forces> = { centre: 0.1, repulsion: 2000, link: 0.8, distance: 30 };
+// The repulsion is set in tens, as Obsidian's (0 to 20), and pushes REPEL
+// times as much in the layout's units.
+export const DEFAULT_FORCES: Readonly<Forces> = { centre: 0.4, repulsion: 10, link: 0.8, distance: 30 };
+export const REPEL = 100;
 export const FORCES: Forces = { ...DEFAULT_FORCES };
 
 // The rest of the tuning: how the energy cools, how the bodies move.
@@ -64,26 +63,22 @@ export const T = {
   nudge: 0.12, // ... a change of sizes alone (a big graph's life, lod.ts) to this at most: the graph makes room, it does not move on
   dragWarm: 0.3, // the energy the graph keeps while a body is held
   friction: 0.6, // the velocity kept from one tick to the next
-  chargeMin: 30, // the repulsion never counts a distance below this
+  contact: 4, // the repulsion never counts a gap between two shapes below this
   cap: 40, // no body moves more than this a tick
-  soft: 0.4, // collision: the share of an overlap undone a pass while warm
-  passes: 2, // ... passes a tick
   spread: 0.2, // after a focus change, the pull to a place round the node in focus, × the energy
-  jam: 2, // two bodies overlapping less than this are apart (within their margins: never visible)
   // How the graph stays fast with thousands of nodes, the rules the same.
-  // Up to `exact` bodies, the repulsion and the collision go over every
-  // pair and the graph is laid out at once (hurry): a small graph is where
-  // it always was. Past it, the repulsion of a far group of bodies is that
-  // of one body as heavy as they all, at their middle (Barnes-Hut: a group
-  // seen smaller than `theta` from a body), a body is only tested against
-  // those in its cells of a grid, and a hurry takes a slice a frame
-  // (SLICE). The tree is the faster past some 20 bodies. A theta of 0.5
-  // keeps the rules (layout.test.ts plays them all on the tree): past 0.6,
-  // two linked open pages may settle apart, a bubble stay behind a page.
+  // Up to `exact` bodies, the repulsion goes over every pair and the
+  // graph is laid out at once (hurry): a small graph is where it always
+  // was. Past it, the repulsion of a far group of bodies is that of one
+  // body as heavy as they all, at their middle, as big as they are on
+  // average (Barnes-Hut: a group seen smaller than `theta` from a body's
+  // edge; an open page, too big for a group, pushes one to one), and a
+  // hurry takes a slice a frame (SLICE). The tree is the faster past some
+  // 20 bodies. A theta of 0.5 keeps the rules (layout.test.ts plays them
+  // all on the tree).
   theta: 0.5,
   exact: 50,
-  cell: 128, // the grid's cell, in the graph's units
-  rests: 1000, // at rest, the collision's passes at most (over frames past `exact`); a dense graph of hundreds needs more than 200
+  cell: 128, // the cells a new body's room is looked for in (seed), in the graph's units
 };
 
 // SLICE is the most a frame of the graph may take of the main thread, in
@@ -92,13 +87,14 @@ export const T = {
 // done in the frames after.
 export const SLICE = 8;
 
-// FORCE_RANGES are the bounds a setting may give each force; eriphe-core
-// keeps a force within the same (web_gestures.go, espaceForceRanges).
+// FORCE_RANGES are the bounds a setting may give each force, Obsidian's;
+// eriphe-core keeps a force within the same (web_gestures.go,
+// espaceForceRanges).
 export const FORCE_RANGES: Record<keyof Forces, { min: number; max: number; step: number }> = {
-  centre: { min: 0, max: 0.4, step: 0.005 },
-  repulsion: { min: 0, max: 6000, step: 50 },
-  link: { min: 0, max: 1.5, step: 0.02 },
-  distance: { min: 0, max: 300, step: 5 },
+  centre: { min: 0, max: 1, step: 0.01 },
+  repulsion: { min: 0, max: 20, step: 0.1 },
+  link: { min: 0, max: 1, step: 0.01 },
+  distance: { min: 30, max: 500, step: 5 },
 };
 
 // forcesFrom is the forces a kept setting gives: the defaults, overridden
@@ -189,8 +185,8 @@ export function extent(x: LNode, at: Pt): [number, number, number] {
   return [EH, ET, EB];
 }
 
-// ext is extent for the simulation's loops, with nothing allocated: it
-// leaves the box of x at height y in EH, ET and EB.
+// ext is extent with nothing allocated: it leaves the box of x at height y
+// in EH, ET and EB (fit leaves its shape's there).
 let EH = 0, ET = 0, EB = 0;
 function ext(x: LNode, y: number): void {
   if (x.box) {
@@ -208,10 +204,28 @@ function ext(x: LNode, y: number): void {
   }
 }
 
-// overlap tells whether two bodies at those points sit on each other.
+// apart is the room between two bodies' shapes at those points, the
+// shapes' margins included (shape's): what the repulsion counts; below 0,
+// they come within each other's margin.
+export function apart(a: LNode, pa: Pt, b: LNode, pb: Pt): number {
+  const dx = pb[0] - pa[0], dy = pb[1] - pa[1], d = Math.hypot(dx, dy);
+  if (d < 1e-9) return -Infinity;
+  return d - reach(a, dx / d, dy / d) - reach(b, dx / d, dy / d);
+}
+
+// fit is ext for a body's shape alone (shape's, its margin included, not
+// its label): what the forces see, and the room a new body is born in.
+function fit(x: LNode, y: number): void {
+  const [hw, hh] = shape(x);
+  EH = hw;
+  ET = y - hh;
+  EB = y + hh;
+}
+
+// overlap tells whether two bodies at those points sit on each other: their
+// shapes as drawn, without their margins, overlap.
 export function overlap(a: LNode, pa: Pt, b: LNode, pb: Pt): boolean {
-  const [ha, ta, ba] = extent(a, pa), [hb, tb, bb] = extent(b, pb);
-  return ha + hb - Math.abs(pa[0] - pb[0]) > 0.5 && Math.min(ba, bb) - Math.max(ta, tb) > 0.5;
+  return apart(a, pa, b, pb) < -margin(a) - margin(b) - 0.5;
 }
 
 // pairs are the graph's links, one per pair of nodes whichever way they
@@ -240,63 +254,52 @@ export function pairs(nodes: { id: string; parent?: string; links?: string[] }[]
 // margin; never its label) goes from its centre in the direction (ux, uy):
 // the springs' rest length counts from there.
 function reach(x: LNode, ux: number, uy: number): number {
-  const [hw, hh, round] = shape(x);
-  if (round) return hw;
-  return Math.min(Math.abs(ux) > 1e-6 ? hw / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? hh / Math.abs(uy) : Infinity);
+  // (shape's, nothing allocated: it is called for every pair, every tick)
+  const m = x.box ? 24 : 6, w = x.box ?? x.tile;
+  if (!w) return x.r + m;
+  const hw = w[0] / 2 + m, hh = w[1] / 2 + m, ax = Math.abs(ux), ay = Math.abs(uy);
+  return Math.min(ax > 1e-6 ? hw / ax : Infinity, ay > 1e-6 ? hh / ay : Infinity);
 }
 
 // shape is a body's shape as reach has it: an open page's or a tile's
 // half width and half height, with their margin, or a circle's radius
 // (round).
 function shape(x: LNode): [number, number, boolean] {
-  if (x.box) return [x.box[0] / 2 + 24, x.box[1] / 2 + 24, false];
-  if (x.tile) return [x.tile[0] / 2 + 6, x.tile[1] / 2 + 6, false];
-  return [x.r + 6, x.r + 6, true];
+  const m = margin(x);
+  if (x.box) return [x.box[0] / 2 + m, x.box[1] / 2 + m, false];
+  if (x.tile) return [x.tile[0] / 2 + m, x.tile[1] / 2 + m, false];
+  return [x.r + m, x.r + m, true];
 }
 
-// rect is an open page's box with its margin (extent): left, top, right,
-// bottom.
-function rect(o: LNode & { x: number; y: number }): [number, number, number, number] {
-  const [h, t, b] = extent(o, [o.x, o.y]);
-  return [o.x - h, t, o.x + h, b];
+// margin is the room kept round a body's shape: an open page's wider.
+function margin(x: LNode): number {
+  return x.box ? 24 : 6;
 }
 
-function inside([x, y]: Pt, [l, t, r, b]: number[]): boolean {
-  return x > l && x < r && y > t && y < b;
-}
-
-// enters is where the segment from a to b enters the box (0 at a, 1 at b),
-// Infinity when it misses it or only grazes its edge (Liang-Barsky).
-function enters(a: Pt, b: Pt, [l, t, r, bt]: number[]): number {
-  const dx = b[0] - a[0], dy = b[1] - a[1];
-  let lo = 0, hi = 1;
-  for (const [p, q] of [
-    [-dx, a[0] - l],
-    [dx, r - a[0]],
-    [-dy, a[1] - t],
-    [dy, bt - a[1]],
-  ]) {
-    if (Math.abs(p) < 1e-9) {
-      if (q <= 0) return Infinity;
-      continue;
-    }
-    const u = q / p;
-    if (p < 0) lo = Math.max(lo, u);
-    else hi = Math.min(hi, u);
-  }
-  return hi - lo > 1e-6 ? lo : Infinity;
+// area is the room a body's shape takes (shape's, its margin included).
+function area(x: LNode): number {
+  const [hw, hh, round] = shape(x);
+  return round ? Math.PI * hw * hw : 4 * hw * hh;
 }
 
 // A body of the simulation: a node, where it is and how fast it goes.
 type Body = LNode & { x: number; y: number; vx: number; vy: number };
 
-// A point that pushes and is pushed: a body for the repulsion.
-type Charge = { id: string; x: number; y: number; vx: number; vy: number };
+// A shape that pushes and is pushed: a body for the repulsion.
+type Charge = LNode & { x: number; y: number; vx: number; vy: number };
+
+// push is the repulsion between two bodies d apart in the direction (ux,
+// uy) from p to q, k the strength: k over the gap between their shapes
+// (never below T.contact), along that direction.
+function push(p: LNode, q: LNode, d: number, ux: number, uy: number, k: number): number {
+  const gap = d - reach(p, ux, uy) - reach(q, ux, uy);
+  return k / (gap > T.contact ? gap : T.contact);
+}
 
 // repelPairs is the repulsion over every pair of bodies, k the strength
 // (the force × the energy): each pushes every other away, by k over the
-// distance squared (never closer than T.chargeMin). Two on the same spot
-// part in a direction their names give.
+// gap between their shapes (push). Two on the same spot part in a
+// direction their names give.
 export function repelPairs(L: Charge[], k: number): void {
   for (let i = 0; i < L.length; i++)
     for (let j = i + 1; j < L.length; j++) {
@@ -307,11 +310,11 @@ export function repelPairs(L: Charge[], k: number): void {
         dy = 0.5 - hash(q.id + p.id);
         d = Math.hypot(dx, dy) || 1;
       }
-      const f = k / Math.max(d, T.chargeMin) / d;
-      p.vx -= dx * f;
-      p.vy -= dy * f;
-      q.vx += dx * f;
-      q.vy += dy * f;
+      const ux = dx / d, uy = dy / d, f = push(p, q, d, ux, uy, k);
+      p.vx -= ux * f;
+      p.vy -= uy * f;
+      q.vx += ux * f;
+      q.vy += uy * f;
     }
 }
 
@@ -321,7 +324,8 @@ const LEAF = -2;
 
 // Quad is a quadtree of the bodies, built again each tick, in flat arrays
 // kept from one tick to the next: a cell is a square (x0, y0, its side s),
-// its bodies (order[from..to]), their count and their middle;
+// its bodies (order[from..to]), their count, their middle and their mean
+// size (the reach of a circle as big);
 // a cell of one body (or of bodies on one spot) has no children.
 export class Quad {
   private cap = 0;
@@ -332,11 +336,13 @@ export class Quad {
   private sx = new Float64Array(0);
   private sy = new Float64Array(0);
   private m = new Float64Array(0);
+  private rr = new Float64Array(0);
   private kids = new Int32Array(0);
   private from = new Int32Array(0);
   private to = new Int32Array(0);
   private order = new Int32Array(0);
   private stack = new Int32Array(0);
+  private L: LNode[] = []; // the bodies, this tick
   private px = new Float64Array(0); // the bodies' places, read once a tick
   private py = new Float64Array(0);
 
@@ -354,6 +360,7 @@ export class Quad {
       this.sx = grow(this.sx, cap);
       this.sy = grow(this.sy, cap);
       this.m = grow(this.m, cap);
+      this.rr = grow(this.rr, cap);
       this.kids = grow(this.kids, cap * 4);
       this.from = grow(this.from, cap);
       this.to = grow(this.to, cap);
@@ -363,8 +370,9 @@ export class Quad {
   }
 
   // repel is the repulsion, k the strength, a far cell pushing as one body
-  // as heavy as its bodies at their middle: far when its side is less than
-  // theta times its distance (0: every pair, as repelPairs).
+  // as heavy as its bodies at their middle, as big as they are on average:
+  // far when its side is less than theta times its distance (0: every
+  // pair, as repelPairs).
   repel(L: Charge[], k: number, theta: number): void {
     const n = L.length;
     if (n < 2) return;
@@ -374,24 +382,32 @@ export class Quad {
       this.py = new Float64Array(n);
     }
     const px = this.px, py = this.py;
-    let lx = Infinity, ly = Infinity, hx = -Infinity, hy = -Infinity;
+    // the tree holds the bodies but the open pages: a page is too big to
+    // push as part of a group, it pushes and is pushed one to one (below)
+    let lx = Infinity, ly = Infinity, hx = -Infinity, hy = -Infinity, nt = 0;
+    const pages: number[] = [];
     for (let i = 0; i < n; i++) {
-      this.order[i] = i;
       const x = (px[i] = L[i].x), y = (py[i] = L[i].y);
+      if (L[i].box) {
+        pages.push(i);
+        continue;
+      }
+      this.order[nt++] = i;
       if (x < lx) lx = x;
       if (y < ly) ly = y;
       if (x > hx) hx = x;
       if (y > hy) hy = y;
     }
     this.cells = 0;
-    const root = this.build(0, n, lx, ly, Math.max(hx - lx, hy - ly) + 1, 0);
+    this.L = L;
+    const root = nt ? this.build(0, nt, lx, ly, Math.max(hx - lx, hy - ly) + 1, 0) : -1;
     if (this.stack.length < this.cells * 4 + 4) this.stack = new Int32Array(this.cells * 4 + 4);
-    const { x0, y0, s, sx, sy, m, kids, from, to, order, stack } = this;
-    const cmin = T.chargeMin, theta2 = theta * theta;
+    const { x0, y0, s, sx, sy, m, rr, kids, from, to, order, stack } = this;
+    const theta2 = theta * theta;
     for (let i = 0; i < n; i++) {
-      const x = px[i], y = py[i];
+      const x = px[i], y = py[i], me = L[i];
       let fx = 0, fy = 0, top = 0;
-      stack[top++] = root;
+      if (root >= 0) stack[top++] = root;
       while (top) {
         const c = stack[--top];
         const k0 = c * 4;
@@ -409,7 +425,7 @@ export class Quad {
               dy = (0.5 - hash(b + a)) * sign;
               d = Math.hypot(dx, dy) || 1;
             }
-            const f = k / (d > cmin ? d : cmin) / d;
+            const f = push(me, L[j], d, dx / d, dy / d, k) / d;
             fx -= dx * f;
             fy -= dy * f;
           }
@@ -417,8 +433,11 @@ export class Quad {
         }
         const dx = sx[c] - x, dy = sy[c] - y, d2 = dx * dx + dy * dy, side = s[c];
         const inside = x >= x0[c] && x <= x0[c] + side && y >= y0[c] && y <= y0[c] + side;
-        if (!inside && side * side < theta2 * d2) {
-          const d = Math.sqrt(d2), f = (k * m[c]) / (d > cmin ? d : cmin) / d;
+        // far: seen small from the edge of this body's shape, the gap
+        // being what the push counts
+        const d = Math.sqrt(d2), gap = inside || d < 1e-9 ? 0 : d - reach(me, dx / d, dy / d) - rr[c];
+        if (!inside && gap > 0 && side * side < theta2 * gap * gap) {
+          const f = (k * m[c]) / (gap > T.contact ? gap : T.contact) / d;
           fx -= dx * f;
           fy -= dy * f;
           continue;
@@ -428,6 +447,21 @@ export class Quad {
       L[i].vx += fx;
       L[i].vy += fy;
     }
+    // each page pushes every other body, one to one
+    for (const i of pages)
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        let dx = px[j] - px[i], dy = py[j] - py[i], d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 1) {
+          const a = L[Math.min(i, j)].id, b = L[Math.max(i, j)].id, sign = j > i ? 1 : -1;
+          dx = (hash(a + b) - 0.5) * sign;
+          dy = (0.5 - hash(b + a)) * sign;
+          d = Math.hypot(dx, dy) || 1;
+        }
+        const f = push(L[i], L[j], d, dx / d, dy / d, k) / d;
+        L[j].vx += dx * f;
+        L[j].vy += dy * f;
+      }
   }
 
   // build makes the cell of the bodies order[a..b), a square at (x, y) of
@@ -442,14 +476,17 @@ export class Quad {
     this.m[c] = b - a;
     const k0 = c * 4;
     this.kids[k0] = this.kids[k0 + 1] = this.kids[k0 + 2] = this.kids[k0 + 3] = -1;
-    // its middle: where its bodies push from, as one
-    let sx = 0, sy = 0;
+    // its middle: where its bodies push from, as one; its mean size
+    let sx = 0, sy = 0, sr = 0;
     for (let o = a; o < b; o++) {
-      sx += this.px[this.order[o]];
-      sy += this.py[this.order[o]];
+      const i = this.order[o];
+      sx += this.px[i];
+      sy += this.py[i];
+      sr += Math.sqrt(area(this.L[i]) / Math.PI);
     }
     this.sx[c] = sx / (b - a);
     this.sy[c] = sy / (b - a);
+    this.rr[c] = sr / (b - a);
     if (b - a < 2 || depth > 40) {
       this.kids[k0] = LEAF;
       return c;
@@ -488,100 +525,6 @@ export class Quad {
   }
 }
 
-// Grid is a uniform grid over the bodies' boxes (and a margin round
-// them), in flat arrays kept from one pass to the next: what may touch a
-// body is in its cells.
-class Grid {
-  private start = new Int32Array(0);
-  private cursor = new Int32Array(0);
-  private items = new Int32Array(0);
-  private box = new Float64Array(0); // per body: its first and last column and row
-  private seen = new Int32Array(0);
-  private found = new Int32Array(0);
-  private cols = 0;
-
-  // fill puts the bodies of L in the grid, each box grown by margin.
-  fill(L: (LNode & { x: number; y: number })[], margin: number): void {
-    const n = L.length;
-    if (this.box.length < n * 4) {
-      this.box = new Float64Array(n * 4);
-      this.seen = new Int32Array(n);
-      this.found = new Int32Array(n);
-    }
-    this.seen.fill(0);
-    let lx = Infinity, ly = Infinity, hx = -Infinity, hy = -Infinity;
-    for (let i = 0; i < n; i++) {
-      const x = L[i].x;
-      ext(L[i], L[i].y);
-      const l = x - EH - margin, r = x + EH + margin, t = ET - margin, b = EB + margin;
-      this.box[i * 4] = l;
-      this.box[i * 4 + 1] = r;
-      this.box[i * 4 + 2] = t;
-      this.box[i * 4 + 3] = b;
-      if (l < lx) lx = l;
-      if (t < ly) ly = t;
-      if (r > hx) hx = r;
-      if (b > hy) hy = b;
-    }
-    // a cell of T.cell, bigger when the graph is spread very far
-    let size = T.cell;
-    while (((hx - lx) / size + 1) * ((hy - ly) / size + 1) > 4 * n + 4096) size *= 2;
-    const cols = Math.floor((hx - lx) / size) + 1, rows = Math.floor((hy - ly) / size) + 1;
-    this.cols = cols;
-    for (let i = 0; i < n; i++) {
-      const o = i * 4;
-      this.box[o] = Math.floor((this.box[o] - lx) / size);
-      this.box[o + 1] = Math.floor((this.box[o + 1] - lx) / size);
-      this.box[o + 2] = Math.floor((this.box[o + 2] - ly) / size);
-      this.box[o + 3] = Math.floor((this.box[o + 3] - ly) / size);
-    }
-    if (this.start.length < cols * rows + 1) this.start = new Int32Array(cols * rows + 1);
-    const start = this.start;
-    start.fill(0, 0, cols * rows + 1);
-    let total = 0;
-    for (let i = 0; i < n; i++) {
-      const o = i * 4;
-      for (let r = this.box[o + 2]; r <= this.box[o + 3]; r++)
-        for (let c = this.box[o]; c <= this.box[o + 1]; c++) {
-          start[r * cols + c + 1]++;
-          total++;
-        }
-    }
-    for (let k = 1; k <= cols * rows; k++) start[k] += start[k - 1];
-    if (this.items.length < total) this.items = new Int32Array(total);
-    if (this.cursor.length < cols * rows) this.cursor = new Int32Array(cols * rows);
-    const cursor = this.cursor;
-    cursor.fill(0, 0, cols * rows);
-    for (let i = 0; i < n; i++) {
-      const o = i * 4;
-      for (let r = this.box[o + 2]; r <= this.box[o + 3]; r++)
-        for (let c = this.box[o]; c <= this.box[o + 1]; c++) {
-          const cell = r * cols + c;
-          this.items[start[cell] + cursor[cell]++] = i;
-        }
-    }
-  }
-
-  // after gives the bodies after i in the list that share a cell with it,
-  // in the cells' order (the same every time).
-  after(i: number): Int32Array {
-    const o = i * 4, cols = this.cols, start = this.start, items = this.items, seen = this.seen;
-    let k = 0;
-    for (let r = this.box[o + 2]; r <= this.box[o + 3]; r++)
-      for (let c = this.box[o]; c <= this.box[o + 1]; c++) {
-        const cell = r * cols + c;
-        for (let e = start[cell]; e < start[cell + 1]; e++) {
-          const j = items[e];
-          if (j > i && seen[j] !== i + 1) {
-            seen[j] = i + 1;
-            this.found[k++] = j;
-          }
-        }
-      }
-    return this.found.subarray(0, k);
-  }
-}
-
 // ROOM is the most free space a new body's place counts (seed): more room
 // round it than this is as good.
 const ROOM = 80;
@@ -602,7 +545,7 @@ class Room {
   }
 
   add(o: Body): void {
-    ext(o, o.y);
+    fit(o, o.y);
     const i = this.x.length;
     this.x.push(o.x);
     this.h.push(EH);
@@ -624,7 +567,7 @@ class Room {
   // within ROOM: only those can be closer than ROOM. It stops as soon as
   // it is below enough.
   clearance(x: Body, p: Pt, enough = -Infinity): number {
-    ext(x, p[1]);
+    fit(x, p[1]);
     const h = EH, t = ET, b = EB, C = T.cell;
     const c0 = Math.floor((p[0] - h - ROOM) / C), c1 = Math.floor((p[0] + h + ROOM) / C);
     const r0 = Math.floor((t - ROOM) / C), r1 = Math.floor((b + ROOM) / C);
@@ -665,11 +608,9 @@ export class Sim {
   private hurried = false; // the graph is laid out at once, not shown moving (hurry)
   private later: { id: string | null } | null = null; // a focus asked while the graph hurries: made once it rests
   private again = false; // ... and a hurry asked after it: the focus too is laid out at once
-  private resting = -1; // at rest: the collision's passes done so far (-1: not resting)
   private deadline = Infinity; // when the frame under way must give the main thread back
   private adjacent = new Map<Body, Body[]>(); // each body's linked ones, in the links' order
   private quad = new Quad();
-  private grid = new Grid();
   private group = new Int32Array(0); // each body's family, by index in list (-1: none, or too small)
   private groups = 0;
 
@@ -783,7 +724,6 @@ export class Sim {
   // then rests again.
   reheat(a = T.warm): void {
     this.alpha = Math.max(this.alpha, a);
-    this.resting = -1;
   }
 
   // hold keeps the body id under the pointer (at, in the graph's units);
@@ -871,11 +811,9 @@ export class Sim {
   // it, and the root of each group that hangs nowhere on it (bodies linked
   // among themselves, or one alone). Any other body hangs on the page
   // through another (a bubble of its bubble, a subject's bubble) and gets
-  // no place: its spring keeps it by what it hangs on, round the page if
-  // need be (aim), so it is never sent to the far side of the page. The
-  // places: the same order round it as now, evenly spread, each as far as
-  // now or just past its edge. A glide: the forces and the collision settle
-  // the rest.
+  // no place: its spring keeps it by what it hangs on. The places: the same
+  // order round it as now, evenly spread, each as far as now or just past
+  // its edge. A glide: the forces settle the rest.
   private spreadRound(f: Body): void {
     const kin = new Set<Body>();
     for (const [p, q] of this.edges) {
@@ -925,7 +863,7 @@ export class Sim {
   // asleep tells whether nothing moves any more: no need to tick until
   // something changes (sync, hold, drop, setForces warm it).
   asleep(): boolean {
-    return this.alpha === 0 && !this.held && this.resting < 0;
+    return this.alpha === 0 && !this.held;
   }
 
   // settle ticks until the graph is at rest (max ticks at most), all at
@@ -953,8 +891,7 @@ export class Sim {
 
   // frame is a frame's work: a tick, or while the graph hurries, as many
   // as fit in the slice (3000 at most, as settle; up to T.exact bodies,
-  // all). A rest's collision too goes on in the next frame once the slice
-  // is spent. Once the hurry rests, the focus asked meanwhile is made.
+  // all). Once the hurry rests, the focus asked meanwhile is made.
   frame(): void {
     this.deadline = this.list.length > T.exact ? performance.now() + this.slice : Infinity;
     try {
@@ -1015,14 +952,9 @@ export class Sim {
 
   /* ---------- the simulation ---------- */
 
-  // tick moves the graph one frame on: the four forces, then the
-  // collision; cold, it rests.
+  // tick moves the graph one frame on by the four forces; cold, it rests.
   tick(): void {
     if (this.asleep()) return;
-    if (this.resting >= 0) {
-      this.rest();
-      return;
-    }
     const held = this.held ? this.byId.get(this.held.id) : undefined;
     if (held) [held.x, held.y] = this.held!.at;
     const target = held ? T.dragWarm : 0;
@@ -1037,40 +969,24 @@ export class Sim {
     const [cx, cy] = this.centre;
     // repulsion: every body pushes every other away (a far group as one,
     // past T.exact bodies)
-    if (L.length <= T.exact) repelPairs(L, F.repulsion * a);
-    else this.quad.repel(L, F.repulsion * a, T.theta);
+    if (L.length <= T.exact) repelPairs(L, F.repulsion * REPEL * a);
+    else this.quad.repel(L, F.repulsion * REPEL * a, T.theta);
     // links: two linked bodies are held at the link distance, shape to
-    // shape; the one with fewer links moves more (d3's bias). Pulled
-    // together, each heads for the other the shortest way that does not go
-    // through an open page (aim): round it, not stuck behind it.
-    const pages = L.filter((b) => b.box);
+    // shape; the one with fewer links moves more (d3's bias).
     for (const [p, q] of this.edges) {
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.max(0.01, Math.hypot(dx, dy));
       const ux = dx / d, uy = dy / d;
       const rest = reach(p, ux, uy) + reach(q, ux, uy) + F.distance;
       const l = ((d - rest) / d) * F.link * a;
       const dp = this.degree.get(p.id) ?? 1, dq = this.degree.get(q.id) ?? 1, bias = dp / (dp + dq);
-      const round = l > 0 && pages.length > 0;
-      const wq = round ? this.aim(q, p, pages) : null, wp = round ? this.aim(p, q, pages) : null;
-      if (wq) {
-        q.vx += wq[0] * d * l * bias;
-        q.vy += wq[1] * d * l * bias;
-      } else {
-        q.vx -= dx * l * bias;
-        q.vy -= dy * l * bias;
-      }
-      if (wp) {
-        p.vx += wp[0] * d * l * (1 - bias);
-        p.vy += wp[1] * d * l * (1 - bias);
-      } else {
-        p.vx += dx * l * (1 - bias);
-        p.vy += dy * l * (1 - bias);
-      }
+      q.vx -= dx * l * bias;
+      q.vy -= dy * l * bias;
+      p.vx += dx * l * (1 - bias);
+      p.vy += dy * l * (1 - bias);
     }
-    // centre: every body is pulled to the middle; with a node in focus,
-    // to its shape (its page, its tile, its circle: reach's), not to its
-    // middle: a body that reaches it is pulled no more, and a subject's
-    // bubbles stay round it, not flattened against an open page
+    // centre: every body is pulled to the middle; the node in focus, if
+    // any, from the edge of its shape, as the repulsion counts: a body that
+    // reaches it is pulled no more
     const [hw, hh, round] = fx ? shape(fx) : [0, 0, false];
     for (const x of L) {
       if (x === fx) continue;
@@ -1106,7 +1022,7 @@ export class Sim {
       }
     }
     // after a focus change, a gentle pull to the places round it
-    // (spreadRound): round it, not through it
+    // (spreadRound)
     if (fx)
       for (const [id, [t1, r1]] of this.spread) {
         const x = this.byId.get(id);
@@ -1133,122 +1049,13 @@ export class Sim {
       x.x += x.vx;
       x.y += x.vy;
     }
-    // collision last: softly while the graph is warm
-    for (let k = 0; k < T.passes; k++) this.collide(T.soft);
   }
 
-  // rest: the graph is cold. What still overlaps is set apart at once
-  // (over the next frames if the slice is spent), and nothing moves until
-  // the next change.
+  // rest: the graph is cold, nothing moves until the next change.
   private rest(): void {
-    if (this.resting < 0) {
-      this.alpha = 0;
-      this.spread = new Map();
-      for (const x of this.list) x.vx = x.vy = 0;
-      this.resting = 0;
-    }
-    while (this.resting < T.rests) {
-      if (this.collide(1) <= T.jam) break;
-      this.resting++;
-      if (performance.now() > this.deadline) return;
-    }
-    this.resting = -1;
-  }
-
-  // collide is the graph's one collision: every body (a bubble with its
-  // label under it, an open page with its margin: extent) is a solid box
-  // to every other. Two that overlap are set apart the shorter way, each
-  // by a share that falls with its size (a page moves less than a bubble);
-  // what is held or in focus does not move. It gives the largest
-  // overlap it found.
-  private collide(strength: number): number {
-    let most = 0;
-    const L = this.list;
-    if (L.length <= T.exact) {
-      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) most = Math.max(most, this.part(L[i], L[j], strength));
-      return most;
-    }
-    // past T.exact bodies, each against those in its cells only, in the
-    // same order; the margin covers what the pass moves them
-    this.grid.fill(L, 2 * T.jam + 2);
-    for (let i = 0; i < L.length; i++) for (const j of this.grid.after(i)) most = Math.max(most, this.part(L[i], L[j], strength));
-    return most;
-  }
-
-  // part sets a and b apart if they overlap (collide); it gives by how
-  // much they did (0: they did not, or neither may move).
-  private part(a: Body, b: Body, strength: number): number {
-    ext(a, a.y);
-    const ha = EH, ta = ET, ba = EB;
-    ext(b, b.y);
-    const hb = EH, tb = ET, bb = EB;
-    const dx = b.x - a.x;
-    const ox = ha + hb - Math.abs(dx), oy = Math.min(ba, bb) - Math.max(ta, tb);
-    if (ox <= 0 || oy <= 0) return 0;
-    const fa = this.fixed(a), fb = this.fixed(b);
-    if (fa && fb) return 0;
-    const ma = 2 * ha * (ba - ta), mb = 2 * hb * (bb - tb);
-    const sb = fa ? 1 : fb ? 0 : ma / (ma + mb), sa = 1 - sb;
-    // sideways a little preferred: the screen is wide
-    if (ox <= oy * 1.3) {
-      const s = (Math.abs(dx) > 0.01 ? Math.sign(dx) : hash(a.id + b.id) < 0.5 ? 1 : -1) * ox * strength;
-      a.x -= s * sa;
-      b.x += s * sb;
-    } else {
-      const s = ((tb + bb) / 2 >= (ta + ba) / 2 ? 1 : -1) * oy * strength;
-      a.y -= s * sa;
-      b.y += s * sb;
-    }
-    return Math.min(ox, oy);
-  }
-
-  // aim is the way x goes to join to (a unit vector) when the straight
-  // line between them crosses an open page that is neither (the first one
-  // on that line): toward the corner that starts the shortest way round
-  // the page. x goes round it as the collision lets it, its whole box
-  // clear of the page's: the page widened by x's box (room), the corners
-  // just past it, x heading only for a corner it can reach without
-  // touching the page; the last stretch, from a corner to the other end,
-  // is a link line, it only has to miss the page. Null when the line is
-  // clear (or x is on the page: the collision sets it off first):
-  // straight to it.
-  private aim(x: Body, to: Body, pages: Body[]): Pt | null {
-    const from: Pt = [x.x, x.y], goal: Pt = [to.x, to.y];
-    let page: Body | null = null, first = Infinity;
-    for (const o of pages) {
-      if (o === x || o === to) continue;
-      const r = rect(o);
-      if (inside(from, r)) return null;
-      const t = enters(from, goal, r);
-      if (t < first) [first, page] = [t, o];
-    }
-    if (!page) return null;
-    const r = rect(page), [h, top, bottom] = extent(x, from);
-    const room = [r[0] - h, r[1] - (bottom - x.y), r[2] + h, r[3] + (x.y - top)];
-    const corners: Pt[] = [
-      [room[0] - 4, room[1] - 4],
-      [room[2] + 4, room[1] - 4],
-      [room[2] + 4, room[3] + 4],
-      [room[0] - 4, room[3] + 4],
-    ];
-    // x in the room already (two bodies jammed): its first stretch only
-    // has to miss the page
-    const near = inside(from, room) ? r : room;
-    const free = (a: Pt, b: Pt, box: number[]) => enters(a, b, box) === Infinity;
-    const len = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    // the ways round a box: by one corner, or by two that share a side
-    let best = null as Pt | null, shortest = Infinity;
-    corners.forEach((c, i) => {
-      if (!free(from, c, near)) return;
-      if (free(c, goal, r) && len(from, c) + len(c, goal) < shortest) [shortest, best] = [len(from, c) + len(c, goal), c];
-      for (const k of [corners[(i + 1) % 4], corners[(i + 3) % 4]]) {
-        const s = len(from, c) + len(c, k) + len(k, goal);
-        if (free(k, goal, r) && s < shortest) [shortest, best] = [s, c];
-      }
-    });
-    if (!best) return null;
-    const ex = best[0] - x.x, ey = best[1] - x.y, e = Math.hypot(ex, ey);
-    return e > 0.01 ? [ex / e, ey / e] : null;
+    this.alpha = 0;
+    this.spread = new Map();
+    for (const x of this.list) x.vx = x.vy = 0;
   }
 
   private fixed(x: Body): boolean {
@@ -1293,7 +1100,7 @@ export class Sim {
       const c: Pt = [others.reduce((s, o) => s + o.x, 0) / others.length, others.reduce((s, o) => s + o.y, 0) / others.length];
       let R = 0;
       for (const o of others) {
-        ext(o, o.y);
+        fit(o, o.y);
         R = Math.max(R, Math.hypot(o.x - c[0], o.y - c[1]) + EH);
       }
       for (let d = 60; d <= R + 240; d += 60)

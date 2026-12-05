@@ -3937,25 +3937,29 @@ token in `X-CSRF-Token`:
   where it was: only the user's click or ⌘-click moves it.
 - `graph/`: the layout (`layout.ts`, `Sim`): a force graph like Obsidian's, one simulation for
   the page's life, ticked a frame at a time while it is warm. Four forces, the user's to set
-  (`FORCES`, defaults `DEFAULT_FORCES`, bounds `FORCE_RANGES`): the **centre** (0.1) pulls every
-  body to the middle, the **repulsion** (2000) pushes every body away from every other
-  (many-body), the **link force** (0.8) holds two linked bodies together like a spring, and the
+  (`FORCES`, defaults `DEFAULT_FORCES`, bounds `FORCE_RANGES`, Obsidian's: centre 0 to 1,
+  repulsion 0 to 20, link 0 to 1, distance 30 to 500): the **centre** (0.4) pulls every
+  body to the middle, the **repulsion** (10, pushing a hundred times that in the layout's units,
+  `REPEL`) pushes every body away from every other
+  (many-body), from the edge of its shape, not its middle (the push is the strength over the gap
+  between the two shapes): a big body or an open page takes the room it needs, and the push grows
+  as two come to touch, so that none sits on another; the **link force** (0.8) holds two linked bodies together like a spring, and the
   **link distance** (30) is that spring's rest length, shape to shape (a bubble's circle, a page's
   rectangle; never a label). The links are one per pair of nodes (`pairs`): a bubble and its
   parent, two nodes a `[[link]]` or the front matter joins, one way or both; each is drawn as one
   thin grey straight line. An open page is a node like any other, only a bigger shape: the same
   forces act on it, so a subject and a page it links to end up side by side because they are
-  linked. Every body, a bubble with its label or an open page of its measured size (measured again
-  whenever its content changes), is a solid box to every other (`collide`). One energy drives it
+  linked. Nothing else: no collision, a label is drawn, never pushed; an open page has its
+  measured size (measured again whenever its content changes). One energy drives it
   all, as in d3: any change (a node come or gone, a link, a page opened, closed or resized, the
   forces set, a drag) warms the graph (0.5), the forces adapt everything as it cools (2.28 % a
-  tick, some 300 ticks), and once cold the graph rests: anything still overlapping is set apart at
-  once, and nothing ticks until the next change, nothing trembles. The first layout is settled
+  tick, some 300 ticks), and once cold the graph rests: nothing ticks until the next change,
+  nothing trembles. The first layout is settled
   before it is shown. The rules are the same at any size, the work is not: up to 50 bodies
-  (`T.exact`) the repulsion and the collision go over every pair and a layout asked at once
-  (the first, or any change with less motion: `hurry`) is done at once; past it, a far group of
-  bodies pushes as one (Barnes-Hut, `T.theta` 0.5), a body is tested only against those in its
-  cells of a grid, and such a layout takes 8 ms of a frame at most (`SLICE`), shown once at rest.
+  (`T.exact`) the repulsion goes over every pair and a layout asked at once (the first, or any
+  change with less motion: `hurry`) is done at once; past it, a far group of bodies pushes as one
+  as big as they are on average (Barnes-Hut, `T.theta` 0.5, seen from the body's edge; an open
+  page always one to one), and such a layout takes 8 ms of a frame at most (`SLICE`), shown once at rest.
   `npm run bench:layout` measures it from 100 to 3000 nodes. A new node is born in the most free space near what it links to (on the
   disc, near its middle, when it links to nothing), then settles. Nothing is kept: a reload lays
   the graph out afresh. The user drags a bubble, or a page by its head: its cluster
@@ -3964,10 +3968,11 @@ token in `X-CSRF-Token`:
   go, so they stay on the side the user chose while the centre keeps them in the disc. **The open
   node is the centre** (the setting « Le node ouvert devient le centre », on by default): the page
   in focus, the one the bar writes to, stays where it is and the centre force pulls to its shape (the page's rectangle, a bubble's
-  circle), not its middle: a body that reaches it is pulled no more, so a subject's bubbles stay
-  round it instead of being pressed flat against the page; when the
-  focus changes, the graph glides to its new centre and the other bodies spread all round it, in
-  the order they stood in (`spreadRound`). Hovering a bubble or a page's head keeps it, its
+  circle), not its middle, as the repulsion counts from it: a body that reaches it is pulled no
+  more, so a subject's bubbles stay round it instead of being pressed flat against the page. The
+  forces alone would wrap the graph round the new centre, but slowly, the graph cooling long
+  before: so when the focus changes, the other bodies are sent at once to their places all round
+  it, in the order they stood in (`spreadRound`), a shortcut to where the forces lead. Hovering a bubble or a page's head keeps it, its
   neighbours and their links sharp and fades the rest; nothing else dims, pages open or not. Near
   the screen's edge the camera scrolls, driven by the dragged bubble's place on screen, not the
   pointer: a 110 px zone, after 200 ms, speeding up over 700 ms to 16 px a frame. The camera
@@ -3989,8 +3994,15 @@ token in `X-CSRF-Token`:
   hidden, one opened from a note's link is on the graph while its page is open. Shown, each is small and pale
   (always asleep, whatever its weight), a page rather than a ball with the icon of its kind (`FileGlyph.tsx`:
   PDF, image, video, audio, text) in its kind's colour, its kind in its core's words, its links dashed and faint;
-  it counts in no note's links nor makes a root, so showing them changes nothing of the notes. A bubble's size and light come from what the node is (`model.ts`): a subject is
-  bigger, what waits for the user brighter, what runs a little, what is done or old quieter. Under
+  it counts in no note's links nor makes a root, so showing them changes nothing of the notes. A bubble has two sizes (`model.ts`, `radii`): a node without a
+  parent, a domain's start, is always bigger than any node under one (34 to 64 px against 9 to
+  30). Within each, its size is its weight on the graph: its links, plus its children's weights
+  (they add up the tree, never along a link), the radius growing by 4 times the logarithm of the
+  weight, so a parent is bigger than its children and a thousand nodes under one never make it
+  immense. Its light comes from what the node is: what waits for the
+  user brighter, what runs a little, what is done or old quieter. A label shows only where it does
+  not overlap the label of a bigger node, the biggest placed first, as a map names its towns
+  (`labels.ts`); the node hovered, the one held and their neighbours always show theirs. Under
   760 px wide the graph is a list (`graph/List.tsx`, `listOrder`): each subject, then its bubbles
   under it, depth first, in the order they were made, one that waits for the user said by its
   accent dot alone (its words for a screen reader only), one at work by its line; a tap opens its page alone over the list,

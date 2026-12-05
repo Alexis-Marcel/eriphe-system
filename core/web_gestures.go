@@ -359,10 +359,10 @@ type espaceView struct {
 // workspace has them (graph/layout.ts, FORCE_RANGES): a value kept is
 // brought within them, a name that is not a force is dropped.
 var espaceForceRanges = map[string][2]float64{
-	"centre":    {0, 0.4},
-	"repulsion": {0, 6000},
-	"link":      {0, 1.5},
-	"distance":  {0, 300},
+	"centre":    {0, 1},
+	"repulsion": {0, 20},
+	"link":      {0, 1},
+	"distance":  {30, 500},
 }
 
 // forcesKept is what of fs the workspace knows as forces, each within its

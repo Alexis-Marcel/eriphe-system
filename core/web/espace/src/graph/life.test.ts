@@ -1,52 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { asleep, DAY, degrees, LIFE, LINK_ALPHA, lifeFactor, lifeRadius, linkAlpha, linkLife, SLEEP_R, type LifeOf } from "./life";
+import { asleep, DAY, degrees, LINK_ALPHA, lifeRadius, linkAlpha, linkLife, SLEEP_R, type LifeOf } from "./life";
 import { decide, LOD, SLEEPS, type Item, type Knobs } from "./lod";
 
-// A big graph's sizes by life: what waits for the user is the biggest,
-// then what runs, what a skill keeps up, what changed lately, what many
-// nodes link to; idle for weeks, smaller; asleep, a pale dot.
+// A graph's life: a node idle for days, nothing keeping it awake, is a
+// pale dot.
 
 const now = Date.parse("2026-11-27T12:00:00Z");
 const ago = (days: number) => new Date(now - days * DAY).toISOString();
 const node = (x: Partial<LifeOf> = {}): LifeOf => ({ status: "idle", updated: ago(3), ...x });
-const on = { life: true, lifeStrength: 1, sleep: true, sleepDays: 21 };
-
-describe("a node's life", () => {
-  it("orders the nodes as the user needs them", () => {
-    const f = (x: Partial<LifeOf>, degree = 1) => lifeFactor(node(x), degree, now);
-    const waits = f({ status: "waits" }), runs = f({ status: "running" }), kept = f({ maintained: ["suivi"] }), idle = f({});
-    expect(waits).toBeGreaterThan(runs);
-    expect(runs).toBeGreaterThan(kept);
-    expect(kept).toBeGreaterThan(idle);
-    // fresh is bigger than a week old, which is bigger than months old
-    expect(f({ updated: ago(0) })).toBeGreaterThan(f({ updated: ago(7) }));
-    expect(f({ updated: ago(7) })).toBeGreaterThan(f({ updated: ago(90) }));
-    // a hub, by the log of its links: more, never without end
-    expect(f({}, 30)).toBeGreaterThan(f({}, 3));
-    expect(f({}, 3000) / f({}, 300)).toBeCloseTo(1, 5);
-  });
-
-  it("stays within its bounds, whatever adds up", () => {
-    const most = lifeFactor(node({ status: "waits", maintained: ["a"], updated: ago(0) }), 500, now, 2);
-    const least = lifeFactor(node({ updated: ago(400) }), 0, now, 2);
-    expect(most).toBe(LIFE.max);
-    expect(least).toBe(LIFE.min);
-  });
-
-  it("is 1 at strength 0, and grows with it", () => {
-    const x = node({ status: "waits" });
-    expect(lifeFactor(x, 5, now, 0)).toBe(1);
-    expect(lifeFactor(x, 5, now, 0.5)).toBeLessThan(lifeFactor(x, 5, now, 1));
-  });
-
-  it("does not shrink what waits, runs or is kept up, however old", () => {
-    for (const x of [{ status: "waits" as const }, { status: "running" as const }, { maintained: ["suivi"] }]) expect(lifeFactor(node({ ...x, updated: ago(300) }), 0, now)).toBeGreaterThanOrEqual(1);
-  });
-
-  it("reads a date it cannot parse as old, not as fresh", () => {
-    expect(lifeFactor(node({ updated: "?" }), 0, now)).toBeLessThanOrEqual(lifeFactor(node({ updated: ago(30) }), 0, now));
-  });
-});
+const on = { sleep: true, sleepDays: 21 };
 
 describe("a node asleep", () => {
   it("is idle past its days, nothing keeping it awake", () => {
@@ -61,8 +23,8 @@ describe("a node asleep", () => {
   });
 
   it("is a small dot, its radius the one its bubble takes", () => {
-    const awake = lifeRadius(20, node({ updated: ago(30) }), 0, now, { ...on, sleep: false });
-    const dot = lifeRadius(20, node({ updated: ago(30) }), 0, now, on);
+    const awake = lifeRadius(20, node({ updated: ago(30) }), now, { ...on, sleep: false });
+    const dot = lifeRadius(20, node({ updated: ago(30) }), now, on);
     expect(dot.sleeps).toBe(true);
     expect(dot.r).toBeLessThanOrEqual(20 * SLEEP_R);
     expect(awake.sleeps).toBe(false);
@@ -98,15 +60,13 @@ describe("the degrees", () => {
 });
 
 describe("a root", () => {
-  it("never sleeps and is never smaller than its radius: it names its family", () => {
+  it("never sleeps: it names its family", () => {
     const old = node({ updated: ago(300) });
-    const child = lifeRadius(20, old, 0, now, on);
-    const root = lifeRadius(20, old, 0, now, on, true);
+    const child = lifeRadius(20, old, now, on);
+    const root = lifeRadius(20, old, now, on, true);
     expect(child.sleeps).toBe(true);
     expect(root.sleeps).toBe(false);
     expect(root.r).toBe(20);
-    // alive, it grows as any node
-    expect(lifeRadius(20, node({ status: "waits" }), 0, now, on, true).r).toBeGreaterThan(20);
   });
 });
 

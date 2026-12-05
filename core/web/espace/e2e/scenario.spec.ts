@@ -646,10 +646,10 @@ test("the workspace as the user left it", { tag: "@motion" }, async ({ page }) =
   await page.keyboard.press("ArrowRight");
   await settings.getByRole("checkbox", { name: "Le node ouvert devient le centre" }).uncheck();
   await expect(settings.getByRole("link", { name: "Tous les réglages" })).toHaveAttribute("href", "/settings");
-  await expect.poll(async () => (await (await page.request.get("/espace/boot")).json()).view).toMatchObject({ forces: { repulsion: 2050 }, centring: false });
+  await expect.poll(async () => (await (await page.request.get("/espace/boot")).json()).view).toMatchObject({ forces: { repulsion: 10.1 }, centring: false });
   await page.reload();
   await page.getByRole("button", { name: "Réglages" }).click();
-  await expect(settings.getByRole("slider", { name: "Répulsion" })).toHaveValue("2050");
+  await expect(settings.getByRole("slider", { name: "Répulsion" })).toHaveValue("10.1");
   await expect(settings.getByRole("checkbox", { name: "Le node ouvert devient le centre" })).not.toBeChecked();
   await settings.getByRole("button", { name: "Par défaut" }).click();
   await settings.getByRole("checkbox", { name: "Le node ouvert devient le centre" }).check();
@@ -788,7 +788,8 @@ async function expectBubblesApart(page: Page): Promise<void> {
         const m = new DOMMatrix(getComputedStyle(e).transform);
         return { id: e.dataset.node, x: m.e, y: m.f, r: core.offsetWidth / 2 };
       });
-      const labels = els.filter((el) => el.classList.contains("d0")).map((el) => ({ id: (el as HTMLElement).dataset.node, b: el.querySelector(".gr-label b")!.getBoundingClientRect() }));
+      // a label hidden where it would overlap a bigger node's (labels.ts) is not one
+      const labels = els.filter((el) => el.classList.contains("d0") && !el.classList.contains("lbl-off")).map((el) => ({ id: (el as HTMLElement).dataset.node, b: el.querySelector(".gr-label b")!.getBoundingClientRect() }));
       const out: string[] = [];
       for (let i = 0; i < bs.length; i++)
         for (let j = i + 1; j < bs.length; j++)
