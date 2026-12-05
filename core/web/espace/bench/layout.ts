@@ -20,18 +20,13 @@
 // the command line replace the default ones (node bench/layout.ts 250 500).
 
 import { graph, rng } from "../src/graph/generated.ts";
-import { extent, pairs, Sim, T, type LNode, type Pt } from "../src/graph/layout.ts";
+import { extent, overlap, pairs, Sim, type LNode, type Pt } from "../src/graph/layout.ts";
 
-// overlaps counts the pairs of bodies on each other by more than the graph
-// tolerates at rest (T.jam), as layout.test.ts does.
+// overlaps counts the pairs of bodies whose shapes, as drawn, sit on each
+// other, as layout.test.ts does.
 function overlaps(nodes: LNode[], p: Record<string, Pt>): number {
-  const ex = nodes.map((x) => extent(x, p[x.id]));
   let c = 0;
-  for (let i = 0; i < nodes.length; i++)
-    for (let j = i + 1; j < nodes.length; j++) {
-      const [ha, ta, ba] = ex[i], [hb, tb, bb] = ex[j];
-      if (ha + hb - Math.abs(p[nodes[i].id][0] - p[nodes[j].id][0]) > T.jam + 0.5 && Math.min(ba, bb) - Math.max(ta, tb) > T.jam + 0.5) c++;
-    }
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) if (overlap(nodes[i], p[nodes[i].id], nodes[j], p[nodes[j].id])) c++;
   return c;
 }
 
