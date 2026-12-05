@@ -7,8 +7,8 @@ type N = { id: string; parent?: string; links?: string[]; file?: "pdf" };
 const sizes = (list: N[]) => radii(list, degrees(list.filter((x) => !x.file)));
 
 // A node's size is its weight on the graph, never one a model chose: its
-// links, plus its children's weights, plus a domain's start for a node
-// without a parent; by the logarithm of the weight.
+// links, plus its children's weights, by the logarithm of the weight; a
+// node without a parent, a domain's start, always bigger than any under one.
 describe("a node's size", () => {
   it("adds up the tree: a parent is bigger than any of its children, and so up to the root", () => {
     const r = sizes([{ id: "p" }, { id: "a", parent: "p" }, { id: "b", parent: "a" }, { id: "c", parent: "a" }, { id: "d", parent: "a", links: ["x"] }, { id: "x" }]);
@@ -19,14 +19,17 @@ describe("a node's size", () => {
     expect(r.get("x")!).toBeLessThan(r.get("p")!);
   });
 
-  it("makes a node without a parent a domain's start, bigger than a child as linked", () => {
-    const r = sizes([{ id: "alone" }, { id: "p" }, { id: "c", parent: "p" }]);
-    expect(r.get("alone")!).toBeGreaterThan(r.get("c")!);
-    expect(r.get("alone")).toBeCloseTo(SIZE.min + SIZE.grow * Math.log1p(SIZE.root), 9);
+  it("makes a node without a parent, even alone, bigger than any node under one, however heavy", () => {
+    const heavy = Array.from({ length: 1000 }, (_, i) => ({ id: `c${i}`, parent: "big" }));
+    const r = sizes([{ id: "alone" }, { id: "p" }, { id: "big", parent: "p" }, ...heavy]);
+    expect(r.get("alone")).toBe(SIZE.rootMin);
+    expect(r.get("big")).toBe(SIZE.childMax);
+    expect(r.get("alone")!).toBeGreaterThan(r.get("big")!);
   });
 
   it("grows by the logarithm: a thousand nodes under one never make it immense", () => {
     const many = (n: number) => sizes([{ id: "p" }, ...Array.from({ length: n }, (_, i) => ({ id: `c${i}`, parent: "p" }))]).get("p")!;
+    expect(many(10000)).toBeLessThanOrEqual(SIZE.max);
     expect(many(1000)).toBeLessThanOrEqual(SIZE.max);
     // ten times the weight, the same few pixels more
     expect(many(1000) - many(100)).toBeLessThanOrEqual(SIZE.grow * Math.log(10) + 1e-9);

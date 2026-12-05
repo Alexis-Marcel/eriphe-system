@@ -788,7 +788,8 @@ async function expectBubblesApart(page: Page): Promise<void> {
         const m = new DOMMatrix(getComputedStyle(e).transform);
         return { id: e.dataset.node, x: m.e, y: m.f, r: core.offsetWidth / 2 };
       });
-      const labels = els.filter((el) => el.classList.contains("d0")).map((el) => ({ id: (el as HTMLElement).dataset.node, b: el.querySelector(".gr-label b")!.getBoundingClientRect() }));
+      // a label hidden where it would overlap a bigger node's (labels.ts) is not one
+      const labels = els.filter((el) => el.classList.contains("d0") && !el.classList.contains("lbl-off")).map((el) => ({ id: (el as HTMLElement).dataset.node, b: el.querySelector(".gr-label b")!.getBoundingClientRect() }));
       const out: string[] = [];
       for (let i = 0; i < bs.length; i++)
         for (let j = i + 1; j < bs.length; j++)
