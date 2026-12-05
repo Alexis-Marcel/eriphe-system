@@ -310,10 +310,11 @@ func (c *core) reopenNode(id, by string) error {
 type archivedNode struct {
 	graphNode
 	Archived string `json:"archived"`
-	With     int    `json:"with"` // how many nodes were archived with it
+	With     int    `json:"with"`               // how many nodes were archived with it
+	ByEriphe bool   `json:"byEriphe,omitempty"` // archived by Eriphe, on the user's yes (node_archive.go)
 }
 
-// handleArchives is GET /api/archives: what the user archived, the latest
+// handleArchives is GET /api/archives: what was archived, the latest
 // first. A title that may be someone else's words is given marked (titleExternal).
 func (w *web) handleArchives(rw http.ResponseWriter, r *http.Request, _ *session) {
 	out := []archivedNode{}
@@ -325,7 +326,7 @@ func (w *web) handleArchives(rw http.ResponseWriter, r *http.Request, _ *session
 		}
 		for _, x := range xs {
 			row := w.c.graphRow(x.Summary) // archived: waits for no one, says no line
-			out = append(out, archivedNode{graphNode: row, Archived: x.Archived.Format(time.RFC3339), With: x.With})
+			out = append(out, archivedNode{graphNode: row, Archived: x.Archived.Format(time.RFC3339), With: x.With, ByEriphe: x.By == byBrain})
 		}
 	}
 	rw.Header().Set("Cache-Control", "no-store")

@@ -17,7 +17,7 @@ func TestArchivesAndReopen(t *testing.T) {
 	if err := s.Archive("n4", "user"); err != nil { // the reply alone, first
 		t.Fatal(err)
 	}
-	if err := s.Archive("n2", "user"); err != nil { // then the mail and the rest
+	if err := s.Archive("n2", "brain"); err != nil { // then the mail and the rest, on the user's yes
 		t.Fatal(err)
 	}
 	got, err := s.Archives(0)
@@ -26,6 +26,9 @@ func TestArchivesAndReopen(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].ID != "n2" || got[0].With != 1 || got[1].ID != "n4" || got[1].With != 0 {
 		t.Fatalf("archives: %+v", got)
+	}
+	if got[0].By != "brain" || got[1].By != "user" {
+		t.Fatalf("who archived: %q, %q", got[0].By, got[1].By)
 	}
 	// The reply was archived on its own: reopened, its parent comes back,
 	// not the research archived with the parent.

@@ -407,7 +407,7 @@ export async function reopen(id: string): Promise<boolean> {
 }
 
 // An archived node, the top of what one archive took (archivedNode).
-export type ArchivedNode = GraphNode & { archived: string; with: number };
+export type ArchivedNode = GraphNode & { archived: string; with: number; byEriphe?: boolean };
 
 export async function archives(): Promise<ArchivedNode[]> {
   return (await getJSON<{ archives: ArchivedNode[] }>("/api/archives"))?.archives ?? [];

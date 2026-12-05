@@ -132,7 +132,7 @@ func TestBrainNodeTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tl := range res.Tools {
-		if strings.Contains(tl.Name, "archive") {
+		if strings.Contains(tl.Name, "archive") && tl.Name != "node_archive" { // it only proposes (node_archive_test.go)
 			t.Errorf("the brain has %s", tl.Name)
 		}
 	}

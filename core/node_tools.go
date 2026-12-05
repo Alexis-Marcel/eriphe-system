@@ -31,7 +31,8 @@ import (
 //   - a turn tainted now writes external: the node is marked so;
 //   - reading a node that may hold someone else's words (an external
 //     node) taints the turn;
-//   - only the user archives: there is no archive tool.
+//   - the brain archives nothing itself: node_archive proposes, and the
+//     user's yes on its card archives (node_archive.go).
 
 // nodeTraceShown is the most bytes of a node's trace node_read gives:
 // its end.
@@ -112,8 +113,9 @@ func registerNodeTools(s *mcp.Server, c *core) {
 			}
 			return c.brainNodeWrite(in.ID, on, fn)
 		})
-	tool(s, "node_set", "Change a node's title or description, its properties and tags (props), move it under another (parent; \"\" for the top), or set it done once what it is for is reached (or not, when it comes back). Only the user archives.",
+	tool(s, "node_set", "Change a node's title or description, its properties and tags (props), move it under another (parent; \"\" for the top), or set it done once what it is for is reached (or not, when it comes back). To set nodes aside, node_archive proposes it.",
 		func(ctx context.Context, in brainNodeSetIn) (map[string]any, error) { return c.brainNodeSet(in) })
+	registerNodeArchiveTool(s, c) // node_archive (node_archive.go)
 	tool(s, "node_show", "Open a node's page on the user's screen: asked from the home, the bar moves into it; from a node, it opens beside it. It writes nothing.",
 		func(ctx context.Context, in nodeShowIn) (map[string]any, error) { return c.brainNodeShow(in) })
 	tool(s, "turn_home", "The user's message, said in a node's bar, is not about that node: call it first. The turn is then about no node, as at the home: nothing of it is filed in that node.",
@@ -554,17 +556,24 @@ func (c *core) brainNodeShow(in nodeShowIn) (map[string]any, error) {
 }
 
 // archiveNode archives a node and every node under it, the user's
-// gesture alone: their tasks and their steps' work stop, their live
-// sources are read no more (nodeSourcesDue forgets them), and the cards
-// that wait on them are withdrawn (withdrawCards). Their cards stay
-// linked to them, gone: a card block of their documents says so
-// (web_graph.go), and an archived node holds no card (cardHeld).
+// gesture: the brain's archive goes through the user's yes on its card
+// alone (archiveApproved, node_archive.go).
 func (c *core) archiveNode(ctx context.Context, id, by string) error {
+	if by != byUser {
+		return errors.New("only the user archives a node; Eriphe proposes it (node_archive)")
+	}
+	return c.archiveTree(ctx, id, by)
+}
+
+// archiveTree archives a node and every node under it, by who archives:
+// their tasks and their steps' work stop, their live sources are read no
+// more (nodeSourcesDue forgets them), and the cards that wait on them are
+// withdrawn (withdrawCards). Their cards stay linked to them, gone: a
+// card block of their documents says so (web_graph.go), and an archived
+// node holds no card (cardHeld).
+func (c *core) archiveTree(ctx context.Context, id, by string) error {
 	if c.nodes == nil {
 		return errNoGraph
-	}
-	if by != byUser {
-		return errors.New("only the user archives a node")
 	}
 	ids, err := c.nodes.Below(id)
 	if err != nil {

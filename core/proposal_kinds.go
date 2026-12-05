@@ -39,7 +39,7 @@ type proposalKind struct {
 }
 
 // proposalKinds names the kinds in the order what waits is listed.
-var proposalKinds = []string{cardIntention, cardRule, cardSetting, cardTaskStart, cardAccess, cardSkill, cardCalls, cardMonitor}
+var proposalKinds = []string{cardIntention, cardRule, cardSetting, cardTaskStart, cardAccess, cardSkill, cardCalls, cardMonitor, cardArchive}
 
 // kindsOf is the table, by kind; filled in init, since its rows call the
 // functions that read it.
@@ -105,6 +105,8 @@ func init() {
 			decided: func(c *core, id int64, _ bool, _ string) { c.itemCardMoved(id) }}, // its items settled
 		cardMonitor: {read: (*core).monitorProposal, waiting: (*core).proposedMonitors, outcome: told("la surveillance tourne", "elle est écartée"), // monitors.go
 			decides: func(c *core, _ context.Context, id int64, yes bool) error { return c.decideMonitor(id, yes) }},
+		cardArchive: {read: (*core).archiveCard, waiting: (*core).proposedArchives, outcome: (*core).archiveTold, // node_archive.go
+			decides: func(c *core, _ context.Context, id int64, yes bool) error { return c.decideArchive(id, yes) }},
 	}
 	for _, k := range proposalKinds {
 		if kindsOf[k].read == nil || kindsOf[k].waiting == nil || kindsOf[k].decides == nil || kindsOf[k].outcome == nil {

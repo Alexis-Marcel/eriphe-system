@@ -26,6 +26,7 @@ var kindVerbs = map[string]string{
 	cardSkill:     "card.verb.approve",
 	cardCalls:     "card.verb.do",
 	cardMonitor:   "card.verb.turnon",
+	cardArchive:   "card.verb.archive",
 }
 
 // VerbIn is what the proposal's yes button says, in lang: its own verb
