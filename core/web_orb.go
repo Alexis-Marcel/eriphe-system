@@ -10,7 +10,8 @@ import (
 // Eriphe's orb: the workspace shows Eriphe as a small blue orb that lives
 // in the graph. It rests in the bar, and leaves it only in reply to what
 // the user said to it (a message, or their Oui or Non on a card: what came
-// of it is told to Eriphe as an event that answers the user, nodeEvent):
+// of it is told to Eriphe as an event that answers the user, nodeEvent,
+// as is the end of a task they asked for, notifyBrain):
 // while Eriphe works on their message, it goes beside
 // the subject it works on and shows it; when Eriphe has answered, it goes
 // beside the subject its answer belongs to, or to a free spot of the home
@@ -178,7 +179,8 @@ func (s *Store) lastAsked() int {
 
 // userActs are the user's own acts among the messages, as SQL: their
 // messages (not the first run's aside), and the events that tell the
-// brain what came of their Oui or Non on a card (nodeEvent). Its one
+// brain what came of their Oui or Non on a card (nodeEvent) or of a task
+// they asked for (notifyBrain). Its one
 // parameter is firstRunVia.
 const userActs = `(role = 'user' AND via != ? OR role = 'event' AND user_act = 1)`
 
@@ -192,7 +194,8 @@ func (s *Store) lastActed() int {
 }
 
 // isUserAct tells an event that tells the brain what came of the user's
-// own act, their Oui or Non on a card (nodeEvent): the turn that reads
+// own act, their Oui or Non on a card (nodeEvent) or a task they asked
+// for that ended (notifyBrain): the turn that reads
 // it answers the user (deliverConversation), and what it says, or its
 // failure, is the orb's, as a reply to a message is, and replaces what
 // the orb said before; the decision alone replaces nothing.

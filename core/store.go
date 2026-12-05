@@ -125,7 +125,7 @@ CREATE TABLE IF NOT EXISTS messages (
   via TEXT NOT NULL DEFAULT '',
   node TEXT NOT NULL DEFAULT '',   -- the node it belongs to, '' for the home (node_turn.go)
   filed TEXT NOT NULL DEFAULT '',  -- the brain's answer: the node code filed it in (node_net.go)
-  user_act INTEGER NOT NULL DEFAULT 0,   -- an event that tells the brain what came of the user's Oui or Non (web_orb.go)
+  user_act INTEGER NOT NULL DEFAULT 0,   -- an event that tells the brain what came of the user's act: their Oui or Non, a task they asked for that ended (web_orb.go)
   answer_to INTEGER NOT NULL DEFAULT 0,  -- Eriphe's words in a turn that answered the user: the last message it read (web_orb.go)
   card_answer TEXT NOT NULL DEFAULT '', -- the user's plain yes or no: the card it decided, state|ref|text (convo_cards.go)
   taint TEXT NOT NULL DEFAULT '');      -- why its delivery taints the brain's turn, if it does (folders.go's msgTaint)
@@ -558,8 +558,9 @@ type Message struct {
 	// Filed is, for the brain's answer, the node code filed it in, as
 	// nothing of the turn had (node_net.go): the answer links to it.
 	Filed string `json:"filed,omitempty"`
-	// UserAct: an event that tells the brain what came of the user's Oui
-	// or Non on a card (web_orb.go's nodeEvent).
+	// UserAct: an event that tells the brain what came of the user's act,
+	// their Oui or Non on a card (web_orb.go's nodeEvent) or a task they
+	// asked for that ended (brain.go's notifyBrain).
 	UserAct bool `json:"-"`
 	// AnswerTo is, for Eriphe's words or error in a turn that answered
 	// the user, the last message that turn read; 0 for an event's turn
@@ -584,6 +585,18 @@ func (s *Store) addMessageVia(role, text, via string, delivered bool) (int64, er
 func (s *Store) addNodeMessage(role, text, via, node string, delivered bool) (int64, error) {
 	res, err := s.db.Exec(`INSERT INTO messages (time, role, text, delivered, via, node) VALUES (?, ?, ?, ?, ?, ?)`,
 		time.Now().Unix(), role, text, delivered, via, node)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// addEvent adds an event for the brain, of node ("" for the home);
+// userAct: it tells what came of the user's own act (web_orb.go), marked
+// in the same write, before the brain can read it.
+func (s *Store) addEvent(text, node string, userAct bool) (int64, error) {
+	res, err := s.db.Exec(`INSERT INTO messages (time, role, text, delivered, node, user_act) VALUES (?, ?, ?, 0, ?, ?)`,
+		time.Now().Unix(), roleEvent, text, node, userAct)
 	if err != nil {
 		return 0, err
 	}

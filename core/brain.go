@@ -143,8 +143,13 @@ func (c *core) notifyBrain(id, state string) {
 		}
 	}
 	// An event of a task belongs to its node: the turn that reads it is
-	// about the node (node_turn.go), and so is its answer.
-	seq, err := c.store.addNodeMessage(roleEvent, text, "", c.taskEventNode(t.ID), false)
+	// about the node (node_turn.go), and so is its answer. The end of a
+	// task the user asked for answers them, as their Oui on a card does
+	// (web_orb.go): what Eriphe says of it is the orb's, beside the node,
+	// even with its page open in front of them, where its attention item
+	// lights nothing (signalTaskEnded).
+	asked := state != stateWaitingPermission && state != stateStopped && c.userLaunched(t.ID)
+	seq, err := c.store.addEvent(text, c.taskEventNode(t.ID), asked)
 	for _, pid := range told {
 		c.store.set("notified_perm:"+t.ID+":"+pid, "1") // told once
 	}
@@ -311,7 +316,7 @@ func (c *core) deliverConversation(ctx context.Context, a Assistant, t *TaskRow)
 	} else {
 		c.turn.goOn(msgs[0].Seq, msgs[len(msgs)-1].Seq, t.LastSeq, c.turnTaint())
 		if slices.ContainsFunc(msgs, c.store.isUserAct) {
-			c.turn.answersUser() // what came of my Oui or Non on a card: its reply answers me (web_orb.go)
+			c.turn.answersUser() // what came of my Oui or Non on a card, or of a task I asked for: its reply answers me (web_orb.go)
 		}
 	}
 	for _, m := range msgs {

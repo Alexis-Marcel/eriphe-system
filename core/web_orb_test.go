@@ -418,3 +418,53 @@ func TestOrbAnswersTheUsersYes(t *testing.T) {
 		t.Fatalf("an event after the no: %+v", x.Answer)
 	}
 }
+
+// The end of a task the user asked for answers them: what Eriphe says of
+// it is the orb's, even with the task's node open in front of them, where
+// its attention item lights nothing. A task nobody asked for ends in
+// silence for the orb.
+func TestOrbAnswersTheEndOfAnAskedTask(t *testing.T) {
+	c, _ := testIntentsCore(t)
+	setBrain(c, &BrainConfig{Agent: "small"})
+	w := &web{c: c}
+	deliver := func() {
+		t.Helper()
+		c.store.updateTask("t-brain", map[string]any{"state": stateIdle})
+		if err := tendBrain(context.Background(), c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	says := func(text string) {
+		seq, _ := c.store.addMessage(roleBrain, text, true)
+		c.markAnswer(int(seq))
+	}
+	asked, _ := c.store.addMessage(roleUser, "Retouche le brouillon.", false)
+	deliver()
+	says("C'est lancé.")
+	for _, id := range []string{"t-asked", "t-other"} {
+		c.store.insertTask(&TaskRow{ID: id, Kind: "worker", Runtime: "claude-code", State: stateFailed, Device: "nas", Prompt: "x"})
+	}
+	c.store.db.Exec(`INSERT INTO task_launches (task, msg) VALUES ('t-asked', ?), ('t-other', 0)`, asked)
+
+	// A task nobody asked for: its end is an event of Eriphe's own.
+	c.notifyBrain("t-other", stateFailed)
+	deliver()
+	if c.turnAnswersUser() {
+		t.Fatal("the end of a task nobody asked for answers the user")
+	}
+	says("Une autre tâche a échoué.")
+	if x, _ := w.orbFor("", false); x.Answer == nil || x.Answer.Text != "C'est lancé." {
+		t.Fatalf("an unasked task's end taken for an answer: %+v", x.Answer)
+	}
+
+	// The task the user asked for: Eriphe's words of its end are the orb's.
+	c.notifyBrain("t-asked", stateFailed)
+	deliver()
+	if !c.turnAnswersUser() {
+		t.Fatal("the end of the task the user asked for does not answer them")
+	}
+	says("La retouche a échoué : je relance ?")
+	if x, _ := w.orbFor("", false); x.Answer == nil || x.Answer.Text != "La retouche a échoué : je relance ?" || x.Asked != int(asked) {
+		t.Fatalf("the asked task's end: %+v", x)
+	}
+}
