@@ -646,10 +646,10 @@ test("the workspace as the user left it", { tag: "@motion" }, async ({ page }) =
   await page.keyboard.press("ArrowRight");
   await settings.getByRole("checkbox", { name: "Le node ouvert devient le centre" }).uncheck();
   await expect(settings.getByRole("link", { name: "Tous les réglages" })).toHaveAttribute("href", "/settings");
-  await expect.poll(async () => (await (await page.request.get("/espace/boot")).json()).view).toMatchObject({ forces: { repulsion: 1050 }, centring: false });
+  await expect.poll(async () => (await (await page.request.get("/espace/boot")).json()).view).toMatchObject({ forces: { repulsion: 10.1 }, centring: false });
   await page.reload();
   await page.getByRole("button", { name: "Réglages" }).click();
-  await expect(settings.getByRole("slider", { name: "Répulsion" })).toHaveValue("1050");
+  await expect(settings.getByRole("slider", { name: "Répulsion" })).toHaveValue("10.1");
   await expect(settings.getByRole("checkbox", { name: "Le node ouvert devient le centre" })).not.toBeChecked();
   await settings.getByRole("button", { name: "Par défaut" }).click();
   await settings.getByRole("checkbox", { name: "Le node ouvert devient le centre" }).check();

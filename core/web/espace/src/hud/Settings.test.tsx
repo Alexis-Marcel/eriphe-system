@@ -39,9 +39,9 @@ describe("the workspace's settings", () => {
     expect(reset.disabled).toBe(true);
 
     // The repulsion, the second slider.
-    await act(async () => slide(el.querySelectorAll<HTMLInputElement>('input[type="range"]')[1], 3000));
-    expect(store.getState().forces.repulsion).toBe(3000);
-    expect(viewOf(store.getState()).forces).toEqual({ repulsion: 3000 });
+    await act(async () => slide(el.querySelectorAll<HTMLInputElement>('input[type="range"]')[1], 15));
+    expect(store.getState().forces.repulsion).toBe(15);
+    expect(viewOf(store.getState()).forces).toEqual({ repulsion: 15 });
     expect(reset.disabled).toBe(false);
 
     const toggle = el.querySelector<HTMLInputElement>('input[type="checkbox"]')!;

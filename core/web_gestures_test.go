@@ -255,7 +255,7 @@ func TestEspaceGraphSettingsKept(t *testing.T) {
 		t.Fatalf("view: %d", code)
 	}
 	v, body := bootView()
-	want := map[string]float64{"centre": 0.2, "repulsion": 6000, "link": 0}
+	want := map[string]float64{"centre": 0.2, "repulsion": 20, "link": 0}
 	if v.Centring == nil || *v.Centring || !v.FileNodes || v.Theme != "dark" || len(v.Forces) != len(want) {
 		t.Fatalf("kept: %s", body)
 	}

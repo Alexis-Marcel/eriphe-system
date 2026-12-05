@@ -49,7 +49,10 @@ export type LNode = { id: string; parent?: string; links: string[]; r: number; l
 // (hud/Settings.tsx; eriphe-core keeps them, web_gestures.go). One object
 // shared by the simulations; setForces changes it and warms them.
 export type Forces = { centre: number; repulsion: number; link: number; distance: number };
-export const DEFAULT_FORCES: Readonly<Forces> = { centre: 0.1, repulsion: 1000, link: 0.8, distance: 30 };
+// The repulsion is set in tens, as Obsidian's (0 to 20), and pushes REPEL
+// times as much in the layout's units.
+export const DEFAULT_FORCES: Readonly<Forces> = { centre: 0.4, repulsion: 10, link: 0.8, distance: 30 };
+export const REPEL = 100;
 export const FORCES: Forces = { ...DEFAULT_FORCES };
 
 // The rest of the tuning: how the energy cools, how the bodies move.
@@ -84,13 +87,14 @@ export const T = {
 // done in the frames after.
 export const SLICE = 8;
 
-// FORCE_RANGES are the bounds a setting may give each force; eriphe-core
-// keeps a force within the same (web_gestures.go, espaceForceRanges).
+// FORCE_RANGES are the bounds a setting may give each force, Obsidian's;
+// eriphe-core keeps a force within the same (web_gestures.go,
+// espaceForceRanges).
 export const FORCE_RANGES: Record<keyof Forces, { min: number; max: number; step: number }> = {
-  centre: { min: 0, max: 0.4, step: 0.005 },
-  repulsion: { min: 0, max: 6000, step: 50 },
-  link: { min: 0, max: 1.5, step: 0.02 },
-  distance: { min: 0, max: 300, step: 5 },
+  centre: { min: 0, max: 1, step: 0.01 },
+  repulsion: { min: 0, max: 20, step: 0.1 },
+  link: { min: 0, max: 1, step: 0.01 },
+  distance: { min: 30, max: 500, step: 5 },
 };
 
 // forcesFrom is the forces a kept setting gives: the defaults, overridden
@@ -965,8 +969,8 @@ export class Sim {
     const [cx, cy] = this.centre;
     // repulsion: every body pushes every other away (a far group as one,
     // past T.exact bodies)
-    if (L.length <= T.exact) repelPairs(L, F.repulsion * a);
-    else this.quad.repel(L, F.repulsion * a, T.theta);
+    if (L.length <= T.exact) repelPairs(L, F.repulsion * REPEL * a);
+    else this.quad.repel(L, F.repulsion * REPEL * a, T.theta);
     // links: two linked bodies are held at the link distance, shape to
     // shape; the one with fewer links moves more (d3's bias).
     for (const [p, q] of this.edges) {

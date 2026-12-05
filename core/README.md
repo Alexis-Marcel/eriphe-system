@@ -3937,8 +3937,10 @@ token in `X-CSRF-Token`:
   where it was: only the user's click or ⌘-click moves it.
 - `graph/`: the layout (`layout.ts`, `Sim`): a force graph like Obsidian's, one simulation for
   the page's life, ticked a frame at a time while it is warm. Four forces, the user's to set
-  (`FORCES`, defaults `DEFAULT_FORCES`, bounds `FORCE_RANGES`): the **centre** (0.1) pulls every
-  body to the middle, the **repulsion** (1000) pushes every body away from every other
+  (`FORCES`, defaults `DEFAULT_FORCES`, bounds `FORCE_RANGES`, Obsidian's: centre 0 to 1,
+  repulsion 0 to 20, link 0 to 1, distance 30 to 500): the **centre** (0.4) pulls every
+  body to the middle, the **repulsion** (10, pushing a hundred times that in the layout's units,
+  `REPEL`) pushes every body away from every other
   (many-body), from the edge of its shape, not its middle (the push is the strength over the gap
   between the two shapes): a big body or an open page takes the room it needs, and the push grows
   as two come to touch, so that none sits on another; the **link force** (0.8) holds two linked bodies together like a spring, and the
