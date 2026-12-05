@@ -15,7 +15,8 @@ import (
 
 // Nodes are the user's notes: never lost. No code of core removes the
 // nodes' repository, a node's file or its trace, nor drops the
-// repository's history. A node is only archived, by the user; a change of
+// repository's history. A node is only archived, by the user or on their
+// yes (node_archive.go); a change of
 // the file format comes with its conversion (nodefile.Upgrade). The one
 // loss known: a trace past MaxTraceFile drops its oldest part.
 

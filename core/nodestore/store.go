@@ -35,7 +35,7 @@
 //     repository, a node's file, its trace (but a trace's oldest part past
 //     MaxTraceFile) or its history (no prune, reset nor force; Pack packs the
 //     objects a branch reaches, as git gc without prune); a node
-//     is only archived, by the user. A file of an older
+//     is only archived, by the user or on their yes. A file of an older
 //     format is converted at start in a version of its own (author
 //     "convert"), the old one kept in the history and read converted; a
 //     file of a newer format stops the store, untouched

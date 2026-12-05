@@ -93,6 +93,17 @@ var outcomeMakers = map[string]func(t *testing.T) (*core, string){
 		}
 		return c, proposalRef(cardCalls, calls[0].ID)
 	},
+	cardArchive: func(t *testing.T) (*core, string) {
+		c, node := outcomeCore(t)
+		tidy := mustNode(t, c, nodestore.New{Title: "Vieux brouillon"})
+		out, msg := brainNodes(t, c, "node_archive", map[string]any{"ids": []any{tidy}, "why": "Un doublon."})
+		if msg != "" {
+			t.Fatal(msg)
+		}
+		ref := out["card"].(string)
+		c.cardRaisedFor(nodeRef(node), ref)
+		return c, ref
+	},
 	cardMonitor: func(t *testing.T) (*core, string) {
 		c, node := outcomeCore(t)
 		res, err := c.store.db.Exec(`INSERT INTO monitors (name, state, spec, created, updated) VALUES ('disque', ?, '{}', 1, 1)`, monitorProposed)

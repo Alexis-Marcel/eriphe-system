@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Archives are what the user archived, the latest first: each node
+// Archives are what was archived, the latest first: each node
 // archived whose parent was not archived with it (a node archived alone,
 // or the top of a cascade), and how many nodes were archived with it.
 func (s *Store) Archives(limit int) ([]Archived, error) {
@@ -28,16 +28,20 @@ func (s *Store) Archives(limit int) ([]Archived, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Archived{Summary: x, With: len(with) - 1})
+		var by string
+		s.db.QueryRow(`SELECT author FROM node_versions WHERE id = ? ORDER BY n DESC LIMIT 1`, x.ID).Scan(&by)
+		out = append(out, Archived{Summary: x, With: len(with) - 1, By: by})
 	}
 	return out, nil
 }
 
-// Archived is a node the user archived, with how many nodes below it were
-// archived with it.
+// Archived is an archived node, with how many nodes below it were
+// archived with it and who archived it (the author of its archive, its
+// last version: an archived node is not written).
 type Archived struct {
 	Summary
 	With int
+	By   string
 }
 
 // archivedWith are a node and the nodes below it archived at the same

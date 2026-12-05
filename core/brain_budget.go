@@ -79,8 +79,8 @@ var brainToolClass = map[string]string{
 	"node_show": budgetRoute, "turn_home": budgetRoute, "node_settle": budgetRoute, "withdraw_proposal": budgetRoute,
 	// Writes.
 	"node_write": budgetWrite, "node_edit": budgetWrite,
-	"node_set": budgetCounts,
-	"intend":   budgetCounts, "update_intention": budgetCounts, "draw_attention": budgetCounts,
+	"node_set": budgetCounts, "node_archive": budgetCounts,
+	"intend": budgetCounts, "update_intention": budgetCounts, "draw_attention": budgetCounts,
 	"rule": budgetCounts, "setting": budgetCounts,
 }
 

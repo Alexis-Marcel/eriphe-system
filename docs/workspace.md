@@ -159,10 +159,12 @@ screens.
 
 ## Archive and reopen
 
-Only you archive. **Archive**, at the top of a page, asks once more and says how many bubbles go with
+You archive, or Eriphe does on your yes. **Archive**, at the top of a page, asks once more and says how many bubbles go with
 it: a bubble leaves the graph with everything under it, and what was running there stops. Eriphe
-never archives by itself; ask it to and it tells you where the button is. **Archives** at the top
-lists what you archived, latest first, each with **Reopen**: the bubble comes back with what was
+never archives by itself: when you ask it to tidy the graph, it proposes one card, **Archiver ces N
+nœuds**, which lists each bubble with how many go with it, and archives them on your yes.
+**Archives** at the top lists what was archived, latest first (« par Eriphe » for what Eriphe
+archived), each with **Reopen**: the bubble comes back with what was
 archived with it.
 
 In a page, a reply Eriphe offers (a button under its text) sends its words to Eriphe about that

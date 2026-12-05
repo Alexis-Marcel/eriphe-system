@@ -774,12 +774,19 @@ whatever address it dials) and one client certificate per device.
 | `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), description, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end, `file` (`type`, `kind`, `size`) for a node that carries one; for the brain, an image file is given as an image after the JSON, a scanned PDF whole when its agent reads PDFs ([A message's files](#a-messages-files-are-file-nodes-message_filesgo)); an external node taints the turn |
 | `node_write`, `node_edit` | replace a node's body on the version read (`expect`); or, with no version, replace a line or a piece of text found once (`old`, `new`) or move an item with its detail (`move`, `after`), refused once the line is gone ([the page](../docs/node-format.md#the-page)); each write answers what is wrong in the page (`problems`, nodefile's check: references, callouts, dates, `do:` links); `node_open`, `node_write` and `node_edit` list the `[[links]]` of the text that name no node yet (`links_waiting`): a stale write is refused, so is one on an archived node and one that changes code's fields (`external`: [node-format](../docs/node-format.md#codes-fields)); a `[its words](card:<ref>)` line places one of the node's cards ([the brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
 | `node_set` | change a node's `title` or `description`, its properties and tags (`props`: `{"tags": ["cuisine/recette"], "temps": 15, "source": null}`, `null` removes one; set in a tainted turn, they mark the node external: [node-format](../docs/node-format.md#front-matter); a file node's `[[title]]` as a value shows its image or PDF in the page: [A message's files](#a-messages-files-are-file-nodes-message_filesgo)), move it under another node (`parent`, `""` for the top; never under itself or a node below it, never a step: `nodestore.SetParent`), or set it `done` (a decision memory `source_ref` `node:<id>`, once; the event `node.done`) or not; a node a skill maintains is not set done |
+| `node_archive` | propose to archive nodes (`ids`, `why`): one card for them all, which lists each node and how many below it go with it; the user's yes archives them, the brain as who archived ([below](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)); never archives by itself, never deletes |
 | `node_show` | open a node's page on the user's screen (kv `node_show`, read by the page): asked at the home, the turn and the bar move into it (`moveHomeTurn`), from a node it opens beside; writes nothing |
 | `turn_home` | the user's message, said in a node's bar, is not about that node: the turn is about no node from then on, as at the home (`turnHome`, node_turn.go). What it raises waits above the bar (a card it raised already is unlinked from that node), and nothing of it is filed there; its lines stay in that node's bar, where the user reads them. At the home, or on events only, it does nothing |
 
-The brain has no archive tool: only the user archives a node (`archiveNode`, by `user` alone), which
-archives every node under it, stops their tasks and their steps' work, and withdraws their cards;
-`node_find` with `archived` finds them again.
+The brain archives nothing itself: `node_archive` (`node_archive.go`) proposes to archive nodes, one
+card for a whole tidy-up (kind `archive`, its yes « Archiver »), which lists each node named, its
+title marked when it may be someone else's words, how many nodes below it go with it, and how many
+are still at work. The user's yes archives them, the brain recorded as who archived (the archive
+version's author `brain`; the workspace's archives say « par Eriphe »). At the yes, a node the user
+archived meanwhile is left as it is, and when a live node came below one of them that the card did
+not list, nothing is archived and the brain is told to propose again: no node is archived unseen.
+Archiving a node (`archiveTree`) archives every node under it, stops their tasks and their steps'
+work, and withdraws their cards; `node_find` with `archived` finds them again. There is no delete.
 
 The scheduler takes the requested device if it is online and fits. Otherwise it works in two passes,
 like Kubernetes': it **filters** the online devices that offer the agent's runtime and carry all its
@@ -1037,8 +1044,8 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
   link tool; front-matter `links` are code's alone. Each
   checks the node exists (`no node <id>: node_find finds it`) and refuses an archived one
   (`ErrArchived`); a body that changes code's fields (a callout's `external`) is refused
-  (`nodefile`'s author API: those are code's). There is **no archive tool**: archiving is the
-  user's gesture (`archiveNode`, `by` `user` alone): it archives the node and every node under it
+  (`nodefile`'s author API: those are code's). The brain archives only on the user's yes
+  (`node_archive`, above); the user's gesture is `archiveNode` (`by` `user`): it archives the node and every node under it
   (`nodestore.Below`), stops their tasks and their steps' work, and withdraws the cards that
   wait on them (`withdrawCards`: linked by `node_cards` or about `node:<id>`, unless a live node
   still holds one): each card is `gone`, its proposal waits no more (answered no), and reopening the node brings none back; `node_find` `archived` finds them
@@ -1309,7 +1316,8 @@ The package `nodestore` keeps the nodes: the files are the truth, the index is f
 - **Status:** none in the store. A node's status (`running`, `waits`, `done`, `idle`) is computed
   by eriphe-core each time it is read (`node_status.go`, below).
 - **Archive:** `Archive(id, author)` archives the node and every node below it in one commit, each
-  a new version. Only the user archives (the tools of a later step). There is no delete.
+  a new version, by its author (`user`, or `brain` on the user's yes). `Archives` says who
+  archived each (`By`). There is no delete.
 - **At start:** the files are compared to the index and the last commit. A file changed, added or
   removed outside Eriphe is committed as a version of its own (author `outside`), reindexed and
   logged; a file that does not read as a node is logged and left alone (a node's row is kept, its

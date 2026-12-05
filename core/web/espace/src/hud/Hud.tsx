@@ -63,7 +63,8 @@ function Theme() {
   );
 }
 
-// Archives lists what the user archived, the latest first, each to reopen:
+// Archives lists what was archived, the latest first, each to reopen (one
+// Eriphe archived on the user's yes says so):
 // it comes back to the graph with what was archived with it, and opens.
 // The list is read once, then only when it may have changed: a node left
 // the graph (archived), one was reopened, the panel opens.
@@ -132,6 +133,7 @@ function Archives() {
                         <em>
                           {at ? t("espace.archives.at", at) : ""}
                           {x.with ? ` · ${x.with === 1 ? t("espace.archives.with1") : t("espace.archives.with", x.with)}` : ""}
+                          {x.byEriphe ? ` · ${t("espace.archives.eriphe")}` : ""}
                         </em>
                       </span>
                       <button type="button" className="btn" onClick={() => back(x.id)}>
