@@ -276,6 +276,7 @@ function stats(): Stats {
 
 function load(n: number | string) {
   restart();
+  if (n === "vault" && real) return void step(store, applyNodes, { reset: true, nodes: real.map((x) => ({ ...x })) });
   if (n === "vault" && vault) return void step(store, applyNodes, { reset: true, nodes: vaultGraph(vault.notes, vault) });
   const preset = typeof n === "string" ? PRESETS[n] : undefined;
   step(store, applyNodes, { reset: true, nodes: preset ? preset.nodes() : legerGraph(Number(n)) });
@@ -286,6 +287,9 @@ function load(n: number | string) {
 // panel): kept in this page alone, as long as it is open. waits and runs:
 // how many of its notes are made to wait, to run (&waits=8&runs=3).
 let vault: { notes: VaultNote[]; waits: number; runs: number; seed: number } | null = null;
+// Or a graph's nodes as eriphe-core gives them ({ nodes: GraphNode[] }),
+// read as a vault is: a real graph, laid out as it would be.
+let real: GraphNode[] | null = null;
 const vaultTold = new Set<() => void>();
 const setVault = (v: typeof vault) => {
   vault = v;
@@ -295,6 +299,11 @@ async function fromURL(url: string): Promise<boolean> {
   try {
     const r = await fetch(url);
     const x: unknown = r.ok ? await r.json() : null;
+    if (x && typeof x === "object" && Array.isArray((x as { nodes?: unknown }).nodes)) {
+      real = (x as { nodes: GraphNode[] }).nodes;
+      setVault({ notes: [], waits: 0, runs: 0, seed: 1 });
+      return true;
+    }
     if (!isVault(x)) throw new Error(r.ok ? "not a vault's export" : `HTTP ${r.status}`);
     setVault({ notes: x, waits: vault?.waits ?? 0, runs: vault?.runs ?? 0, seed: 1 });
     return true;
