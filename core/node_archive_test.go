@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Alexis-Marcel/eriphe-system/core/nodestore"
 )
@@ -169,5 +170,55 @@ func TestBrainArchiveRefuses(t *testing.T) {
 	}
 	if err := c.archiveNode(context.Background(), top, byBrain); err == nil || archivedNow(t, c, top) {
 		t.Error("the brain archived a node without the user's yes")
+	}
+}
+
+// Said in the bar of the node it archives, with work going on there: the
+// card is that node's, its lines say the work that stops (a task over
+// counts for nothing), and the yes archives it without a hang, the card
+// approved, not withdrawn with its node; the brain is told once, the task
+// stopped.
+func TestBrainArchivesItsOwnNode(t *testing.T) {
+	c, top, child, other := archiveCore(t)
+	running := workIn(t, c, child, stateRunning)
+	workIn(t, c, other, stateStopped)
+	c.turnNode(top)
+	ref := proposeArchive(t, c, top, other)
+	if nodes := c.cardNodes(ref); len(nodes) != 1 || nodes[0] != top {
+		t.Fatalf("the card's nodes: %v", nodes)
+	}
+	kind, id, _ := parseProposalRef(ref)
+	lines := c.proposalOf(kind, id).SummaryIn("fr")
+	if len(lines) != 3 || lines[2] != "Un travaille encore : son travail s'arrête" {
+		t.Errorf("its lines: %q", lines)
+	}
+	before := c.store.lastMessageSeq()
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.decideCard(context.Background(), cardOfRef(t, c, ref).ID, true, "web")
+		c.yeses.Wait()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the yes hangs")
+	}
+	for _, id := range []string{top, child, other} {
+		if !archivedNow(t, c, id) {
+			t.Errorf("%s not archived", id)
+		}
+	}
+	if x := cardOfRef(t, c, ref); x.State != cardApproved || x.By != "web" {
+		t.Errorf("its card: %s by %q", x.State, x.By)
+	}
+	if told := toldSince(t, c, before); len(told) != 1 || !strings.Contains(told[0].Text, "les nœuds sont archivés") {
+		t.Errorf("the brain was told %+v", told)
+	}
+	if c.store.get("brain_stopped:"+running) == "" {
+		t.Errorf("task %s not stopped", running)
 	}
 }

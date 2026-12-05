@@ -29,15 +29,15 @@ func (s *Store) Archives(limit int) ([]Archived, error) {
 			return nil, err
 		}
 		var by string
-		s.db.QueryRow(`SELECT author FROM node_versions WHERE id = ? ORDER BY n DESC LIMIT 1`, x.ID).Scan(&by)
+		s.db.QueryRow(`SELECT author FROM node_versions WHERE id = ? AND at = ? ORDER BY n DESC LIMIT 1`, x.ID, x.Archived.Unix()).Scan(&by)
 		out = append(out, Archived{Summary: x, With: len(with) - 1, By: by})
 	}
 	return out, nil
 }
 
 // Archived is an archived node, with how many nodes below it were
-// archived with it and who archived it (the author of its archive, its
-// last version: an archived node is not written).
+// archived with it and who archived it: the author of its archive's
+// version (a later one, a format's conversion, is not who archived).
 type Archived struct {
 	Summary
 	With int

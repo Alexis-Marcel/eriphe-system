@@ -188,7 +188,10 @@ func (c *core) archiveCard(p proposal) proposal {
 			}
 			out = append(out, line)
 		}
-		if n := c.working(x.Every); n > 0 {
+		switch n := c.working(x.Every); {
+		case n == 1:
+			out = append(out, tr(lang, "card.archive.working1"))
+		case n > 1:
 			out = append(out, fmt.Sprintf(tr(lang, "card.archive.working"), n))
 		}
 		return out
@@ -211,16 +214,26 @@ func (c *core) liveBelow(id string, every []string) int {
 	return n
 }
 
-// working is how many of ids have work going on, which an archive stops.
+// working is how many of ids have work going on, which an archive stops:
+// steps not settled, or a task not over.
 func (c *core) working(ids []string) int {
 	n := 0
 	for _, id := range ids {
-		w, ok := c.work(id)
-		if ok && w.State != workDone && w.State != workStopped || len(c.nodeTasks(id)) > 0 {
+		if w, ok := c.work(id); ok && w.State != workDone && w.State != workStopped || c.taskAtWork(id) {
 			n++
 		}
 	}
 	return n
+}
+
+// taskAtWork tells a node one of whose tasks still runs or waits to.
+func (c *core) taskAtWork(id string) bool {
+	for _, task := range c.nodeTasks(id) {
+		if t, err := c.store.task(task); err == nil && (t.State == statePending || t.State == stateRunning || t.State == stateWaitingPermission) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *core) proposedArchives() []int64 {
