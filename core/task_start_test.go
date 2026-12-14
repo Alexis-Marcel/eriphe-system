@@ -69,22 +69,26 @@ func mayPush(c *core, t *TaskRow) repoDecision {
 	return decideRepo("owner/repo", catChange, c.repoFacts(t))
 }
 
-// launchWrite lends a repository for write on a branch, on a start that is
-// not the user's own.
-func launchWrite(t *testing.T, c *core) *TaskRow {
+// pushOnApproval puts every write to the owner's repositories on approval.
+func pushOnApproval(t *testing.T, c *core) {
 	t.Helper()
-	return launchWriteAs(t, c, false)
+	repoTool(t, c, "owner", accessGrid{Read: gridFree, Change: gridApproval, Delete: gridApproval, Send: gridApproval})
 }
 
-func launchWriteAs(t *testing.T, c *core, clean bool) *TaskRow {
+// launchWrite lends a repository for write on a branch, its push on approval.
+func launchWrite(t *testing.T, c *core) *TaskRow {
 	t.Helper()
-	task, err := c.runTask(context.Background(), runRequest{Prompt: "fix the menu", askStart: true, byBrain: true, cleanStart: clean, Resources: []ResourceRef{
+	pushOnApproval(t, c)
+	return launchLent(t, c)
+}
+
+// launchLent lends that repository at the grid it has.
+func launchLent(t *testing.T, c *core) *TaskRow {
+	t.Helper()
+	task, err := c.runTask(context.Background(), runRequest{Prompt: "fix the menu", askStart: true, byBrain: true, Resources: []ResourceRef{
 		{Kind: resRepo, Ref: "owner/repo", Access: accessWrite, Branch: "eriphe/x"}}})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if clean {
-		c.store.set(lentByUserKey(task.ID), "1")
 	}
 	return task
 }
@@ -102,7 +106,7 @@ func startCard(t *testing.T, c *core) (convoCard, bool) {
 	return xs[0], true
 }
 
-// A write lent by a start that is not the user's own is asked on one card at
+// A write on approval is asked on one card at
 // launch, as an access is, and the task does not start until they answer.
 func TestTaskStartHeld(t *testing.T) {
 	c := startCore(t)
@@ -197,21 +201,21 @@ func TestTaskStartDeclined(t *testing.T) {
 	}
 }
 
-// The user's own clean start lends a write on its branch outright, with the
-// App or without: the task starts at once, without a card.
-func TestTaskStartClean(t *testing.T) {
+// A free write is lent outright, with the App or without, whoever starts the
+// task: it starts at once, without a card.
+func TestTaskStartFree(t *testing.T) {
 	bare := startCore(t)
-	if task := launchWriteAs(t, bare, true); bare.heldTask(task.ID) {
+	if task := launchLent(t, bare); bare.heldTask(task.ID) {
 		t.Fatal("held without the app")
 	}
 	c := startCore(t)
 	withApp(t, c, newFakeGitHub(t))
-	task := launchWriteAs(t, c, true)
+	task := launchLent(t, c)
 	if c.heldTask(task.ID) || !slices.Contains(assignedIDs(t, c), task.ID) {
 		t.Fatal("held with the app")
 	}
 	if _, ok := startCard(t, c); ok {
-		t.Fatal("a card on a clean start")
+		t.Fatal("a card for what is free")
 	}
 	// It pushes, and opens its pull request with gh, without a question.
 	got, _ := c.store.task(task.ID)
@@ -241,7 +245,7 @@ func TestTaskStartNotConnected(t *testing.T) {
 func TestTaskStartApprovedInAdvance(t *testing.T) {
 	c := startCore(t)
 	withApp(t, c, newFakeGitHub(t))
-	task, err := c.runTask(context.Background(), runRequest{Prompt: "fix the menu", askStart: true, cleanStart: true, approvedInAdvance: true,
+	task, err := c.runTask(context.Background(), runRequest{Prompt: "fix the menu", askStart: true, approvedInAdvance: true,
 		Resources: []ResourceRef{{Kind: resRepo, Ref: "owner/repo", Access: accessWrite}}})
 	if err != nil || c.heldTask(task.ID) {
 		t.Fatalf("held: %v", err)
@@ -249,7 +253,6 @@ func TestTaskStartApprovedInAdvance(t *testing.T) {
 	if _, ok := startCard(t, c); ok {
 		t.Fatal("a card for a task authorised in advance")
 	}
-	c.store.set(lentByUserKey(task.ID), "1")
 	c.grantLent(task)
 	got, _ := c.store.task(task.ID)
 	// No branch: it pushes the default branch, Envoyer, approved ahead.
@@ -263,6 +266,7 @@ func TestTaskStartApprovedInAdvance(t *testing.T) {
 // makes in its turn keeps its place under the brain's message.
 func TestTaskStartCardOutsideTurn(t *testing.T) {
 	c := startCore(t)
+	pushOnApproval(t, c)
 	lent := []ResourceRef{{Kind: resRepo, Ref: "owner/repo", Access: accessWrite, Branch: "eriphe/x"}}
 	task, err := c.runTask(context.Background(), runRequest{Title: "Fix the menu", Prompt: "fix the menu", askStart: true, Resources: lent})
 	if err != nil {

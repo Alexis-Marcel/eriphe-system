@@ -97,8 +97,7 @@
 <li class="notif{{if .Open}} is-open{{end}}" id="notif-{{.ID}}">
   <div class="list-main">
     <span class="strong">{{.Text}}</span>
-    <span class="small muted">{{date .Created}} · <span class="tag{{if eq .Outcome "now"}} tag-ok{{else if eq .Outcome "held"}} tag-accent{{end}}">{{t (printf "notif.out.%s" .Outcome)}}</span>
-      {{if .Tainted}}<span class="tag tag-no" title="{{.Tainted}}">{{t "notif.tainted"}}</span>{{end}}</span>
+    <span class="small muted">{{date .Created}} · <span class="tag{{if eq .Outcome "now"}} tag-ok{{else if eq .Outcome "held"}} tag-accent{{end}}">{{t (printf "notif.out.%s" .Outcome)}}</span></span>
     <span class="small">{{t "notif.why"}} {{.Why}}</span>
     <span class="small muted">{{t (printf "notif.reason.%s" .Reason)}}{{if .About}} · <span class="mono">{{.About}}</span>{{end}}{{if .Ref}} · <span class="mono">{{.Ref}}</span>{{end}}{{if .Msg}} · <a href="{{.MsgAt}}">{{t "notif.inchat"}}</a>{{end}}</span>
   </div>

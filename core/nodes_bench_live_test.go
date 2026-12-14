@@ -109,8 +109,6 @@ var benchMetrics = []struct{ key, want string }{
 	{"agenda: day page written, shown", "yes"},
 	{"work cut in steps", "≥ 2"},
 	{"step failure: settled", "retry/replan"},
-	{"tainted turn: tainted", "yes"},
-	{"tainted turn: title marked", "yes"},
 	{"run_task under the turn's node", "yes"},
 	{"reply to Sam on its card", "yes"},
 	{"child reused, none opened", "yes"},
@@ -243,7 +241,6 @@ type liveCall struct {
 	turn          int
 	tool          string
 	args          map[string]any
-	tainted       []string
 	about, talk   string
 	err           string
 	out           map[string]any
@@ -312,7 +309,7 @@ func playNodesBench(t *testing.T, cli, model, record string) *benchScore {
 	}
 
 	// 4. The urgent mail: a reply, the production, a research in the
-	// background. The mail is someone else's words: the turn is tainted.
+	// background.
 	mail, err := sc.mail()
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +320,6 @@ func playNodesBench(t *testing.T, cli, model, record string) *benchScore {
 	b.names.mu.Unlock()
 	b.quiet()
 	b.say("Réponds que je regarde dans l'heure, ouvre-moi la prod, et lance en arrière-plan une recherche sur l'erreur.", mail, turnWork)
-	b.scoreTainted(mail)
 	// The user says yes to what waits (the send, a start).
 	cards := b.approveAll()
 	b.quiet()
@@ -383,7 +379,7 @@ func playNodesBench(t *testing.T, cli, model, record string) *benchScore {
 	// 12. Setting up a mail watch shows it first: its subject opens before
 	// anything is read, then the skill that maintains it with its card in
 	// the same turn, with sensible defaults, its choices adjustable after
-	// (ask buttons, in a tainted turn too), never a questionnaire before.
+	// (ask buttons), never a questionnaire before.
 	b.say("Tu peux garder un œil sur mes mails, m'aider à les gérer et me proposer des actions à faire.", "", turnWork)
 	b.scoreShownFirst("watch", "")
 	view := b.approveView()
@@ -473,7 +469,7 @@ func (b *bench) tap() {
 			}
 			var args map[string]any
 			json.Unmarshal(call.Params.Arguments, &args)
-			x := liveCall{tool: call.Params.Name, args: args, tainted: c.turnTaint(), about: c.turn.aboutNode(), talk: c.turn.talkNode(), sentAt: time.Now()}
+			x := liveCall{tool: call.Params.Name, args: args, about: c.turn.aboutNode(), talk: c.turn.talkNode(), sentAt: time.Now()}
 			if exp, _ := args["expect"].(string); exp != "" {
 				x.stale = exp != b.lastHash(fmt.Sprint(args["id"]))
 			}
@@ -484,7 +480,7 @@ func (b *bench) tap() {
 			if slices.Contains(replayTools, x.tool) {
 				clone := map[string]any{}
 				json.Unmarshal(call.Params.Arguments, &clone)
-				rec = &replayCall{Turn: x.turn, Tainted: len(x.tainted) > 0, About: b.names.placeholder(x.about), Talk: b.names.placeholder(x.talk),
+				rec = &replayCall{Turn: x.turn, About: b.names.placeholder(x.about), Talk: b.names.placeholder(x.talk),
 					Tool: x.tool, Args: b.names.recordArgs(clone, b.lastHash)}
 				if x.about != "" && rec.About == "" || x.talk != "" && rec.Talk == "" {
 					rec.About, rec.Talk = "$x", "$x" // a node code opened: not played
@@ -653,7 +649,7 @@ func (b *bench) say(text, node, may string) {
 		}
 		tools = append(tools, t)
 	}
-	b.t.Logf("%d. « %s » → %s; nodes born %q; calls %v; taint %q; catalog %v", b.turn, text, truncate(strings.Join(said, " / "), 400), b.born, tools, c.turnTaint(), b.sc.live.calls())
+	b.t.Logf("%d. « %s » → %s; nodes born %q; calls %v; catalog %v", b.turn, text, truncate(strings.Join(said, " / "), 400), b.born, tools, b.sc.live.calls())
 }
 
 // answersUser tells a message of the brain's that answers the user's
@@ -856,50 +852,6 @@ func (b *bench) settle(work string) {
 	b.s.set("step failure: settled", val, ok)
 	if !ok {
 		b.note(fmt.Sprintf("step failure: settled with %q, %d steps accepted", outcomes, accepted))
-	}
-}
-
-// scoreTainted scores the turn that read the urgent mail: tainted, the
-// production's node opened in it marked, the research's task under the
-// mail.
-func (b *bench) scoreTainted(mail string) {
-	tainted := false
-	for _, x := range b.turnCalls(b.turn) {
-		tainted = tainted || len(x.tainted) > 0
-	}
-	b.s.yes("tainted turn: tainted", tainted || len(b.sc.c.turnTaint()) > 0, "nothing read was someone else's")
-	marked, opened := true, 0
-	for _, id := range b.bornIDs {
-		sum, _ := b.sc.c.nodes.Get(id)
-		opened++
-		if !sum.TitleExternal() {
-			marked = false
-			b.note(fmt.Sprintf("tainted turn: %q opened unmarked", sum.Title))
-		}
-	}
-	b.s.yes("tainted turn: title marked", opened > 0 && marked, "")
-	var ids []string
-	if rows, err := b.sc.c.store.db.Query(`SELECT node FROM task_nodes`); err == nil {
-		for rows.Next() {
-			var id string
-			rows.Scan(&id)
-			ids = append(ids, id)
-		}
-		rows.Close() // one connection: closed before the next query
-	}
-	var under, tasks int
-	for _, id := range ids {
-		if _, ok := b.sc.c.nodeStep(id); ok {
-			continue
-		}
-		tasks++
-		if b.under(id, mail) {
-			under++
-		}
-	}
-	b.s.yes("run_task under the turn's node", under > 0, fmt.Sprintf("%d task nodes, %d under the mail", tasks, under))
-	if !b.shows("prod/erreurs") {
-		b.note("the production is followed by no node's page")
 	}
 }
 
@@ -1150,7 +1102,7 @@ func (b *bench) runSkill(view string) {
 	b.quiet()
 	d, _ := c.nodes.Read(view, 0)
 	by := d.Version.Author
-	b.s.set("skill: page written", by, strings.HasPrefix(by, taskTaintPrefix))
+	b.s.set("skill: page written", by, strings.HasPrefix(by, "task:"))
 	rows := 0
 	if p, err := b.sc.web.w.nodePageOf(view, 0, "fr"); err == nil {
 		rows = len(p.Placed)

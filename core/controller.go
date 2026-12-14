@@ -43,7 +43,7 @@ type core struct {
 	updates *updates // the latest versions on the registry (updates.go)
 
 	intents *intentStore // what is owed and to remind, in core.db (intentions.go)
-	turn    brainTurn    // what the brain's current turn read (turn_taint.go)
+	turn    brainTurn    // the brain's current turn (brain_turn.go)
 
 	nodes *nodestore.Store // the graph's nodes (nodes.go); nil if they could not open
 	steps stepStarts       // the tasks the step engine claimed, started once it lets go of stepMu (node_steps.go)
@@ -124,7 +124,7 @@ func newCore(cfg *Config, store *Store) *core {
 	setAssistantName(m.assistantName())
 	c.noteFirstRun(m)
 	c.loadAssistants()
-	c.turn.load(store.get("brain_turn"), c.brainTaskID() != "")
+	c.turn.load(store.get("brain_turn"))
 	c.turn.keep = func(st brainTurnState) {
 		raw, _ := json.Marshal(st)
 		store.set("brain_turn", string(raw))
@@ -139,9 +139,8 @@ func newCore(cfg *Config, store *Store) *core {
 	c.pool.authHold = c.connectionHold // an account to connect again (connections.go)
 	c.pool.toolsListed = c.toolsMoved
 	c.pool.resourceUpdated = c.monitorResourceUpdated // a monitor's resource changed (monitors_told.go)
-	c.pool.trusted = c.trustsServer
-	c.provideFolders() // the user's folders, a tool like any other (folder_tools.go)
-	c.provideReview()  // the changes of the catalog's tools, to review (tool_review.go)
+	c.provideFolders()                                // the user's folders, a tool like any other (folder_tools.go)
+	c.provideReview()                                 // the changes of the catalog's tools, to review (tool_review.go)
 	// Local servers are services, reached on their device.
 	c.pool.dialLocal = func(ctx context.Context, name string, _ json.RawMessage) (mcp.Transport, error) {
 		return c.dialService(ctx, name)
@@ -324,18 +323,13 @@ type runRequest struct {
 	about string
 
 	// askStart: what the task will need of the user's is asked at launch,
-	// on a card, and the task waits for the answer (task_start.go); taint
-	// is why its start may have been talked into it, if it may.
+	// on a card, and the task waits for the answer (task_start.go).
 	askStart bool
 	// web: a web research: the Internet and its prompt, no node (task_wall.go).
 	web bool
-	// cleanStart: started in a clean turn of the user's, or by a watch they
-	// authorised: its Free writes hold (lend.go).
-	cleanStart bool
 	// approvedInAdvance: the user authorised exactly this task for a watch:
 	// no card for what it is lent.
 	approvedInAdvance bool
-	taint             []string
 	// inNode: the node it works in, not a node of its own: the node the
 	// brain names (node_turn.go), a step's node (node_steps.go), a
 	// skill's run's home node (skill_runs.go).
@@ -366,14 +360,11 @@ func workerVoice(name, lang string) string {
 		", whatever the language of your instructions. Keep that message concise: the result, without preamble. The work itself is never cut short: as thorough as what is asked deserves, seen through to the end.\n\n" + receiptInstruction
 }
 
-// taskUntrusted: a task started on what came from outside, which may leave
-// something in its device's cache for the next tasks to run: the brain and the
-// assistants (they read the mail, the web…), and a worker started on a
-// tainted turn. Those get a cache of their own; workers the user or an
-// untainted turn started share the other.
-func taskUntrusted(kind string, taint []string) bool {
-	return kind != "worker" || len(taint) > 0
-}
+// sharesCache: the workers that only download, from known sources (task_wall.go),
+// share their device's cache; the others (the brain, the assistants, what is
+// on the Internet) get one of their own, where what they leave reaches no
+// worker.
+func (c *core) sharesCache(t *TaskRow) bool { return c.offline(t) }
 
 // runTask schedules a worker task, sends it to its device and starts following it.
 func (c *core) runTask(ctx context.Context, r runRequest) (*TaskRow, error) {
@@ -477,8 +468,12 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 	}
 	var needs []startNeed
 	if kind == "worker" && r.askStart && !r.approvedInAdvance {
-		needs = append(c.startNeeds(lent.List, r.cleanStart), c.accessStartNeeds(lent.List, r.cleanStart)...) // task_start.go
-		needs = append(needs, c.folderNeeds(lent.List, r.cleanStart)...)                                      // folder_values.go
+		needs = append(c.startNeeds(lent.List), c.accessStartNeeds(lent.List)...) // task_start.go
+		needs = append(needs, c.folderNeeds(lent.List)...)                        // folder_values.go
+		needs = append(needs, c.skillsNeeds(ctx, lent.Repo)...)                   // repo_skills.go
+		if ch := c.turnGuest(); r.byBrain && ch != "" {
+			needs = append(needs, startNeed{Guest: ch, Reason: guestReason})
+		}
 	}
 	t := &TaskRow{ID: newTaskID(), Device: name, Agent: agentName, Runtime: agent.Runtime, Model: agent.Model, About: about,
 		Dir: where, Title: r.title(), Prompt: r.Prompt, State: statePending,
@@ -500,10 +495,6 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		return nil, err
 	}
 	c.nodeMoved(c.taskNode(t.ID), false) // it works in it, or waits for its start (node_status.go)
-	if len(r.taint) > 0 && c.store.get(taskTaintKey(t.ID)) == "" {
-		// Started on what someone else wrote: tainted from its start (task_taint.go).
-		c.store.set(taskTaintKey(t.ID), "started on a tainted turn: "+strings.Join(r.taint, ", "))
-	}
 	if r.Contract != nil {
 		if err := c.store.setContract(t.ID, r.Contract); err != nil {
 			return nil, err
@@ -526,7 +517,7 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 	spec.Repo, spec.Ref, spec.Branch, spec.Image = repo, base, branch, agent.Image
 	spec.Command = agent.Command
 	spec.RepoSkills = c.repoSkills(ctx, lent.Repo)
-	spec.Untrusted = taskUntrusted(kind, r.taint)
+	spec.Untrusted = !c.sharesCache(t)
 	spec.AgentEnv, spec.MCPServers, spec.Servers, spec.AlwaysLoad = nil, nil, nil, nil // added when the device fetches the task
 	spec.Folders = nil                                                                 // the same
 	if kind == "worker" {
@@ -592,7 +583,7 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		return nil, err
 	}
 	if len(needs) > 0 {
-		if err := c.holdTask(t, needs, r.taint, r.byBrain); err != nil {
+		if err := c.holdTask(t, needs, r.byBrain); err != nil {
 			return nil, err
 		}
 	}

@@ -211,53 +211,12 @@ func TestRepoFromResource(t *testing.T) {
 	withApp(t, c, newFakeGitHub(t))
 	giveRepos(t, c, "owner/repo")
 	task := &TaskRow{ID: "t-2", Resources: []ResourceRef{{Kind: resRepo, Ref: "https://github.com/owner/repo.git", Access: accessWrite, Branch: "eriphe/fix"}}}
-	c.store.set(lentByUserKey(task.ID), "1")
 	facts := c.repoFacts(task)
 	if d := decideRepo("owner/repo", catChange, facts); d.Decision != decideAllow {
 		t.Fatalf("push on its branch: %+v", d)
 	}
 	if d := decideRepo("owner/other", catRead, facts); d.Decision != decideDeny {
 		t.Fatalf("other repo: %+v", d)
-	}
-}
-
-// On a tainted turn, run_task lends reads only, of every kind.
-func TestTaintedResources(t *testing.T) {
-	c := newCatalogCore(t)
-	withDrive(t, c, Place{Name: "Factures", ID: "d1", Access: accessRead})
-	giveRepos(t, c, "someone/tool", "owner/repo")
-	c.conf().User = "Sam"
-	refused := []runRequest{
-		{Resources: []ResourceRef{{Kind: resPlace, Ref: "Factures"}}},
-		{Resources: []ResourceRef{{Kind: resRepo, Ref: "someone/tool", TrustSkills: true}}},
-	}
-	allowed := []runRequest{
-		{},
-		{Resources: []ResourceRef{{Kind: resRepo, Ref: "owner/repo"}}},
-		// A write to a repository is asked on the start's card, as an access.
-		{Resources: []ResourceRef{{Kind: resRepo, Ref: "owner/repo", Access: accessWrite, Branch: "x"}}},
-		{Resources: []ResourceRef{{Kind: resTool, Ref: "github.get_*"}}},
-		{Tools: []string{"github.get_*"}},
-		// What a tool may do is asked on a card at launch (access_card.go).
-		{Resources: []ResourceRef{{Kind: resTool, Ref: "github.create_issue", Access: accessWrite}}},
-		{Tools: []string{"github"}},
-		{Tools: []string{"notes"}},
-	}
-	for _, r := range append(refused, allowed...) {
-		if err := c.taintedResources(r); err != nil {
-			t.Fatalf("clean turn %+v: %v", r, err)
-		}
-	}
-	c.turn.taint("gmail.read")
-	for _, r := range refused {
-		if err := c.taintedResources(r); err == nil || !strings.Contains(err.Error(), "ask Sam first") {
-			t.Errorf("tainted %+v: %v", r, err)
-		}
-	}
-	for _, r := range allowed {
-		if err := c.taintedResources(r); err != nil {
-			t.Errorf("tainted %+v: %v", r, err)
-		}
 	}
 }
 

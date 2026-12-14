@@ -225,37 +225,6 @@ func TestTaskReportRefused(t *testing.T) {
 	}
 }
 
-// A tainted task writes external: at start, or once it read someone
-// else's content; its node and the blocks it writes are marked by code;
-// a block it writes then asks nothing.
-func TestTaintedTaskWritesExternal(t *testing.T) {
-	c := nodeCore(t)
-	task, id := startInNode(t, c, runRequest{Title: "Mail de Sam", Prompt: "Trie.", taint: []string{"mail"}})
-	if sum, _ := c.nodes.Get(id); !sum.External {
-		t.Fatal("a task started tainted has a clean node")
-	}
-	clean, cid := startInNode(t, c, runRequest{Title: "Propre", Prompt: "x"})
-	mustNodes(t, c.core, clean.ID, "node_append", map[string]any{"text": "Sam écrit."})
-	if d, _ := c.nodes.Read(cid, 0); d.Node.Meta.External {
-		t.Fatalf("a clean write is external:\n%s", d.Raw)
-	}
-	c.taskRead(clean.ID, "mail")
-	mustNodes(t, c.core, clean.ID, "node_append", map[string]any{"text": "La réponse."})
-	if d, _ := c.nodes.Read(cid, 0); !d.Node.Meta.External {
-		t.Fatalf("after reading a mail:\n%s", d.Raw)
-	}
-	// Tainted, a line still asks in its author's words, its node external.
-	mustNodes(t, c.core, task.ID, "node_append", map[string]any{"text": "[Envoie la réponse.](ask:)"})
-	if d, _ := c.nodes.Read(id, 0); !d.Node.Meta.External || !strings.Contains(d.Node.Text(), "(ask:)") {
-		t.Fatalf("a tainted ask:\n%s", d.Raw)
-	}
-	// A child it opens tainted is external.
-	kid := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"description": "Un but.", "title": "Réponse à Sam", "body": "Brouillon."})
-	if k, _ := c.nodes.Get(kid["id"].(string)); !k.External {
-		t.Fatal("a tainted task's child is clean")
-	}
-}
-
 // A report past a trace entry's limit is cut into entries, all of it
 // kept, never inside a character.
 func TestTraceParts(t *testing.T) {
@@ -292,17 +261,6 @@ func TestTaskReportBeforeItsReceipt(t *testing.T) {
 	}
 }
 
-// A task's calls to its node never taint it: what it reads there taints
-// by its own record.
-func TestNodeCallsDoNotTaint(t *testing.T) {
-	c := nodeCore(t)
-	task, _ := startInNode(t, c, runRequest{Title: "Propre", Prompt: "x"})
-	c.store.addEvents(task.ID, []EventRow{ev(1, "tool_use", map[string]any{"name": "mcp__eriphe-nodes__node_write", "input": map[string]any{"body": "x"}})})
-	if why := c.taskTaint(task.ID); len(why) != 0 {
-		t.Fatalf("tainted by its node: %v", why)
-	}
-}
-
 // A title or a goal the filter refuses does not stop the task: its node
 // goes with neutral ones (every node has a goal).
 func TestTaskNodeRefusedDescription(t *testing.T) {
@@ -314,35 +272,5 @@ func TestTaskNodeRefusedDescription(t *testing.T) {
 	task, id := startInNode(t, c, runRequest{Title: "password: hunter2hunter2", Prompt: "x"})
 	if d, _ := c.nodes.Read(id, 0); d.Node.Meta.Title != "Tâche "+task.ID {
 		t.Fatalf("node %+v", d.Node.Meta)
-	}
-}
-
-// A node is marked external even when someone writes it between the mark's
-// read and its write: the mark is tried again on the new version, and the
-// write made meanwhile is kept.
-func TestExternalMarkSurvivesAConcurrentWrite(t *testing.T) {
-	c := graphCore(t)
-	d, err := c.nodes.Create(nodestore.New{Title: "Réponse à Sam", Body: "Brouillon.", Author: byBrain})
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := d.Node.Meta.ID
-	first := true
-	markRead = func(string) {
-		if first {
-			first = false
-			if _, err := nodeWrite(c, id, "Écrit entre-temps.", d.Version.Hash, byUser); err != nil {
-				t.Error(err)
-			}
-		}
-	}
-	t.Cleanup(func() { markRead = nil })
-	c.markNodeExternal(id, byBrain)
-	got, _ := c.nodes.Read(id, 0)
-	if !got.Node.Meta.External {
-		t.Fatal("the mark was lost")
-	}
-	if got.Node.Text() != "Écrit entre-temps." {
-		t.Errorf("the write made meanwhile: %q", got.Node.Text())
 	}
 }

@@ -173,6 +173,9 @@ func (p *pool) pinned(u *upstream, tools []*mcp.Tool) (kept, held []*mcp.Tool) {
 	if err == nil && len(pins) == 0 {
 		err = p.store.pinTools(u.name, tools)
 		if err == nil {
+			if _, by := p.store.toolWeb(u.name); by == "" && hintsWeb(tools) {
+				p.store.setToolWeb(u.name, true, webByHint) // a new tool, as it says (tool_web.go)
+			}
 			return tools, nil
 		}
 	}

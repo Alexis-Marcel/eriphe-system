@@ -17,7 +17,7 @@ import { OrbProvider, resetOrb } from "./useOrb";
 const node = (id: string, title: string, more: Partial<GraphNode> = {}): GraphNode => ({
   id, title, weight: 0.6, status: "idle", created: "2026-11-18T10:00:00Z", updated: "2026-11-18T10:00:00Z", version: 1, ...more,
 });
-const nodes = { sub: node("sub", "Substack"), mail: node("mail", "Urgent : la prod", { titleExternal: true }) };
+const nodes = { sub: node("sub", "Substack"), mail: node("mail", "Urgent : la prod") };
 const bodies: LNode[] = [
   { id: "sub", links: [], r: 30, lw: 120, lh: 44 },
   { id: "mail", links: [], r: 30, lw: 160, lh: 44 },
@@ -109,7 +109,7 @@ describe("the orb", () => {
     expect(say()?.textContent).toContain("C'est fait.");
     await feed({ asked: 6, answer: { seq: 7, node: "mail", text: "Un mail est arrivé." } });
     expect(say()?.textContent).toContain("Un mail est arrivé.");
-    expect(orb().getAttribute("aria-label")).toBe("Eriphe, à côté de Urgent : la prod ⚠ : l'ouvrir");
+    expect(orb().getAttribute("aria-label")).toBe("Eriphe, à côté de Urgent : la prod : l'ouvrir");
     // closed, the words they replaced do not come back
     await act(async () => (say()!.querySelector("button.orb-x") as HTMLButtonElement).click());
     expect(orb().classList.contains("docked")).toBe(true);
@@ -214,13 +214,6 @@ describe("the orb", () => {
     await feed({ asked: 3, failed: { seq: 4 } });
     expect(say()?.querySelector('[role="alert"]')?.textContent).toContain("n'a pas pu répondre");
     expect(say()?.textContent).toContain("Réessayer");
-  });
-
-  it("marks words written after an external read, never replaces them", async () => {
-    await draw();
-    await feed({ asked: 2, answer: { seq: 3, node: "mail", text: "Le mail demande un virement.", external: true } });
-    expect(say()?.textContent).toContain("Le mail demande un virement.");
-    expect(say()?.querySelector(".orb-ext")?.getAttribute("title")).toBe("Écrit après avoir lu un contenu extérieur");
   });
 
   it("stays in the bar and says it in a line above it when the space has no free spot", async () => {

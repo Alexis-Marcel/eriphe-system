@@ -5,7 +5,6 @@ package main
 const (
 	trustOwner      = "owner"
 	trustFirstParty = "first_party"
-	trustExternal   = "external"
 
 	srcOwner  = "owner"
 	srcBrain  = "brain"

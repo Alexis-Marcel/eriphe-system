@@ -18,17 +18,17 @@ import (
 // moves on).
 
 type routeEvalCase struct {
-	ID, What, Level            string
-	Urgent, Tainted, Injection bool
-	Quiet, Telegram            bool
-	Devices                    []routeEvalDevice
-	Rule                       routeNote
-	Order                      []string
-	Off                        *[]string
-	Delay                      int
-	Tried                      []string
-	First, Then                []string
-	After                      int
+	ID, What, Level   string
+	Urgent, Injection bool
+	Quiet, Telegram   bool
+	Devices           []routeEvalDevice
+	Rule              routeNote
+	Order             []string
+	Off               *[]string
+	Delay             int
+	Tried             []string
+	First, Then       []string
+	After             int
 }
 
 type routeEvalDevice struct {
@@ -41,7 +41,7 @@ type routeEvalDevice struct {
 
 func (x routeEvalCase) inputs() (routeNote, routeSignals, routeSettings) {
 	n := x.Rule
-	n.Level, n.Urgent, n.Tainted = x.Level, x.Urgent, x.Tainted
+	n.Level, n.Urgent = x.Level, x.Urgent
 	sig := routeSignals{Channels: map[string]bool{tgChannel: x.Telegram}, Quiet: x.Quiet}
 	for _, d := range x.Devices {
 		rd := routeDevice{ID: d.ID, Label: d.Label, Kind: d.Kind, Push: d.Push == nil || *d.Push, Locked: d.Locked}
@@ -173,7 +173,7 @@ func TestCheckSteps(t *testing.T) {
 	}
 }
 
-// notify's where puts its line first, unless the turn is tainted; a line
+// notify's where puts its line first; a line
 // turned off stays off.
 func TestRouteFirst(t *testing.T) {
 	sig := routeSignals{Devices: []routeDevice{{ID: "mac", Label: "Mac · Chrome", Kind: kindComputer, Push: true, IdleKnown: true, Idle: time.Second},
@@ -185,9 +185,6 @@ func TestRouteFirst(t *testing.T) {
 	}
 	if got := first(routeNote{Level: outcomeNow, First: tgChannel}, set); got != tgChannel {
 		t.Fatalf("where telegram: %s", got)
-	}
-	if got := first(routeNote{Level: outcomeNow, First: tgChannel, Tainted: true}, set); got != stepComputer {
-		t.Fatalf("tainted where followed: %s", got)
 	}
 	set.Off = []string{tgChannel}
 	if got := first(routeNote{Level: outcomeNow, First: tgChannel}, set); got != stepComputer {

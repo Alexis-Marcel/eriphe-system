@@ -298,7 +298,7 @@ func TestRunTaskRecordsLaunch(t *testing.T) {
 	if msg := launch(); msg != seq {
 		t.Errorf("a user's turn: msg %d, want %d", msg, seq)
 	}
-	c.turn.goOn(0, 0, 0, nil)
+	c.turn.goOn(0, 0, 0)
 	if msg := launch(); msg != 0 {
 		t.Errorf("a turn of events: msg %d", msg)
 	}

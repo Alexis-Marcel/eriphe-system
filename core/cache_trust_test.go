@@ -5,25 +5,22 @@ import (
 	"testing"
 )
 
-// The brain and a worker started on a tainted turn get the untrusted cache;
-// a worker the user started does not.
+// The brain, and what is on the Internet, get a cache of their own: a
+// worker that only downloads from known sources shares the device's.
 func TestTaskCacheTrust(t *testing.T) {
-	c := brainCore(t, &BrainConfig{})
+	c := brainCore(t, &BrainConfig{}, withGraph(t))
 	ctx := context.Background()
 	c.tendAssistants(ctx, "tok")
 	if spec, _ := c.store.taskSpec(brainStatus(c.core).Task); !spec.Untrusted {
 		t.Error("the brain shares the trusted cache")
 	}
-	for _, tc := range []struct {
-		taint []string
-		want  bool
-	}{{nil, false}, {[]string{"WebFetch"}, true}} {
-		task, err := c.runTask(ctx, runRequest{Prompt: "count the lines", Agent: "sonnet", taint: tc.taint})
+	for _, web := range []bool{false, true} {
+		task, err := c.runTask(ctx, runRequest{Prompt: "count the lines", Agent: "sonnet", web: web})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if spec, _ := c.store.taskSpec(task.ID); spec.Untrusted != tc.want {
-			t.Errorf("taint %v: untrusted %v, want %v", tc.taint, spec.Untrusted, tc.want)
+		if spec, _ := c.store.taskSpec(task.ID); spec.Untrusted != web {
+			t.Errorf("web %v: untrusted %v", web, spec.Untrusted)
 		}
 	}
 }

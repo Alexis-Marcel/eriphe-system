@@ -50,14 +50,8 @@ func (p *wakePacket) render() string {
 		b.WriteString("```\n")
 	}
 	intents("Ce qui est dû maintenant (la raison de ce réveil) :", p.Due)
-	// Told before: an external one is named, not quoted again (its turn is not tainted for it).
 	var pending []*Intention
 	for _, x := range p.Pending {
-		if x.Trust == trustExternal {
-			y := *x
-			y.Text = "(tirée d'un contenu extérieur : intentions la relit, ce qui souille le tour)"
-			x = &y
-		}
 		pending = append(pending, x)
 	}
 	intents("Déjà rappelé, toujours en attente :", pending)

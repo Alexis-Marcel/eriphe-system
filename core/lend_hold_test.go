@@ -11,7 +11,6 @@ import (
 // back, started in the turn of my message.
 func heldTask(t *testing.T, c *core, id string) {
 	t.Helper()
-	c.store.set(lentByUserKey(id), "1")
 	c.store.insertTask(&TaskRow{ID: id, Kind: "worker", Device: "box", Agent: "sonnet", Runtime: "claude-code", Prompt: "Trie les mails",
 		State: stateIdle, Tools: "mail.search_messages,mail.move", Resources: []ResourceRef{
 			{Kind: resTool, Ref: "mail.search_messages", Access: accessRead},
@@ -104,16 +103,10 @@ func TestReleaseRefused(t *testing.T) {
 	}
 }
 
-// A tainted turn may lend tools, held or not: what they may do is asked on
-// a card. What is lent outright beside a held tool wins.
+// What is lent outright beside a held tool wins.
 func TestHeldResources(t *testing.T) {
 	c := newMailCore(t, "")
 	userTurn(t, c, "Fais le point de mes mails")
-	c.turn.taint("mail")
-	held := runRequest{Resources: []ResourceRef{{Kind: resTool, Ref: "mail.search_messages"}, {Kind: resTool, Ref: "mail.move", Hold: true}}}
-	if err := c.taintedResources(held); err != nil {
-		t.Errorf("a held tool on a tainted turn: %v", err)
-	}
 	if _, err := normalizeResources(runRequest{Resources: []ResourceRef{{Kind: resFolder, Ref: "Clients", Hold: true}}}); err == nil {
 		t.Error("a folder held back")
 	}

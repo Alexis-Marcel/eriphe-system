@@ -25,7 +25,7 @@ func TestMaintainedIsComputed(t *testing.T) {
 		sum, _ := c.nodes.Get(id)
 		row = c.graphRow(sum).Maintained
 		line = c.nodeLine(statusNode{sum, c.nodeStatus(sum)})
-		out, _ := c.brainNodeFind(nodeFindIn{Query: "Mes mails"})
+		out, _ := c.nodeFindFor(nodeFindIn{Query: "Mes mails"})
 		raw, _ := json.Marshal(out)
 		var got struct {
 			Nodes []struct {

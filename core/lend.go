@@ -1,8 +1,7 @@
 package main
 
 // What a task is lent is what it may reach, not what it may do: the grid
-// decides each call (access_grid.go). The lend only says how a task
-// started, which a Free write depends on (decideTask).
+// decides each call (access_grid.go).
 //
 // A tool may also be lent held back (a resource with hold): for work the
 // user validates before it acts (analyse, report, then act on what they
@@ -10,7 +9,11 @@ package main
 // tools once, but until the user approves its release on a card
 // (access_card.go) a Free does not hold for it.
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // heldTool tells whether a task's resources hold a tool back: lent held,
 // and covered by no entry lent outright.
@@ -27,13 +30,6 @@ func heldTool(list []ResourceRef, server, tool string) bool {
 	}
 	return held
 }
-
-// lentByUserKey marks a clean start: a task started in a clean turn of one
-// of my messages, or as a watch I authorised in advance. It keeps its Free
-// writes whatever it reads since. Any other task, started on a tainted turn
-// or by the brain alone (woken by a watch, an event), has its Free writes
-// On approval.
-func lentByUserKey(id string) string { return "lent_by_user:" + id }
 
 // turnFromUser tells whether the brain's turn going on was started by a
 // message of mine, not one from a channel the user did not trust.
@@ -55,4 +51,26 @@ func (c *core) turnFromUser() bool {
 	}
 	rows.Close()
 	return slices.ContainsFunc(seqs, func(seq int) bool { return !c.fromUntrusted(seq) })
+}
+
+// turnGuest is the channel the user did not trust a message of the brain's
+// turn came through, "" for none: anyone may have written it, so what it
+// would change or start waits for the user's yes, whatever is free.
+func (c *core) turnGuest() string {
+	from, to := c.turn.span()
+	if from == 0 {
+		return ""
+	}
+	var why string
+	c.store.db.QueryRow(`SELECT taint FROM messages WHERE role = ? AND seq BETWEEN ? AND ? AND taint LIKE ? ORDER BY seq DESC LIMIT 1`,
+		roleUser, from, to, channelPrefix+"%").Scan(&why)
+	return strings.TrimPrefix(why, channelPrefix)
+}
+
+// errGuest refuses what only the user may say to a task at work.
+func (c *core) errGuest() error {
+	if ch := c.turnGuest(); ch != "" {
+		return fmt.Errorf("this turn's message came through %s, a channel %s did not trust: only they direct a task, from the workspace", ch, c.conf().User)
+	}
+	return nil
 }

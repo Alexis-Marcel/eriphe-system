@@ -45,7 +45,7 @@ func TestToolSays(t *testing.T) {
 			"true": map[string]string{"fr": "dans les indésirables", "en": "to junk"},
 		}},
 	})
-	picnic := []itemLabel{{ID: "inv-1", Title: "Picnic", Detail: "Sam, lundi 14 h 10", External: true}}
+	picnic := []itemLabel{{ID: "inv-1", Title: "Picnic", Detail: "Sam, lundi 14 h 10"}}
 	facture := []itemLabel{{ID: "m1", Title: "Facture", Detail: "Sam"}}
 	two := []itemLabel{{ID: "m1", Title: "Facture"}, {ID: "m2", Title: "Devis"}}
 	paris := time.FixedZone("Paris", 3600)
@@ -60,7 +60,7 @@ func TestToolSays(t *testing.T) {
 		// Its item bound by the source that listed it, whatever id the call
 		// names (an invitation's event).
 		{"respond", respond, map[string]any{"id": "ZTF8Y2FsfC91L2V2Lmljcw", "account": "sam@example.org", "response": "accept"}, picnic, 0,
-			"Accepter « Picnic » · Sam, lundi 14 h 10 ⚠", "Accept “Picnic” · Sam, lundi 14 h 10 ⚠"},
+			"Accepter « Picnic » · Sam, lundi 14 h 10", "Accept “Picnic” · Sam, lundi 14 h 10"},
 		{"respond, a word", respond, map[string]any{"id": "x", "response": "decline", "comment": "Pas dispo"}, nil, 0,
 			"Refuser l'invitation : « Pas dispo »", "Decline the invitation: “Pas dispo”"},
 		{"create", create, map[string]any{"title": "Dentiste", "start": "2026-11-24T14:10", "account": "perso"}, nil, 0,

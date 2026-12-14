@@ -139,7 +139,7 @@ func TestFoldersToolReads(t *testing.T) {
 		t.Fatalf("free reads %v", reads)
 	}
 	in := map[string]any{"folder": "clients", "path": "contrat.txt"}
-	if d, why := c.decideBrainCall("mcp__eriphe-folders__read_file", in, nil); d != decideAllow {
+	if d, why := c.decide("mcp__eriphe-folders__read_file", in); d != decideAllow {
 		t.Fatalf("read: %s %s", d, why)
 	}
 	res := callFolders(t, c, "read_file", in)
@@ -160,17 +160,9 @@ func TestFoldersToolReads(t *testing.T) {
 	}
 	// The user's own folder taints neither a task nor the brain's turn.
 	c.store.insertTask(&TaskRow{ID: "t-1", Kind: "worker", Device: "pc", State: stateRunning})
-	c.calledCatalog("t-1", foldersServer, "read_file")
-	c.calledCatalog("b-1", foldersServer, "read_file")
-	if why := c.store.get(taskTaintKey("t-1")); why != "" {
-		t.Errorf("task tainted: %s", why)
-	}
-	if why := c.turnTaint(); len(why) != 0 {
-		t.Errorf("turn tainted: %v", why)
-	}
 	// A folder on approval to read asks; a tool's place is its tool's.
 	c.setFolderCase("Photos", catRead, gridApproval)
-	if d, _ := c.decideBrainCall("mcp__eriphe-folders__read_file", map[string]any{"folder": "Photos", "path": "vacances.jpg"}, nil); d != decideAsk {
+	if d, _ := c.decide("mcp__eriphe-folders__read_file", map[string]any{"folder": "Photos", "path": "vacances.jpg"}); d != decideAsk {
 		t.Errorf("read on approval: %s", d)
 	}
 	if reads := c.brainFreeReads(); slices.Contains(reads, "mcp__eriphe-folders__read_file") {
@@ -212,7 +204,7 @@ func TestFoldersToolWriteOnApproval(t *testing.T) {
 	tool := "mcp__eriphe-folders__update_file"
 	in := map[string]any{"folder": "Clients", "path": "Projets/site.md", "content": "# Site\nÉchéance : lundi\nProchaine tâche : la maquette\n"}
 	c.store.addEvents("b-1", []EventRow{{Seq: 1, Time: time.Now(), Type: "permission", Data: map[string]any{"id": "p-1", "tool_name": tool, "input": in}}})
-	if err := c.brainPermissionOne(ctx, b, map[string]any{"id": "p-1", "tool_name": tool, "input": in}, nil); err != nil {
+	if err := c.brainPermissionOne(ctx, b, map[string]any{"id": "p-1", "tool_name": tool, "input": in}); err != nil {
 		t.Fatal(err)
 	}
 	if told, allow := answeredAllow(t, c, "b-1", "p-1"); !told || allow {
@@ -226,7 +218,7 @@ func TestFoldersToolWriteOnApproval(t *testing.T) {
 	if fr, en := p.ContextIn("fr"), p.ContextIn("en"); fr != "le dossier Clients" || en != "the folder Clients" {
 		t.Errorf("card: %q / %q", fr, en)
 	}
-	if s := startText(c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: foldersServer}}, true), "fr"); !strings.Contains(s, "le dossier Clients") {
+	if s := startText(c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: foldersServer}}), "fr"); !strings.Contains(s, "le dossier Clients") {
 		t.Errorf("start: %q", s)
 	}
 	fields := map[string]string{}
@@ -257,7 +249,7 @@ func TestFoldersToolWriteOnApproval(t *testing.T) {
 	if !c.accessGranted("t-2", need) || c.accessGranted("t-2", accessNeed{foldersServer, catChange, "Photos"}) {
 		t.Error("a grant beyond its folder")
 	}
-	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: foldersServer}}, true); len(n) != 1 || n[0].Account != "Clients" || n[0].Category != catChange {
+	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: foldersServer}}); len(n) != 1 || n[0].Account != "Clients" || n[0].Category != catChange {
 		t.Errorf("start needs %+v", n)
 	}
 }
@@ -271,7 +263,7 @@ func TestFoldersToolNever(t *testing.T) {
 		{"folder": "Clients", "path": "contrat.txt"},
 		{"folder": "Photos", "path": "vacances.jpg"}, // shared read-only
 	} {
-		if d, _ := c.decideBrainCall("mcp__eriphe-folders__delete_file", in, nil); d != decideDeny {
+		if d, _ := c.decide("mcp__eriphe-folders__delete_file", in); d != decideDeny {
 			t.Errorf("%v: %s", in, d)
 		}
 		if res := c.proxyCall(context.Background(), "t-1", []string{foldersServer}, c.pool.get(foldersServer), "delete_file", json.RawMessage(mustJSON(in))); !res.IsError {
@@ -283,18 +275,14 @@ func TestFoldersToolNever(t *testing.T) {
 	}
 	// Free on a turn that read external content asks.
 	c.setFolderCase("Clients", catChange, gridFree)
-	// A skill's run (not started by the user) asks a free write too.
+	// Free is free for a skill's run too.
 	run := &TaskRow{ID: "t-run", Kind: "worker", Device: "pc", State: stateRunning, Tools: foldersServer}
 	c.store.insertTask(run)
-	if d, _ := c.decideTask(run, "mcp__eriphe-folders__write_file", map[string]any{"folder": "Clients", "path": "n.md", "content": "x"}); d != decideAsk {
+	if d, _ := c.decideTask(run, "mcp__eriphe-folders__write_file", map[string]any{"folder": "Clients", "path": "n.md", "content": "x"}); d != decideAllow {
 		t.Errorf("a free write of a run: %s", d)
 	}
 	if d, _ := c.decideTask(run, "mcp__eriphe-folders__read_file", map[string]any{"folder": "Clients", "path": "n.md"}); d != decideAllow {
 		t.Errorf("a free read of a run: %s", d)
-	}
-	c.turn.taint("mail.search")
-	if d, _ := c.decideBrainCall("mcp__eriphe-folders__write_file", map[string]any{"folder": "Clients", "path": "n.md", "content": "x"}, nil); d != decideAsk {
-		t.Errorf("a free write on a tainted turn: %s", d)
 	}
 }
 

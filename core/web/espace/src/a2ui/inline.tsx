@@ -20,9 +20,8 @@ export function inlineTitle(p: ProposalView): string {
 }
 
 // InlineYes draws a card on a line. where: the surface and component it
-// is answered from; marked: the line it sits on already carries the sign
-// of someone else's words (an invitation), which it does not repeat.
-export function InlineYes({ refText, where, say, marked }: { refText: string; where: { surfaceId: string; componentId: string; at?: string }; say?: boolean; marked?: boolean }) {
+// is answered from.
+export function InlineYes({ refText, where, say }: { refText: string; where: { surfaceId: string; componentId: string; at?: string }; say?: boolean }) {
   const { t } = useWords();
   const src = useProposals();
   const [p, setP] = useProposal(refText);
@@ -43,12 +42,6 @@ export function InlineYes({ refText, where, say, marked }: { refText: string; wh
   const title = inlineTitle(p);
   return (
     <span className="a2-inline" aria-label={title} data-card={refText}>
-      {p.tainted && !marked && (
-        <span className="a2-inline-ext" title={t("espace.a2.proposal.tainted")}>
-          <IconView name="warning" />
-          <span className="sr-only">{t("espace.a2.proposal.tainted")}</span>
-        </span>
-      )}
       {say && p.text !== yes && <span className="a2-inline-what">{p.text}</span>}
       <button type="button" className="a2-inline-no" disabled={busy} title={t("espace.row.no")} aria-label={t("espace.row.no")} onClick={() => answer(false)}>
         <IconView name="close" />

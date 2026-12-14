@@ -451,9 +451,6 @@ func TestBrainFreeReadProxy(t *testing.T) {
 	if by != byPolicy {
 		t.Fatalf("the free read is not on record: %q", by)
 	}
-	if got := c.turnTaint(); strings.Join(got, ",") != "github.get_issue" {
-		t.Fatalf("the read did not taint the turn: %v", got)
-	}
 	if out, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "create_issue", Arguments: map[string]any{"title": "x"}}); err == nil && !out.IsError {
 		t.Fatalf("write outside the grant = %+v", out)
 	}
@@ -555,80 +552,6 @@ func TestSelfServerRelay(t *testing.T) {
 	editBrain(c, func(a *Assistant) { a.SelfURL = "http://core.example.org:8800/mcp" })
 	if _, err := session("b-1"); err == nil {
 		t.Fatal("relayed although the brain has self_url")
-	}
-}
-
-// A tainted turn cannot allow a permission (it goes to me) nor lend a task
-// tools that act; reads only, or nothing, still start. The next turn is
-// clean.
-func TestTaintedTurnLimitsActions(t *testing.T) {
-	c := newCatalogCore(t, withGraph(t))
-	c.conf().User = "Sam"
-	setBrain(c, &BrainConfig{})
-	c.store.registerDevice("pc", hashSecret("device-secret"))
-	c.store.setDeviceStatus("pc", true, []byte(`{"runtimes":["claude-code"]}`))
-	c.store.insertTask(&TaskRow{ID: "b-1", Device: "pc", Kind: "brain", Runtime: "claude-code", State: stateRunning})
-	setBrainTask(c, "b-1")
-	ctx := context.Background()
-	wait := func(id, pid string) {
-		c.store.insertTask(&TaskRow{ID: id, Device: "pc", Runtime: "claude-code", State: stateWaitingPermission})
-		c.store.addEvents(id, []EventRow{{Seq: 1, Time: time.Now(), Type: "permission",
-			Data: map[string]any{"id": pid, "tool_name": "Bash", "input": map[string]any{"command": "go test ./..."}}}})
-	}
-	cs := connectTo(t, newMCPServer(c))
-	// A task works for the turn's node.
-	th := workNode(t, c, "Elle est traitée.")
-	run := func(tools ...string) *mcp.CallToolResult {
-		c.turnNode(th)
-		args := map[string]any{"ask": "do it"}
-		var lent []map[string]any
-		for _, ref := range tools {
-			lent = append(lent, map[string]any{"kind": resTool, "ref": ref})
-		}
-		if lent != nil {
-			args["resources"] = lent
-		}
-		out, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "run_task", Arguments: args})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
-
-	c.turn.start(1, 1, 0)
-	c.brainCalledCatalog("b-1", "github", "get_issue")
-	wait("t-1", "p1")
-	for _, tools := range [][]string{{"github"}, {"github.create_issue"}, {"notes"}} {
-		if out := run(tools...); out.IsError || !strings.Contains(resultText(out), `"start":"waits_for_card"`) {
-			t.Fatalf("tainted run_task with %v = %s", tools, resultText(out))
-		}
-	}
-	for _, tools := range [][]string{nil, {"github.get_*"}} {
-		if out := run(tools...); out.IsError {
-			t.Fatalf("tainted run_task with %v = %s", tools, resultText(out))
-		}
-	}
-	// A task about the turn's node, held.
-	out := run("github")
-	var step struct {
-		Task string `json:"task"`
-	}
-	if json.Unmarshal([]byte(resultText(out)), &step) != nil || !c.heldTask(step.Task) {
-		t.Fatalf("tainted run_task as a step = %s", resultText(out))
-	}
-
-	// A user's message does not make a tainted start clean.
-	seq, _ := c.store.addMessage(roleUser, "lance-la", true)
-	c.turn.start(int(seq), int(seq), 0)
-	c.turn.taint("github.get_issue")
-	json.Unmarshal([]byte(resultText(run("github.get_*"))), &step)
-	if step.Task == "" || c.store.get(lentByUserKey(step.Task)) != "" {
-		t.Fatalf("a tainted start marked clean: %+v", step)
-	}
-
-	c.turn.start(2, 2, 0)
-	if out := run("github"); out.IsError {
-		t.Fatalf("clean run_task = %s", resultText(out))
 	}
 }
 

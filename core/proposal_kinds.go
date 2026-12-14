@@ -128,7 +128,6 @@ func (c *core) intentionProposal(p proposal) proposal {
 		return p
 	}
 	p.Pending = x.State == intentProposed
-	p.Tainted = externalWhy(x.Trust, x.Flags, x.SourceRef)
 	p.Outcome = cardApproved
 	if x.State == intentCancelled {
 		p.Outcome = cardRejected
@@ -159,7 +158,7 @@ func (c *core) ruleProposal(p proposal) proposal {
 	if err != nil {
 		return p
 	}
-	p.Pending, p.Tainted, p.Why, p.Outcome = r.State == ruleProposed, r.Tainted, r.Why, cardApproved
+	p.Pending, p.Why, p.Outcome = r.State == ruleProposed, r.Why, cardApproved
 	p.text = func(lang string) string { return ruleText(r, lang) }
 	return p
 }
@@ -177,12 +176,12 @@ func (c *core) proposedRules() []int64 {
 }
 
 func (c *core) settingProposal(p proposal) proposal {
-	var name, value, why, tainted string
-	err := c.store.db.QueryRow(`SELECT name, value, why, tainted FROM setting_proposals WHERE id = ?`, p.ID).Scan(&name, &value, &why, &tainted)
+	var name, value, why string
+	err := c.store.db.QueryRow(`SELECT name, value, why FROM setting_proposals WHERE id = ?`, p.ID).Scan(&name, &value, &why)
 	if err != nil {
 		return p
 	}
-	p.Pending, p.Tainted, p.Why = true, tainted, why
+	p.Pending, p.Why = true, why
 	p.text = func(lang string) string { return tr(lang, "setting.name."+name) + " : " + value }
 	return p
 }

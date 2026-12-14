@@ -547,7 +547,7 @@ func (c *core) sessionWorn(r assistantRole, session string) string {
 // What waits for it stays: this runs before the delivery, and on every
 // tick until its task has stopped (the stop is the device's), so nothing
 // is delivered to the session that ends; the waiting messages go to the
-// fresh one at its first idle. Its cards and the turn's taint are carried
+// fresh one at its first idle. Its cards are carried
 // by the role's started hook (brainStarted). The fresh session is not the
 // old one resumed: restartAssistant reads Refresh, never st.Session.
 func (c *core) refreshIfOutgrown(ctx context.Context, a Assistant, r assistantRole, t *TaskRow) (stop bool, err error) {

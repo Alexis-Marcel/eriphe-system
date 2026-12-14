@@ -93,7 +93,7 @@ func (w *web) handleNodeSave(rw http.ResponseWriter, r *http.Request, _ *session
 		return
 	}
 	c := w.c
-	d, err := c.authorWrite(sum.ID, in.Expect, byUser, false, func(n *nodefile.Node) error { return n.AuthorBody(in.Body) })
+	d, err := c.authorWrite(sum.ID, in.Expect, byUser, func(n *nodefile.Node) error { return n.AuthorBody(in.Body) })
 	switch {
 	case errors.Is(err, nodestore.ErrConflict):
 		out := map[string]any{"error": "conflict"}
@@ -124,11 +124,8 @@ type nodeAskIn struct {
 // handleNodeAsk is POST /api/nodes/{id}/ask: a page's ask: link, that
 // asks Eriphe. Its words are read again from the page as stored, never
 // taken from the request; they go as the user's message to the node (it
-// never decides a card). A page that may hold someone else's words (its
-// node marked external, a callout an event wrote in) asks too, but its
-// words may echo what was read: the message carries the taint (addAsk),
-// so the turn it starts is tainted as the one that wrote it, and they
-// never pass for the user's own. 404 for no such link; 410 archived.
+// never decides a card). Its words may echo
+// what someone else wrote: they never pass for the user's own (addAsk). 404 for no such link; 410 archived.
 func (w *web) handleNodeAsk(rw http.ResponseWriter, r *http.Request, _ *session) {
 	sum, ok := w.gestureNode(rw, r)
 	if !ok {
@@ -153,7 +150,7 @@ func (w *web) handleNodeAsk(rw http.ResponseWriter, r *http.Request, _ *session)
 		writeJSON(rw, http.StatusNotFound, map[string]string{"error": "no such button"})
 		return
 	}
-	if err := c.addAsk(text, sum.ID, nodeExternal(last.Node)); err != nil {
+	if err := c.addAsk(text, sum.ID); err != nil {
 		writeJSON(rw, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
@@ -182,21 +179,16 @@ func pageAsk(n *nodefile.Node, line, nth int) (string, bool) {
 	return "", false
 }
 
-// askTaintPrefix is the taint of the words of an ask: link of a page that
-// may hold someone else's words: its node follows.
-const askTaintPrefix = "ask:"
+// askPrefix marks a message that is the words of a page's ask: link: its
+// node follows.
+const askPrefix = "ask:"
 
-// addAsk adds an ask: link's words as the user's message to node. From a
-// page marked external, the message is tainted as it is stored, in the
-// same statement: delivered, it taints the turn (brain.go), and it is
+// addAsk adds an ask: link's words as the user's message to node. The
+// page wrote them, not the user: marked so in the same statement, they are
 // never taken for the user's own words (fromUntrusted).
-func (c *core) addAsk(text, node string, external bool) error {
-	why := ""
-	if external {
-		why = askTaintPrefix + node
-	}
+func (c *core) addAsk(text, node string) error {
 	_, err := c.store.db.Exec(`INSERT INTO messages (time, role, text, delivered, node, taint) VALUES (?, ?, ?, 0, ?, ?)`,
-		time.Now().Unix(), roleUser, text, node, why)
+		time.Now().Unix(), roleUser, text, node, askPrefix+node)
 	return err
 }
 
@@ -231,7 +223,7 @@ func (w *web) handleNodeTask(rw http.ResponseWriter, r *http.Request, _ *session
 		return
 	}
 	c := w.c
-	d, err := c.authorWriteOn(sum.ID, onLast, byUser, false, func(n *nodefile.Node) error {
+	d, err := c.authorWriteOn(sum.ID, onLast, byUser, func(n *nodefile.Node) error {
 		body, err := n.Body()
 		if err != nil {
 			return err
@@ -315,7 +307,7 @@ type archivedNode struct {
 }
 
 // handleArchives is GET /api/archives: what was archived, the latest
-// first. A title that may be someone else's words is given marked (titleExternal).
+// first.
 func (w *web) handleArchives(rw http.ResponseWriter, r *http.Request, _ *session) {
 	out := []archivedNode{}
 	if w.c.nodes != nil {

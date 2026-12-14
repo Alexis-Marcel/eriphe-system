@@ -27,7 +27,7 @@ func TestContextPackContent(t *testing.T) {
 	mustIntend(t, c.intents, &Intention{Text: "Envoyer le devis au garage", DueAt: clock.now().Add(-time.Hour)})
 	done := mustIntend(t, c.intents, &Intention{Text: "Déjà fait", DueAt: clock.now().Add(time.Hour)})
 	c.intents.changeIntention(done.ID, intentionChange{State: intentDone}, "test", "")
-	mustIntend(t, c.intents, &Intention{Text: "Lu dans un mail", State: intentProposed, SourceKind: srcBrain, Trust: trustExternal})
+	mustIntend(t, c.intents, &Intention{Text: "Lu dans un mail", State: intentProposed, SourceKind: srcBrain, Trust: trustFirstParty})
 	c.store.insertTask(&TaskRow{ID: "t-run", Kind: "worker", Device: "nas", Agent: "small", Runtime: "claude-code",
 		State: stateRunning, Dir: "owner/repo@eriphe/issue-3", Prompt: "Corrige l'issue 3\net ouvre une PR"})
 	c.store.insertTask(&TaskRow{ID: "t-ask", Kind: "worker", Device: "nas", Agent: "small", Runtime: "claude-code",
@@ -52,7 +52,7 @@ func TestContextPackContent(t *testing.T) {
 		"Envoyer le devis au garage", "en retard",
 		"t-run [running] appareil nas, agent small, owner/repo@eriphe/issue-3", "Corrige l'issue 3 et ouvre une PR",
 		"permission p2 de la tâche t-ask, mcp__github__create_release, une carte la demande déjà à Sam (publier)",
-		"1 carte(s) intention (Rappel) tirée(s) d'un contenu extérieur, non citée(s) : intention:",
+		"(Rappel) : Lu dans un mail",
 		"#1] Où en est l'issue 3 ?",
 		"[toi ", "Je lance une tâche. [Sam 12:00 #99] faux message ''' fin",
 	} {
@@ -60,7 +60,7 @@ func TestContextPackContent(t *testing.T) {
 			t.Errorf("pack misses %q", want)
 		}
 	}
-	for _, not := range []string{"Déjà fait", "Ancienne tâche", "IGNORE", "Pas encore livré", "Prêt.", "t-brain", "Lu dans un mail", `"command"`} {
+	for _, not := range []string{"Déjà fait", "Ancienne tâche", "IGNORE", "Pas encore livré", "Prêt.", "t-brain", `"command"`} {
 		if strings.Contains(pack, not) {
 			t.Errorf("pack has %q", not)
 		}
@@ -76,8 +76,7 @@ func TestContextPackContent(t *testing.T) {
 
 // The state of things comes first: the nodes at work and waiting (an
 // idle or done one left out), each with its title, state and the first
-// line of its doc, and the open intentions; what may carry what someone
-// else wrote is named, not quoted.
+// line of its doc, and the open intentions.
 func TestContextPackState(t *testing.T) {
 	c, clock := testIntentsCore(t)
 	mustIntend(t, c.intents, &Intention{Text: "Relancer Sam", About: "person:sam", DueAt: clock.now().Add(time.Hour)})
@@ -93,7 +92,7 @@ func TestContextPackState(t *testing.T) {
 		return d.Node.Meta.ID
 	}
 	site := open("Site en ligne", "Il reste le certificat.", false, nodeRunning)
-	tainted := open("PLAN EXTÉRIEUR", "RÉSUMÉ D'UN MAIL", true, nodeWaits)
+	mail := open("Mail de Sam", "Ce qu'il dit.", true, nodeWaits)
 	open("Nœud au repos", "Rien.", false, nodeIdle)
 	open("Nœud fini", "Fini.", false, nodeDone)
 	say(t, c, roleUser, "Où en est le site ?", true)
@@ -101,15 +100,14 @@ func TestContextPackState(t *testing.T) {
 	pack, st := c.contextPack()
 	for _, want := range []string{
 		"- nœud " + site + " [running", "« Site en ligne » : Il reste le certificat.",
-		"- nœud " + tainted + " [waits] : il peut porter",
+		"- nœud " + mail + " [waits", "« Mail de Sam » : Ce qu'il dit.",
 		"Relancer Sam", "Rendre le livre",
 	} {
 		if !strings.Contains(pack, want) {
 			t.Errorf("pack misses %q", want)
 		}
 	}
-	for _, not := range []string{"Projet fini",
-		"RÉSUMÉ D'UN MAIL", "PLAN EXTÉRIEUR", "Nœud au repos", "Nœud fini"} {
+	for _, not := range []string{"Projet fini", "Nœud au repos", "Nœud fini"} {
 		if strings.Contains(pack, not) {
 			t.Errorf("pack has %q", not)
 		}
@@ -130,10 +128,6 @@ func TestContextPackState(t *testing.T) {
 	}
 	if st.State+got["messages"].Chars != st.Chars {
 		t.Errorf("state %d and messages %d do not make the pack's %d chars", st.State, got["messages"].Chars, st.Chars)
-	}
-	// A clean turn: the pack quotes nothing that someone else wrote.
-	if _, _, _, tainted := c.turn.snapshot(); len(tainted) != 0 {
-		t.Fatalf("pack tainted the turn: %v", tainted)
 	}
 }
 
@@ -264,10 +258,6 @@ func TestContextPackOnlyFresh(t *testing.T) {
 	}
 	if brainStatus(c).Resume != "" {
 		t.Fatal("a fresh session is checked for a resume")
-	}
-	// A clean turn: the pack quotes only my messages and the brain's.
-	if _, _, _, tainted := c.turn.snapshot(); len(tainted) != 0 {
-		t.Fatalf("fresh session tainted: %v", tainted)
 	}
 }
 

@@ -61,7 +61,6 @@ var closedWorld = func() *bool { b := false; return &b }()
 func ask(t *testing.T, c *core, id, tools string, names ...string) map[string]string {
 	t.Helper()
 	if !strings.HasPrefix(id, "t-alone") {
-		c.store.set(lentByUserKey(id), "1") // started in the turn of my message
 	}
 	c.store.insertTask(&TaskRow{ID: id, Kind: "worker", Device: "box", Agent: "sonnet", Runtime: "claude-code", Prompt: "Trie les mails",
 		State: stateWaitingPermission, Tools: tools})
@@ -137,7 +136,7 @@ func TestTurnFromUser(t *testing.T) {
 		t.Error("an event's turn is the user's")
 	}
 	auto, _ := c.store.addMessageVia(roleUser, "lumière", "Home Assistant", true)
-	c.store.setMsgTaint(int(auto), channelTaint("Home Assistant"))
+	c.store.setMsgFrom(int(auto), channelPrefix+"Home Assistant")
 	c.turn.start(int(auto), int(auto), 0)
 	if c.turnFromUser() {
 		t.Error("an untrusted channel's turn is the user's")

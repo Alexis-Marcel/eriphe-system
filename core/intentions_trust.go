@@ -10,10 +10,6 @@ import (
 // read in a mail or a page must not become something Eriphe owes or
 // reminds. The rules:
 //
-//   - a brain turn that called an external catalog tool is tainted: an
-//     intention it writes is only proposed, unless my own message of that
-//     turn asked for it; I approve it in the workspace, or it expires
-//     undecided;
 //   - every write goes through the scanner (scan.go): instructions to the
 //     model, invisible characters, secrets and tokenised links are
 //     refused, softer imperative wording is flagged and only proposed.
@@ -48,23 +44,12 @@ func (c *core) decideBrainWrite(ref string, scan scanResult) (writeDecision, err
 		d.Trust = trustOwner
 		d.Ref = fmt.Sprintf("msg:%d", msg.Seq)
 	}
-	asked := owner && c.askedThisTurn(msg)
-	if tainted := c.turnTaint(); len(tainted) > 0 && !asked {
-		d.Status, d.Trust = writeProposed, trustExternal
-		d.Why = "this turn read external content (" + strings.Join(tainted, ", ") + ")"
-		return d, nil
+	if ch := c.turnGuest(); ch != "" && !owner {
+		d.Status, d.Why = writeProposed, "the message came through "+ch+", a channel the user did not trust"
 	}
 	if containsStr(scan.Flags, "imperative") && !owner {
 		d.Status = writeProposed
 		d.Why = "it reads like an instruction, and does not come from the user's own message"
 	}
 	return d, nil
-}
-
-// askedThisTurn tells whether my message, of this very turn, asks Eriphe
-// to keep, correct or forget something: that lifts a tainted turn's
-// "only proposed" for an intention, never for acting.
-func (c *core) askedThisTurn(msg *Message) bool {
-	from, to, _, _ := c.turn.snapshot()
-	return msg.Seq >= from && msg.Seq <= to && from > 0 && rememberRequest.MatchString(msg.Text)
 }

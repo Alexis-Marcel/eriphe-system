@@ -28,9 +28,8 @@ import (
 // (about_card.go), with its state, title and the first line of its doc,
 // the tasks under way, the open commitments, what waits for the user
 // (permissions, cards); then the last messages of the conversation in
-// what is left, the newest kept. What may carry what someone else wrote
-// (an external node or card, events: what tasks said) is named, never
-// quoted, so that the first turn stays clean.
+// what is left, the newest kept. An event is named by its
+// ref, never quoted: what a task said is not the conversation's.
 
 const (
 	contextPackTokens = 16000 // the pack's budget
@@ -268,12 +267,8 @@ func (c *core) packNodes(budget int) (open []packNode) {
 }
 
 // nodeLine is a node in a line: its id, status, the skills that maintain
-// it, its title, its description and the first line of its doc. One whose words
-// may carry what someone else wrote is named, not quoted.
+// it, its title, its description and the first line of its doc.
 func (c *core) nodeLine(x statusNode) string {
-	if x.External {
-		return fmt.Sprintf("- nœud %s [%s] : il peut porter ce qu'un autre a écrit : node_read le relit", x.ID, x.Status)
-	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "- nœud %s [%s", x.ID, x.Status)
 	if ks := c.maintainers(x.ID); len(ks) > 0 {
@@ -292,29 +287,22 @@ func (c *core) nodeLine(x statusNode) string {
 	return b.String()
 }
 
-// nodeFirstLine is the first line of a node's doc; "" for none, or when
-// a callout of its page holds someone else's values (node_listen.go).
+// nodeFirstLine is the first line of a node's doc, "" for none.
 func (c *core) nodeFirstLine(id string) string {
 	d, err := c.nodes.Read(id, 0)
-	if err != nil || d.Node.CalloutExternal() {
+	if err != nil {
 		return ""
 	}
 	return firstLine(d.Node.Text())
 }
 
-// packIntentionLine is an intention in a line; one drawn from external
-// content is named, not quoted: the intentions tool reads it, and that
-// taints the turn.
+// packIntentionLine is an intention in a line.
 func packIntentionLine(x *Intention, now time.Time) string {
-	if x.Trust == trustExternal {
-		return fmt.Sprintf("- [intention %d, %s] tirée d'un contenu extérieur : intentions la relit, ce qui souille le tour", x.ID, x.State)
-	}
 	return truncate(intentionLine(x, now), packLineMax)
 }
 
 // packCards are the cards that wait for the user, each by its ref, the
-// intentions to approve last; those that may carry what
-// someone else wrote are named together, by kind, not quoted. Those that
+// intentions to approve last. Those that
 // a card of the pack shows are left out.
 func (c *core) packCards(shown map[string]bool) []string {
 	lang := c.userLang()
@@ -329,22 +317,10 @@ func (c *core) packCards(shown map[string]bool) []string {
 		}
 		return -1
 	})
-	var lines, kinds []string
-	external := map[string][]string{}
+	var lines []string
 	for _, p := range ps {
 		ref := proposalRef(p.Kind, p.ID)
-		if p.Tainted != "" {
-			if external[p.Kind] == nil {
-				kinds = append(kinds, p.Kind)
-			}
-			external[p.Kind] = append(external[p.Kind], ref)
-			continue
-		}
 		lines = append(lines, truncate(fmt.Sprintf("- carte %s (%s) : %s", ref, tr(lang, "card.kind."+p.Kind), packQuote(p.Text(lang))), packLineMax))
-	}
-	for _, k := range kinds {
-		lines = append(lines, truncate(fmt.Sprintf("- %d carte(s) %s (%s) tirée(s) d'un contenu extérieur, non citée(s) : %s",
-			len(external[k]), k, tr(lang, "card.kind."+k), strings.Join(external[k], ", ")), packLineMax))
 	}
 	return lines
 }

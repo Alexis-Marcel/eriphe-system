@@ -59,17 +59,8 @@ export const attentionOf = (x: Pick<GraphNode, "status" | "attention">) => x.att
 // for 1, the full halo for 5.
 export const haloOf = (weight: number) => (weight <= 0 ? 0 : 0.3 + (0.7 * Math.min(5, weight)) / 5);
 
-// titleOf is a node's name as plain words (a label, a sentence): its
-// title, marked with ⚠ when it may be someone else's words, never
-// replaced; fallback only when it has none. On screen, NodeTitle
-// (Title.tsx) draws the mark.
-export const titleOf = (x: GraphNode | undefined, fallback: string) => {
-  const title = x?.title || fallback;
-  return x?.titleExternal ? `${title} ⚠` : title;
-};
-
-// plainTitle is a node's title alone, for what measures or shortens it.
-export const plainTitle = (x: GraphNode | undefined, fallback: string) => x?.title || fallback;
+// titleOf is a node's title; fallback when it has none.
+export const titleOf = (x: GraphNode | undefined, fallback: string) => x?.title || fallback;
 
 // codeOf is the short word inside a subject's bubble.
 export const codeOf = (title: string) => title.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3).toUpperCase() || "·";

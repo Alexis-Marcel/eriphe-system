@@ -27,8 +27,7 @@ import (
 //
 // The list is kept with the task (tasks.resources), and the device gets its
 // spec fields (repo, folders…), derived from it.
-// The same list decides the task's credentials (repo_lend.go) and what
-// a tainted turn may not lend (taintedResources).
+// The same list decides the task's credentials (repo_lend.go).
 
 // The kinds of resources.
 const (
@@ -315,61 +314,6 @@ func unmarshalResources(raw string) []ResourceRef {
 	out := []ResourceRef{}
 	json.Unmarshal([]byte(raw), &out)
 	return out
-}
-
-// taintedResources refuses, during a tainted turn of the brain, a task
-// lent a folder that writes, or a place (its tool is lent
-// whole for now). Reads still go, and tools, accesses and a write to a GitHub
-// repository: what they may do then is asked on a card at launch
-// (access_card.go, task_start.go). My own message
-// does not lift it: the brain asks me, and starts the task in the turn of
-// my answer.
-func (c *core) taintedResources(r runRequest) error {
-	return c.taintedLent(r, c.turnTaint())
-}
-
-// taintedLent is taintedResources for who read tainted: a brain's turn,
-// or a step of a node's work.
-func (c *core) taintedLent(r runRequest, tainted []string) error {
-	if len(tainted) == 0 {
-		return nil
-	}
-	refuse := func(what string) error {
-		return fmt.Errorf("refused: this turn read external content (%s), and the task would be lent %s: "+
-			"ask %s first, and launch it in the turn of their answer", strings.Join(tainted, ", "), what, c.conf().User)
-	}
-	lent, err := c.resolveRequest(r)
-	if err != nil {
-		return err
-	}
-	var writes, acting []string
-	for _, e := range lent.List {
-		if e.Kind == resTool || e.Kind == resAccess {
-			continue // what it may do is asked on a card (access_card.go)
-		}
-		if e.TrustSkills {
-			// A repository's skills are instructions and scripts: trusting
-			// them is the user's call, not a turn's that read someone else's words.
-			return refuse("the skills of " + e.Ref + " (trust_skills)")
-		}
-		switch {
-		case isRepoRef(e): // a write is asked on the start's card (task_start.go)
-		case e.Kind == resFolder: // a write is asked on the start's card (folder_values.go)
-		case e.Access == accessWrite:
-			writes = append(writes, e.String())
-		case e.Kind == resPlace:
-			if p := c.placeNamed(e.Ref); p != nil && len(c.actingGrant([]string{p.Tool})) > 0 {
-				acting = append(acting, e.String()+" through "+p.Tool+", which can write in every place")
-			}
-		}
-	}
-	if len(writes) > 0 {
-		return refuse("the right to write (" + strings.Join(writes, ", ") + ")")
-	}
-	if len(acting) > 0 {
-		return refuse("tools that act (" + strings.Join(acting, ", ") + ")")
-	}
-	return nil
 }
 
 // folderNames are the names of a task's folders, as tasks.folders

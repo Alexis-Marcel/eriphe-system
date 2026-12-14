@@ -327,9 +327,6 @@ func TestSkillTools(t *testing.T) {
 	if out, isErr := call("read_skill", map[string]any{"name": "nope"}); !isErr {
 		t.Fatalf("an unknown skill: %s", out)
 	}
-	if tainted := c.turnTaint(); len(tainted) > 0 {
-		t.Errorf("reading the user's skill taints the turn: %v", tainted)
-	}
 }
 
 // uploadSkill posts files to Settings → Skills, as the page's form does.

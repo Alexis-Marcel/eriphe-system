@@ -58,10 +58,10 @@ type toolAccess struct {
 	Inherited map[string]string
 	// Connection is the page of its connection, when it has one.
 	Connection string
-	// ContentTrusted: the user marked the tool trusted, for the whole
-	// server (tool_trust.go); TrustSaved, just changed.
-	ContentTrusted bool
-	TrustSaved     bool
+	// GoesOnWeb: the whole server reads the open web (tool_web.go);
+	// WebSaved, just changed.
+	GoesOnWeb bool
+	WebSaved  bool
 	// Named is the user's title for the tool ("" for its name); an
 	// account's page is titled by its account.
 	Named string
@@ -97,7 +97,7 @@ func (w *web) toolAccessOf(lang, name, account string) (toolAccess, bool) {
 	}
 	v := toolAccess{Name: name, Access: srv.level(), Locked: w.c.source(kindServer, name) != sourceWorkspace,
 		Auth: srv.authKind(), Scope: w.c.tokenScope(name, srv), Allowed: w.c.store.allowedActions(name),
-		ContentTrusted: w.c.trustsServer(name), Named: srv.Title, Use: srv.Use}
+		GoesOnWeb: w.c.store.goesOnWeb(name), Named: srv.Title, Use: srv.Use}
 	v.Preset, _ = presetOf(lang, srv)
 	if svc, cfg, isSvc := accountsOf(srv); isSvc && svc.AccountLevels && account != "" {
 		i := cfg.index(account)
@@ -334,7 +334,7 @@ func (w *web) handleSaveToolAccess(rw http.ResponseWriter, r *http.Request, s *s
 	rw.WriteHeader(http.StatusOK)
 }
 
-// handleToolTrust marks a tool trusted or not (tool_trust.go), any tool of
+// handleToolWeb says whether a tool goes on the web (tool_web.go), any tool of
 // the catalog, the configuration file's too: it is the user's to say.
 // handleToolTitle gives a workspace tool its title ("" for its name); its
 // name, in its tools' names, does not change.
@@ -407,26 +407,26 @@ func (w *web) handleApproveTools(rw http.ResponseWriter, r *http.Request, s *ses
 	rw.WriteHeader(http.StatusOK)
 }
 
-func (w *web) handleToolTrust(rw http.ResponseWriter, r *http.Request, s *session) {
+func (w *web) handleToolWeb(rw http.ResponseWriter, r *http.Request, s *session) {
 	name := r.PathValue("name")
 	if _, ok := w.c.conf().Servers[name]; !ok || r.PostFormValue("set") == "" {
 		http.Error(rw, "unknown tool", http.StatusBadRequest)
 		return
 	}
-	trusted := r.PostFormValue("trusted") != ""
-	if err := w.c.setServerTrust(name, trusted, trustByUser); err != nil {
+	web := r.PostFormValue("web") != ""
+	if err := w.c.store.setToolWeb(name, web, webByUser); err != nil {
 		w.toast(rw, err.Error(), false)
 		return
 	}
-	log.Printf("web: tool %s: trusted %v", name, trusted)
+	log.Printf("web: tool %s: goes on the web %v", name, web)
 	w.notify()
 	v, ok := w.toolAccessOf(w.lang(r), name, r.URL.Query().Get("account"))
 	if !ok {
 		http.Redirect(rw, r, "/settings/tools", http.StatusSeeOther)
 		return
 	}
-	v.TrustSaved = true
-	w.render(rw, r, s, "settings", "tool-trust-frag", page{Data: v})
+	v.WebSaved = true
+	w.render(rw, r, s, "settings", "tool-web-frag", page{Data: v})
 }
 
 // handleForgetAction removes an allowed action: the tool asks again.

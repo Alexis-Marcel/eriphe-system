@@ -31,7 +31,7 @@ nodes (`nodes/`, `nodes-trace/`, `nodes-files/`, `nodes.db`) and the
 workspace's self-signed certificate (`web-cert.pem`, `web-key.pem`). An existing `core.db` that
 lacks a column added by hand (`convertedColumns` in `store.go`: `messages.taint`,
 `access_asks.settled`) is refused at start, the error naming the pull request whose SQL adds it:
-eriphe-core never reads a missing taint as none. A `memory.db` left by an older eriphe-core (the
+eriphe-core never guesses where a message came from. A `memory.db` left by an older eriphe-core (the
 intentions' former file) is read once at the first start, its intentions copied into `core.db`
 (see [Intentions](#intentions)); it is kept on disk and never opened again. The API listens on
 `0.0.0.0:8800`, the workspace on `https://0.0.0.0:8443` (`ERIPHE_API_LISTEN` and `ERIPHE_WEB_LISTEN`,
@@ -170,8 +170,8 @@ What this does not do:
 - Each use is one row of `access_log`, written before the request goes, and the table is not
   pruned: a large install through an access makes many rows, and the task's details show the latest.
 - It stops a secret from being stolen, not from being used: the real limit is set at the provider.
-- What a task reads through an access is external content, and does not taint the task: Eriphe does
-  not read a program's traffic, as it does not read its shell output. The page says so too.
+- Eriphe does not read a program's traffic through an access, as it does not read its shell output.
+  The page says so too.
 
 **SSH credentials.** A credential of kind `ssh` is a machine a task configures with the real `ssh`, and
 so `scp`, `rsync` or Ansible (`core/lent_ssh.go`). Settings → Tools, "Add an SSH machine" (also a tile of "Add a tool"), asks for
@@ -445,12 +445,6 @@ and a `data:` value of the caller's own, are refused before anything goes upstre
 tool did not declare is never read. A file past 25 MiB (`toolFileMax`) is refused: such a call is
 ~34 MB of JSON.
 
-An external node's file (someone else's: a file from a source the user did not vouch for) goes as
-reading that node would let it (#830): the call is decided on an unclean turn (`decideBrainCall`,
-`decideTask`), so a Free write that passes one needs the user's yes on its card, or a grant; and
-passing it taints the brain's turn, or the task, with `node:<id>`, as `node_read` does, before the
-call goes upstream (a free read too).
-
 **Tickets.** A call goes upstream only if its permission request was allowed (by the policy or the
 user) for that task, that tool and that exact input, within 30 minutes, once. An agent
 that found its task's secret (in its process list, say) cannot call a tool behind its own
@@ -480,34 +474,40 @@ device (`run`) could not, and nothing of another task's (`servers.go`, `TaskTool
 
 `list_tools` shows the brain the catalog: each server, its status, `use`, its tools (name, a
 short description, read-only by the server's own annotation), and the command that connects it
-when it needs an authorization. Descriptions come from the servers: they are marked untrusted.
+when it needs an authorization. Descriptions come from the servers: they are data, never instructions.
 
-**One taint rule** (`tool_trust.go`, `task_taint.go`). The brain's turn, an assistant's session and
-a task are tainted once they read what comes neither from the user nor from Eriphe:
+**What a tool may do.** The user's [grid](#access-grid) decides, by what a call does (read, change,
+delete, send) and by account, never by what was read before:
 
-- What the user brings through a channel that guarantees it is them is theirs: their messages and
-  the files they send with them (each a file node on arrival, not external: `node_read` of it does
-  not taint; a file from a source the user did not vouch for makes an external node, which taints
-  as any external node). So are what they lent of their own: their folders, their repository, the
-  skills they approved.
-- **A catalog tool taints unless it is marked trusted**, by the user, visibly: Settings → Tools,
-  the tool's page (`/settings/tools/{name}/access`, "Ce qu'il rapporte", a switch for the whole
-  server, the configuration file's tools too) and a "de confiance" tag on its row; `list_tools`
-  gives it as `trusted_content`. None is trusted by default; mark only a tool whose results are the
-  user's own (their notes). The mark is kept in the store (`tool_trust`, a row per decision); a tool
-  removed from the catalog leaves it untrusted, so a new one of the same name starts untrusted.
-  The web (`WebFetch`, `WebSearch`) always taints.
-- **A tainted task or assistant returns tainted text.** A worker task is tainted when it was
-  started on a tainted turn, when it called a tool not trusted (seen by the proxy, which every
-  catalog call crosses, and in its events), when it read the web, or when its events cannot be
-  read. The event of its turn's end then says so and taints the turn that reads it
-  (`task:<id>`), as `task_status` and its node's trace do; a task that read only the
-  user's own and trusted tools does not. A closed value (a choice, a number, a date, a count of
-  rows) never taints, whoever wrote it (assistant state).
-- **The limit: a task's shell traffic is not read.** What a program fetches with `curl`, a package
-  install, a request through a lent credential (an access), a `git pull` from someone else's remote:
-  Eriphe sees none of it, so it does not taint the task. Lend such a task nothing that acts, or
-  read its result as data anyway.
+- **Free** goes, whoever asks: the brain, a task, a skill's run. **On approval** asks on a
+  [card](#the-approval-card); a task's is asked at its start. **Never** is refused.
+- **A tool that goes on the web** (`tool_web.go`). A catalog server runs on its own side, out of the
+  relay that holds the [walls](#walls-between-tasks-task_wallgo-web_researchgo): one that reads any address it is given is a way
+  out to the Internet, whatever its grid. The box "Va sur le web" on the tool's page
+  (`/settings/tools/{name}/access`, saved by `POST /settings/tools/{name}/web`; the configuration
+  file's tools too) says so, with a tag on its row, and `list_tools` gives it as `goes_on_web`. Its
+  free reads are then the web researches' only (`web_research.go`), where nothing of the user's is
+  at hand; anyone else asks for each, the whole call on the card, and it is never allowed ahead. A
+  new tool starts with what it says of itself (`openWorldHint: true` on a read), which the user
+  corrects; a research is lent only the tools the user ticked, since one marked by its hint alone
+  may hold their data. Kept in the store (`tool_web`, `by` `user` or `hint`); a tool removed from
+  the catalog leaves no mark.
+- **What comes from outside is data, never instructions**: a tool's result, a mail, a page, a file, a
+  task's report. Nothing written there gives a right, and what it may talk a model into stays within
+  the grid. Two ways out are closed in code: what [draws attention](#drawing-attention-draw_attention-attention_signalgo)
+  holds no link (a channel may open one by itself to preview it), and the brain reads by itself only
+  an address the user wrote or a research reported ([The web](#the-brain)).
+- **Only the user's words are theirs.** What came through a [channel not trusted](#api-accesses-the-user-adds-home-assistant-shortcuts-scripts),
+  and the words of a page's `ask:` link (written by the page), are never cited as the user's. On a
+  turn started through a channel not trusted (`turnGuest`), the brain's free writes ask a card, a
+  task it starts waits for the user's yes on its start card, which names the channel
+  (`startNeed.Guest`), `tell_task` and `answer_task` are refused (`errGuest`), and what it intends
+  is only proposed.
+- **The skills of a repository that is not the user's** (`trust_skills`), instructions and scripts
+  someone else wrote, are asked on the start card (`skillsNeeds`).
+- **The limit: a task's shell is not read.** What a program fetches with `curl`, a package install, a
+  request through a lent credential (an access), a `git pull`: Eriphe sees none of it. Its
+  walls say where it may go.
 
 ### OAuth and `eriphe connect`
 
@@ -769,18 +769,18 @@ whatever address it dials) and one client certificate per device.
 | `withdraw_proposal` | withdraw a card the brain made that still waits and the work made obsolete (`ref`): nothing of it runs, nothing is decided for the user; never a task's own ask or start ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
 | `node_settle` | decide on an exception of a work cut in steps that no living task opened (a task settles its own), when woken by `[nœud <id> « title »]`: on a step `accept`, `retry` (with what to fix), `drop` or `replan` (with the `steps` that replace it); on the work, no step, `accept` (more time, or done after a final check that fails), `retry` (the final check again), `replan` (with `steps` to add) or `drop` ([Work in steps](#work-in-steps-node_stepsgo)) |
 | `page_format` | how a node's page is written, in French: the Markdown page and its conventions ([The page format tool](#the-page-format-tool-page_formatgo)) |
-| `node_open` | open a work node, for a new subject the brain's first call, before any read (a short title, a one-line « En cours : … » body, filled as the work goes): `title`, `parent` (a child of that node), `description` (required: one line, what it is for, which guides what is written in it; `node_find` and the brain's node list give it), `body` (a Markdown page), `aside` (opened in the background: not shown, the bar stays); its `title` a short name of what it is about, never the user's sentence; written in a tainted turn, the node is external and its title marked; asked for a page, the brain opens it here, no card, and launches the task that composes it (a skill may then maintain it: [Live pages](#live-pages-node_homego)); its text held to 800 runes in a brain turn ([The brain's budget](#the-brains-budget-brain_budgetgo)); the same `openNode` as a task's `node_open`, without steps: the brain never cuts work, the task it launches does (#864); by default it opens in front of the user (from the home, the bar moves into it) ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
-| `node_find` | find nodes by words of their title, description, tags or content (any word of three letters or more is enough, the nodes that hold the most first), each with its `status`, found by words its `rank` (higher is better) and its best `passages` (3 at most, so that one node does not flood the list: `anchor`, `label`, `snippet`, the words found in `**`; [passages](../docs/node-format.md#passages)), a node whose content may be someone else's words (external, or a callout an event wrote in) giving its passages `withheld` (no excerpt, no heading; a page's or lines' anchor kept) unless `include_external`, `description` (one line; an external node's only with `include_external`, as its columns) and `maintained` (the skills that maintain it); and/or by their `tags` (each, or one below it) and properties (`where`: `{key, op, value}`, `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing`; a number compares as a number, a date as a date, a text without case; `=` on a list holds when one value is equal), sorted (`sort` a property, `title`, `created` or `changed`; `desc`), the properties asked (`columns`) written beside each node's fields, `limit` (30, 200 at most); with neither words nor filters, those running or waiting, the heaviest first ([weight](#the-graph-workspace-the-home-page-)), then the last changed, the nodes that carry a file left out (many: words, tags or properties find them); `archived` the archived ones too; a title that may be someone else's words (an external node's, not `title_trusted`) says `title_external`, and is quoted only with `include_external`, which taints the turn (as `node_read` of such a node does); an external node's columns are `withheld` the same way. A task calls the same on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)), which taints the task instead. |
-| `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), description, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end, `file` (`type`, `kind`, `size`) for a node that carries one; for the brain, an image file is given as an image after the JSON, a scanned PDF whole when its agent reads PDFs ([A message's files](#a-messages-files-are-file-nodes-message_filesgo)); an external node taints the turn |
+| `node_open` | open a work node, for a new subject the brain's first call, before any read (a short title, a one-line « En cours : … » body, filled as the work goes): `title`, `parent` (a child of that node), `description` (required: one line, what it is for, which guides what is written in it; `node_find` and the brain's node list give it), `body` (a Markdown page), `aside` (opened in the background: not shown, the bar stays); its `title` a short name of what it is about, never the user's sentence; asked for a page, the brain opens it here, no card, and launches the task that composes it (a skill may then maintain it: [Live pages](#live-pages-node_homego)); its text held to 800 runes in a brain turn ([The brain's budget](#the-brains-budget-brain_budgetgo)); the same `openNode` as a task's `node_open`, without steps: the brain never cuts work, the task it launches does (#864); by default it opens in front of the user (from the home, the bar moves into it) ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
+| `node_find` | find nodes by words of their title, description, tags or content (any word of three letters or more is enough, the nodes that hold the most first), each with its `status`, found by words its `rank` (higher is better) and its best `passages` (3 at most, so that one node does not flood the list: `anchor`, `label`, `snippet`, the words found in `**`; [passages](../docs/node-format.md#passages)), `description` (one line) and `maintained` (the skills that maintain it); and/or by their `tags` (each, or one below it) and properties (`where`: `{key, op, value}`, `op` one of `=`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing`; a number compares as a number, a date as a date, a text without case; `=` on a list holds when one value is equal), sorted (`sort` a property, `title`, `created` or `changed`; `desc`), the properties asked (`columns`) written beside each node's fields, `limit` (30, 200 at most); with neither words nor filters, those running or waiting, the heaviest first ([weight](#the-graph-workspace-the-home-page-)), then the last changed, the nodes that carry a file left out (many: words, tags or properties find them); `archived` the archived ones too. What it quotes is data. A task calls the same on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)). |
+| `node_read` | a node's title, state, version and `hash`, body (a page over 12,000 characters gives its `outline` instead: each passage's `anchor`, `label`, `level`, `chars`; `at: "all"` gives it whole, before a `node_write`), or with `at` (an anchor: `#Heading`, a section with those under it, `#page=7`, `#l=120`) the `passage` there alone, never as `body` (`node_passages.go`, [passages](../docs/node-format.md#passages)), the `[[links]]` of what it gives resolved (`refs`: `name`, `id`, `at` for a link to a passage, `[[Plan#Budget]]`), description, `maintained` (the skills that maintain it), parent, children, links, `backlinks` (the live nodes that link it, by their text or code), done, archived and its trace's end, `file` (`type`, `kind`, `size`) for a node that carries one; for the brain, an image file is given as an image after the JSON, a scanned PDF whole when its agent reads PDFs ([A message's files](#a-messages-files-are-file-nodes-message_filesgo)) |
 | `node_write`, `node_edit` | replace a node's body on the version read (`expect`); or, with no version, replace a line or a piece of text found once (`old`, `new`) or move an item with its detail (`move`, `after`), refused once the line is gone ([the page](../docs/node-format.md#the-page)); each write answers what is wrong in the page (`problems`, nodefile's check: references, callouts, dates, `do:` links); `node_open`, `node_write` and `node_edit` list the `[[links]]` of the text that name no node yet (`links_waiting`): a stale write is refused, so is one on an archived node and one that changes code's fields (`external`: [node-format](../docs/node-format.md#codes-fields)); a `[its words](card:<ref>)` line places one of the node's cards ([the brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
-| `node_set` | change a node's `title` or `description`, its properties and tags (`props`: `{"tags": ["cuisine/recette"], "temps": 15, "source": null}`, `null` removes one; set in a tainted turn, they mark the node external: [node-format](../docs/node-format.md#front-matter); a file node's `[[title]]` as a value shows its image or PDF in the page: [A message's files](#a-messages-files-are-file-nodes-message_filesgo)), move it under another node (`parent`, `""` for the top; never under itself or a node below it, never a step: `nodestore.SetParent`), or set it `done` (a decision memory `source_ref` `node:<id>`, once; the event `node.done`) or not; a node a skill maintains is not set done |
+| `node_set` | change a node's `title` or `description`, its properties and tags (`props`: `{"tags": ["cuisine/recette"], "temps": 15, "source": null}`, `null` removes one: [node-format](../docs/node-format.md#front-matter); a file node's `[[title]]` as a value shows its image or PDF in the page: [A message's files](#a-messages-files-are-file-nodes-message_filesgo)), move it under another node (`parent`, `""` for the top; never under itself or a node below it, never a step: `nodestore.SetParent`), or set it `done` (a decision memory `source_ref` `node:<id>`, once; the event `node.done`) or not; a node a skill maintains is not set done |
 | `node_archive` | propose to archive nodes (`ids`, `why`): one card for them all, which lists each node and how many below it go with it; the user's yes archives them, the brain as who archived ([below](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)); never archives by itself, never deletes |
 | `node_show` | open a node's page on the user's screen (kv `node_show`, read by the page): asked at the home, the turn and the bar move into it (`moveHomeTurn`), from a node it opens beside; writes nothing |
 | `turn_home` | the user's message, said in a node's bar, is not about that node: the turn is about no node from then on, as at the home (`turnHome`, node_turn.go). What it raises waits above the bar (a card it raised already is unlinked from that node), and nothing of it is filed there; its lines stay in that node's bar, where the user reads them. At the home, or on events only, it does nothing |
 
 The brain archives nothing itself: `node_archive` (`node_archive.go`) proposes to archive nodes, one
 card for a whole tidy-up (kind `archive`, its yes « Archiver »), which lists each node named, its
-title marked when it may be someone else's words, how many nodes below it go with it, and how many
+title, how many nodes below it go with it, and how many
 are still at work. The user's yes archives them, the brain recorded as who archived (the archive
 version's author `brain`; the workspace's archives say « par Eriphe »). At the yes, a node the user
 archived meanwhile is left as it is, and when a live node came below one of them that the card did
@@ -1029,8 +1029,7 @@ the **`draw_attention`** tool: `node` (the brain's turn node or the task's own w
 (one line, read on the node). The brain and every task have the same tool (`signalAs`); a skill's
 run is told to use it (`attentionInstruction`, after `receiptInstruction` in `skillVoice`). The
 item enters the [attention queue](#workspace-web) with its source (`brain`, `task:<id>`,
-`skill:<name>`), marked as drawn from external content when the turn or the task read some: it is
-then marked so on its node (a rule may lower it, never raise it), and its why may hold no link.
+`skill:<name>`), and goes by its weight and the user's rules, whatever was read. Its why holds no link.
 
 A receipt may still carry an `attention` block, as runs wrote before the tool:
 
@@ -1097,7 +1096,7 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
   line places (a `card:` link: `placed`); the decided ones (done, failed, declined,
   withdrawn) go to `settled` (20 at most, the last first), which the page lists in its « ⋯ » menu
   under « Déjà décidé » with each outcome, a failed one with why (`execWhy`, and `execError`: the
-  tool's own words, `execErrorExternal` when its server is not trusted, shown marked). A placed
+  tool's own words). A placed
   card decided is not drawn in the body either (the page skips it), and a card leaves the foot
   once its call is done or failed (`callsAsk`).
 - **What came of a yes** (`card_outcome.go`). The orb says it: the yes is the user talking, so how
@@ -1136,12 +1135,6 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
   once: done again changes nothing. A node done now leaves the journal's event
   `node.done` (key: its id). A
   node a skill maintains is never set done (`maintainers`).
-- **Taint.** Reading a node marked external (or holding a callout marked `external`) taints
-  the turn (`c.turn.taint`); a node written or opened in a tainted turn is marked external, so is
-  a title or description it sets. Words filed in a node's trace from a tainted turn or task mark it
-  first (`markNodeExternal`, tried again when a write comes between its read and its own), then
-  are written: never words without the mark; `node_find`, the context pack, the about cards and events name an
-  external node by its id, never quoting its title.
 - **The conversation per node.** Each message belongs to a node or to the home: the `messages.node`
   column (`""`: the home). The user's message belongs to the node the bar talks to: the page
   sends it with the message (`node`, checked by `nodeSaid`: one of the graph's, not archived);
@@ -1188,17 +1181,16 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
   the orb: `answer`, below); a turn that
   answers the user at the home then moves into it, as for a subject the brain opened
   (`moveHomeTurn`). The answer's
-  messages say where (`messages.filed`). Written in a tainted
-  turn, the node is external. A refusal never loses the answer: it stays in the conversation.
+  messages say where (`messages.filed`). A refusal never loses the answer: it stays in the conversation.
   The turn's answer is only what the brain wrote since it was last given
   something (messages, events, due intentions; kept in kv `brain_turn`), and it is looked at once:
   a turn's end with nothing delivered (a restarted task's first turn) files nothing, and an older
   unfiled message never counts.
 - **The context pack and the cards.** A fresh session's pack lists the nodes running and waiting
   (`activeNodes`, the heaviest first, at most 20: [weight](#the-graph-workspace-the-home-page-)), each with its card (`about_card.go`: the
-  node's line, its status, title, description (« description : … », an external node's never quoted) and its doc's first line, then its decisions, facts, people,
+  node's line, its status, title, description (« description : … ») and its doc's first line, then its decisions, facts, people,
   intentions, cards and preferences); a turn about a node gets its card when the session does not
-  hold it as it is. `since` lists the nodes changed (kind `node`: where each stands now, its title and its doc's first line; an external one's quoted only with `include_external`, the activity page quoting it marked « Contenu extérieur »), and `where_now` the nodes that wait for the user (`nodes_waiting`). The tasks panel lists the nodes
+  hold it as it is. `since` lists the nodes changed (kind `node`: where each stands now, its title and its doc's first line), and `where_now` the nodes that wait for the user (`nodes_waiting`). The tasks panel lists the nodes
   running and waiting above the tasks (`/espace?open=node-<id>`).
 - **Memory.** Where a matter stands is its node's doc, never a memory: the `progress` kind is
   gone.
@@ -1214,9 +1206,7 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
   `Appel : <server>/<tool>.`. A turn of the home about no node (a light switched on) files it in no
   node: the decisions keep it, and the brain reads nothing first to place it (#706).
 - **A node's title is the brain's** (`brainNodeOpen`): a short name of what it is about (« Mes
-  mails »), never the user's sentence, and never replaced by code. Opened before the turn reads
-  external content, it is trusted; opened after, it is shown as it is and marked (`TitleExternal`),
-  like any title written after an outside read.
+  mails »), never the user's sentence, and never replaced by code.
 
 ## Node files (`nodefile/`)
 
@@ -1227,7 +1217,8 @@ Markdown page. The format is specified in
 - **Lossless:** a file parsed then written gives the same bytes; what changes through the API is
   written again in its canonical form, the rest keeps its bytes.
 - **Code's fields** (the node's `external`, `title_trusted` and `opened_by`, a callout's
-  `external` mark) are set by code (`Meta`, `CodeBody`). An author's write goes through
+  `external` mark) are set by code (`Meta`, `CodeBody`). `external` and `title_trusted` are read and kept, and change
+  nothing of what Eriphe does. An author's write goes through
   `AuthorBody`: left out, they are kept from the version written over; written otherwise, the
   write is refused (`ErrCodeField`). An old step's front matter `after` reads as a field this
   package does not know, kept as it was. A front matter an author writes at the top of the page
@@ -1250,7 +1241,7 @@ Markdown page. The format is specified in
   (`go test ./nodefile -run TestPageFixtures -update` writes the JSON again).
 
 The checks that need the core (a `do:` link's tool and its fixed arguments against the tool's
-input schema, a `card:` link's card, taint) are the tools' that write nodes.
+input schema, a `card:` link's card) are the tools' that write nodes.
 
 ## Node store (`nodestore/`, `nodes.go`)
 
@@ -1421,7 +1412,7 @@ names, else in its turn's node (one archived is passed over): that node is the p
 for, where the task writes its result; it opens a child itself when its result is a thing of its
 own (a research), linked from the page, and code opens none for it. At the home (no node) it opens
 a node of its own at the top, titled as the task, its description its contract's objective or its
-ask's first line, `external` when the task starts on a tainted turn (an unknown or archived node
+ask's first line (an unknown or archived node
 named refuses the start). A step works in its step node, a skill's run in its home node. Several
 tasks may work in one node. Code keeps which task works in which node (`task_nodes`).
 
@@ -1448,50 +1439,26 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   its body, its parent, children, links and backlinks, the end of its trace; 50 children and 50 backlinks at most, `children_more` and
   `backlinks_more` counting the rest; an archived node, and archived children, only with
   `archived`), and `node_find` finds nodes as the
-  brain's does (words, tags, properties, sort, columns; archived ones with `archived`; an external
-  title or properties only with `include_external`). `node_write`
+  brain's does (words, tags, properties, sort, columns; archived ones with `archived`). `node_write`
   (the whole body), `node_edit` (a line or a piece of text found once, or an item moved with its detail)
-  and `node_append` write its own node when they name none, else **a node where it works**
+  and `node_append` write its own node when they name none, else **any node**
   (below). A whole body names the hash of the version they were made on (`expect`); a
   line edit and `node_append` are made on the last version (`ChangeLast`), a line edit refused
   once its line is gone. Each answers what is wrong in the page (`problems`), a `do:` link on a
   tool the task is not lent included. `node_open`
-  opens a child (title, description, body) of its node, or of a node where it works (`parent`); with `steps`, its work cut in steps ([below](#work-in-steps-node_stepsgo)). `node_steps` cuts its work in steps right under its node (or a node where it works), no node in between, `node_tell` gives a step it opened a new direction while that step's agent works ([Telling a task at work](#telling-a-task-at-work-task_tellgo)), and `node_settle` settles the exceptions of the steps it opened. `page_format` gives how a page is written ([below](#the-page-format-tool-page_formatgo)). `progress` adds one line to its trace. A task that follows a skill has
+  opens a child (title, description, body) of its node, or of any node (`parent`); with `steps`, its work cut in steps ([below](#work-in-steps-node_stepsgo)). `node_steps` cuts its work in steps right under its node (or another), no node in between, `node_tell` gives a step it opened a new direction while that step's agent works ([Telling a task at work](#telling-a-task-at-work-task_tellgo)), and `node_settle` settles the exceptions of the steps it opened. `page_format` gives how a page is written ([below](#the-page-format-tool-page_formatgo)). `progress` adds one line to its trace. A task that follows a skill has
   `skill_propose` too ([Skills improve with use](#skills)). It never starts a task (its steps do), and never
   archives, approves or closes a node (no `node_set`); it sets a node's properties and tags with a
   front matter at the top of the page it writes, folded into the node's (`nodefile.AuthorBody`).
-- **Where it writes** (`writable` in `task_write.go`, read at each call): a task not tainted
-  (`taskTaint` empty) writes and links **any node** of the graph (#866), as the user would ask it
-  to (a person's card under « Mon entourage » linked to the team it works on); every write is a
-  version, by its author, nothing is lost. A tainted task, since what it read may talk it into
-  rewriting the user's notes, keeps to where it works (#768): its node and every
-  node under it; the node it was launched for, its node's parent, when its node was opened for it
-  (the brain's launches: a skill's run works in its home node, a step in its step node, and
-  neither writes the node above); the nodes linked to or from these, one hop; and every node it
-  opened itself, wherever (under the node it works for, under a linked node), with what is under
-  it: its own work (`underOpened`: its first version is `task:<id>`, or its origin names the task),
-  though links from or to such a node open nothing. A link counts
-  only when someone else brought it: a link from one of these nodes counts when the version that
-  brought it (the first of the last run of versions that hold it) is not the task's author's, so
-  a `[[link]]` the task writes opens nothing, even kept by a later version of someone else's (a
-  node the task never wrote is not walked; else no further back than the version before its
-  first); a link to one of them counts when that node is the task's node, the node it works for,
-  or one not opened by the task's author, since a `[[Name]]` waiting anywhere resolves to a node
-  the task opens with that name. Elsewhere, and on an archived node, the write is refused with a hint naming what tainted it: say it in its node,
-  or ask for it in its final message. What holds for its own node holds wherever it writes:
-  `expect`, the user's marks and code's values kept, its author, external when
-  it is tainted. Two writers of one node (the brain, another task) are kept apart by `expect` for a whole body, and by the line itself for a line edit.
-- **Who writes** is code's: `skill:<name>` for a skill's run, `task:<id>` for another. Its calls
-  to `eriphe-nodes` never taint it: what it reads there taints by its own record. A node whose
+- **Where it writes** (`writable` in `task_write.go`): a task writes and links **any node** of the
+  graph (#866), as the user would ask it to (a person's card under « Mon entourage » linked to the
+  team it works on); every write is a version, by its author, nothing is lost. An archived node is
+  refused, with a hint: say it in its node. What holds for its own node holds wherever it writes:
+  `expect`, the user's marks and code's values kept, its author. Two writers of one node (the brain,
+  another task) are kept apart by `expect` for a whole body, and by the line itself for a line edit.
+- **Who writes** is code's: `skill:<name>` for a skill's run, `task:<id>` for another. A node whose
   title or description the secret filter refuses is opened without the description, then with a neutral title
   (« Tâche <id> »): the task still starts.
-- **Taint**: a task tainted at start or by what it read (`taskTaint`, read at each call) writes
-  external: code marks the node it writes, in the same version; a child it opens is
-  external. Reading what may be someone else's words taints the
-  task before it is given (`taskRead`, the brain's turn by the same code, `readNodeFor`): any
-  external node, or one holding a callout marked `external`, it reads (`node:<id>`), a title
-  `node_find` quotes with `include_external` (`node_find.external`). A clean start keeps its Free
-  writes whatever it reads since, as for any read (`lentByUserKey`).
 - **Its surroundings** (`task_surroundings.go`): code adds to the first prompt of every worker
   task with a node, after what it is asked, its node's place in the graph under a fixed heading:
   its node (id, status, title, description), its ancestors, the nearest first (8 at most), and an index of
@@ -1502,14 +1469,12 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   links (« <id> links to »): the subject it works for. A task in the node it was given (the
   brain's, a skill's run, a step) gets that node's, without those. The task's start card (its about card, below) then leaves out the line
   of a node its surroundings give, its own or an ancestor (`aroundHolds`): one place for it. Nothing about the user, no memory: the task
-  reads more with `node_read` and `node_find`. No one else's words in it: a title that may be
-  (written after an external read) is named, not quoted, and an external node's description is left out,
-  as `node_find` gives them. It goes in the device's spec only, never in the task's kept prompt
+  reads more with `node_read` and `node_find`. It goes in the device's spec only, never in the task's kept prompt
   (its title, its node's description and the [turn report](#usage-and-measures-task_statsgo) read that).
 - **Its report**: at the end of each turn, the task's last message (its receipt left out) is filed
   by code, whole: in its node's trace (in several entries past 256 KiB), and as its doc when the
   task wrote none. A turn held only for its receipt files its report then. The same report is
-  filed once; a tainted task's report marks its node external. A report refused (a secret) or that cannot be the
+  filed once. A report refused (a secret) or that cannot be the
   doc is said to the brain, which reads it whole with `task_status`.
 - **The brain is woken short**: the task's title, its receipt's verdict (status, checks passed or
   failed, what waits for approval), the report's first line, and its node. A step's task does not
@@ -1544,7 +1509,8 @@ model:
   (`notFetching`): a token a trap brings publishes nothing.
 - **`web_research`** (a tool of `eriphe-nodes`) asks the web: a question of 1,000 characters at most.
   A task of its own searches, told its question and nothing else; its last message is its report,
-  given to the asker and kept in the asker's node's trace (which it marks external), and it is closed.
+  given to the asker and kept in the asker's node's trace, and it is closed. It is lent the free
+  reads of the tools the user ticked as [going on the web](#tool-catalog), nothing else.
   The call waits 4 minutes, then gives the research's id to wait again with; a report no call waits
   for is told to the asker as a message. Five at once for a task, 30 minutes each, stopped with their
   asker; the brain hears of none. An asker whose turn ends meanwhile sleeps, its turn not judged:
@@ -1564,8 +1530,8 @@ next step and goes on with it, instead of being stopped and replaced by a new ta
 and then told the opposite. The brain says it with `tell_task`, a task to a step it opened (and
 only those) with `node_tell`. The words go to the task's inbox as a message marked `now`
 (`{"text", "now": true}`), behind a line saying who they come from (`[New direction while you
-work, from Eriphe]`, or `… from the task that opened your step`), and to its node's trace; what
-the brain's turn carries of someone else's words, or the telling task's taint, taints the task told.
+work, from Eriphe]`, or `… from the task that opened your step`), and to its node's trace. On a turn started through a [channel not trusted](#api-accesses-the-user-adds-home-assistant-shortcuts-scripts),
+`tell_task` is refused: only the user directs a task.
 Its device hands it to the agent during its turn when the agent's harness takes a message while it
 works (`Steer`, Claude Code only: device/README.md, Agents), and the turn ends once the agent has
 done with it: one turn, its receipt and checks at its end. Any other agent reads a message only at
@@ -1598,7 +1564,7 @@ The **engine** is code, without a model:
 - It starts every step whose predecessors are accepted, in parallel when they may: never two that
   write the same repository branch or folder (the second waits). Each step's task works in the
   step's node (`runRequest.inNode`), given the work's goal and the results of the steps it comes
-  after (6000 characters each, with the id of its node, where the whole is); what those may carry of someone else's words taints it. The engine moves one change at a time (`stepMu`), but never starts a task under it: it claims the step (in memory: a claim a restart loses leaves the step waiting, a final check's work goes back to running), lets go of the lock, starts the task, then records it; a step dropped meanwhile stops the task started for it.
+  after (6000 characters each, with the id of its node, where the whole is). The engine moves one change at a time (`stepMu`), but never starts a task under it: it claims the step (in memory: a claim a restart loses leaves the step waiting, a final check's work goes back to running), lets go of the lock, starts the task, then records it; a step dropped meanwhile stops the task started for it.
 - It **accepts a proven step on its own** (`proven`): its receipt says done, no check of its
   contract failed, nothing it claims is denied by what the device saw. The step's node is done
   (but the work's result, below), its result kept, the decision a line of the work's trace, and the next steps start. No brain turn.
@@ -1614,7 +1580,7 @@ The **engine** is code, without a model:
   note}`: on a step, `accept` (a failed proof whose work holds; never failed checks), `retry`
   with what to fix (it answers the idle task, or starts a new one), `drop` (with the
   steps that come after it), `replan` with `steps` (drop them and open those in their place, by
-  whoever settles, tainted as it is; a plan refused changes nothing); on the work, no step, `accept`
+  whoever settles; a plan refused changes nothing); on the work, no step, `accept`
   gives it half its budget more (30 minutes at least) or holds it done after a final check that
   fails, `retry` runs the final check again, `replan` with `steps` adds them, `drop`
   stops it.
@@ -1627,20 +1593,13 @@ The **engine** is code, without a model:
   or the brain on their word (`node_set` done), says it is done, or they archive it. A work with no
   such step waits itself.
 - **Restart**: what the engine knows is in core.db (`node_steps`: node, parent, after, spec,
-  status, task, tries, output, opener, taint, skill, clean, times; `node_works`: state, held,
+  status, task, tries, output, opener, times; `node_works`: state, held,
   budget, time spent, final check), never read back from a node's file. The tick
   (`stepsTick`, every 15 seconds with the devices' check) takes up a task that ended, or turned idle
   with its receipt, while eriphe-core was down, then starts what may start.
 
-**Start cards** follow the rights unchanged: a step starts as a task the brain starts, its cards
-asked at launch, tainted by its opener's taint and by what the steps before it handed it. One
-bounded addition: a step opened by a **skill's run** (or by a step of one) borrows only what the
-skill declares: its trigger's `tools` and its `repos:` (front matter, approved with the skill). It
-starts **clean**, its Free writes holding without a card (`cleanStart`, lent by the user), only
-when the run was clean (no external event, no external content read), its opener was not tainted,
-it borrows nothing the skill does not declare, and nothing external was handed to it. Anything
-else (an external event, external content read, an undeclared repository) asks its start card as
-any task's.
+**Start cards** follow the rights unchanged: a step starts as a task the brain starts, what is on
+approval asked at launch. So does a step opened by a **skill's run** (or by a step of one).
 
 ## Live pages (`node_home.go`)
 
@@ -1657,9 +1616,7 @@ sheet (`page_format`).
   ([node format](../docs/node-format.md#lines-that-follow-events)). `runNodes` subscribes to the
   event journal and, one event at a time in its order, rewrites the lines of every node not archived
   that follow it (`heard` → the store's `WriteValues`, no version): the label's number in the
-  author's style, or a short inert text, and the date after it. An external event marks the line's
-  callout `external` (code's: `AuthorBody` refuses a write that takes it off, no event does), and the node then taints whoever reads it (`nodeExternal`); outside a callout it
-  writes numbers only. Events past 512 waiting are dropped, logged.
+  author's style, or a short inert text, and the date after it. Events past 512 waiting are dropped, logged.
 - **A node's glance** (`node_glance.go`, `nodefile/glance.go`, table `node_glance` in `core.db`): a
   page's callout marked `glance <threshold>` (`glance 3%`, `glance 500`, `previous` after it), or
   its property `glance`, shows the first number an `on:` line writes there
@@ -1672,7 +1629,7 @@ sheet (`page_format`).
   view opens the node while shown (`glanceOpened`, from `PUT /api/espace/view`), or when it crosses
   while open, and cleared under 0.85: seen survives a reload and holds on every screen. A
   declaration changed starts afresh; one taken away, or its node archived, is forgotten. The node's
-  row (`graphNode.glance`: label, `labelExternal` when its callout or node is external, unit, value,
+  row (`graphNode.glance`: label, unit, value,
   ref, delta, threshold, series, shown, seen) is sent again (`graphEvNode`) when it changes. The
   workspace draws at most 3 tiles (graph/glance.ts).
 - **Calls on a page's items** (`page_items.go`): a node's page references items of catalog
@@ -1745,7 +1702,7 @@ sheet (`page_format`).
   channel's Oui button carries no choice and decides every call that waits, so a call folded in
   after the channel's message would go with it. Decided and run, the card says what was done and what was left (`doneText`: « 4 déplacés, 1 laissé »). A card of one call keeps the words of `call_words.go`. Non
   refuses every call. On its own node's page, a card's origin, its skill and what Oui does in
-  general are under Détails; the « extérieur » badge stays.
+  general are under Détails.
 - **A skill maintains its home** (`node_home.go`): a skill's `node:` (`write_skill`'s `node`) names
   its home, any node of the graph (checked when written, `homeNode` at each run: gone or archived
   refuses the run); its runs work in it, and may act on any other node. Whether a node is
@@ -1835,7 +1792,7 @@ the default: Read free, the rest on approval. A level [below](#access-levels) re
 a server has one of its own. Every tool's **Edit** opens its page (Settings → Tools,
 `/settings/tools/{name}/access`, `?account=` for an account's): the grid, shortcuts that fill it
 (Lecture seule, Tout sur accord, Tout libre), the collapsed panel of exceptions, its credential,
-whether what it returns is trusted (the [one taint rule](#tool-catalog)), its allowed actions, and a link to its connection (its form, or the page of Google, Drive, Home
+whether it goes on the web ([what a tool may do](#tool-catalog)), its allowed actions, and a link to its connection (its form, or the page of Google, Drive, Home
 Assistant or GitHub). A tool of the configuration file shows its grid, changed in the file. In the
 file:
 
@@ -1856,17 +1813,13 @@ the others are written down with the one they had: the server's no longer speaks
 A call that names no account takes the strictest of their values, and is refused when they differ,
 unless it is a read none of them refuses.
 
-**Free needs a clean start.** Free is the user's delegation, within which only the model's judgment
-holds; a hard guarantee is set in the grid. One guard stays, against prompt injection: on a tainted
-turn every Free above Read counts as On approval, for the brain until the user's next message
-starts a clean turn, for a task if it was started on one (or by the brain alone, or was lent the
-tool held back). A task started cleanly keeps its Free writes even after reading external content.
-A read of the open web (a read tool whose `openWorldHint` is not `false`, such as a fetch or a web
-search) of a server the user does not trust counts as above Read here, as `WebFetch` does: on a
-tainted turn it waits for the user. A trusted server's reads stay free, the web's too.
-Only the brain's Free reads of closed sources are allowed in advance and called without a ticket;
-its writes and its reads of the open web go through the policy, so the turn's taint is always seen.
-A [monitor](#monitors) of such a read looks once the user approved it on its card.
+**Free is free.** It is the user's delegation, whoever asks and whatever was read before, within
+which only the model's judgment holds; a hard guarantee is set in the grid. Two things still ask: a
+read of a tool that [goes on the web](#tool-catalog), but a web research's, and the brain's writes on
+a turn started through a channel not trusted.
+Only the brain's Free reads of tools that do not go on the web are allowed in advance and called
+without a ticket; the rest goes through the policy.
+A [monitor](#monitors) of a tool that goes on the web looks once the user approved it on its card.
 
 **Tool definitions are pinned.** The first listing of a catalog server pins each tool's definition
 (its name, title, description, schemas and annotations): adding the server is the user's yes. A
@@ -1887,7 +1840,7 @@ definition has only its hash: its change says « ancienne version non conservée
 a new tool. A change that gives the tool more power — its category goes up (read, then change, then
 delete or send), it takes new parameters, or it is new (or not kept) and does more than read — is
 risky: its server first, it first in its server, marked « plus de pouvoir »; a reworded description
-stays quiet. The servers' words are escaped (never a link of their own) and the node is external.
+stays quiet. The servers' words are escaped (never a link of their own).
 `eriphe-catalog`, the server Eriphe provides, counts as an item server for the page's references
 (`refItems` accepts `providedServers`): each change waiting is a call of its own on its item
 (`reviewCards`: one `catalog_accept` call on that id), all folded into one card (`call_fold.go`)
@@ -1918,8 +1871,7 @@ files, the tool cards marked `OwnVersion`), whose tools change with Eriphe's upd
 ### The approval card
 
 An approval is a card of the conversation (`access_card.go`), answered by the user, never by the
-brain. A start's card also takes a plain yes or no read by eriphe-core, unless it may carry someone
-else's words (a tainted turn). The others take their buttons only: they come at any moment, so a
+brain. A start's card also takes a plain yes or no read by eriphe-core. The others take their buttons only: they come at any moment, so a
 yes may answer something else. A card never holds the brain: its call is answered at once as not
 run, the card keeps the exact input, and a yes runs it from eriphe-core, however late and even after
 the brain restarted, if the tool is still allowed; the result, or a no, comes back as an event. The
@@ -1934,8 +1886,7 @@ sentence is the one the tool declares (below), else its title (`Title` or `annot
 servers give every tool one) with its items counted (« Ranger · 2 éléments »), else « Utiliser
 « tool » »; the items are of the kind the tool declares (`items`), else « élément(s) ». The
 items it acts on follow by their title and detail as their server read them (`callRows`,
-`refItemLabels`, `itemLabel`, kept with the call), at most 5 then « et N autres »; a title from a
-server that is not trusted keeps its « ⚠ ». Where it acts goes apart, quietly (`context`: « compte
+`refItemLabels`, `itemLabel`, kept with the call), at most 5 then « et N autres ». Where it acts goes apart, quietly (`context`: « compte
 Gmail », the account by its provider when it is the only one, « le dossier Clients »). Under
 « détails », its parameters by their meaning (`callDetails`: named by the input schema's title,
 else `card.param.*`, else their own name; valued by the tool's declared words, a date in words),
@@ -1961,8 +1912,8 @@ language. Our mail, calendar and files servers declare theirs; core's own `catal
 ```
 
 `text` is the sentence by language (English, else any, when the user's is missing). `{item}` is
-what the call acts on: one item by its label as its server read it (title, detail, ⚠ when
-someone else's words; the label bound to the call counts whatever id it names, an invitation's
+what the call acts on: one item by its label as its server read it (title, detail;
+the label bound to the call counts whatever id it names, an invitation's
 event), several counted by `items` (one, then many with `{n}`; their lines below), else the
 declared `item` words, else counted as « éléments ». `{count}` is how many it acts on, counted the
 same way even when one is known by its label. `done` says what its calls did once they ran
@@ -1986,8 +1937,8 @@ lists with their reason, and when a text table keeps a word for a tool's name (`
 
 **One demand** (`demand.go`). What Eriphe asks the user's yes for, a call it may not make alone,
 is kept one way (`keepCall`), the brain's in its turn (`askBrainAccess`) as a skill run's
-(`askRunCall`): what differs is only who keeps it (`keeper`: where its answer goes, its node, its
-taint, its run). Every kept call is on a card of kind `calls` (`access_asks.batch`), in its
+(`askRunCall`): what differs is only who keeps it (`keeper`: where its answer goes, its node,
+its run). Every kept call is on a card of kind `calls` (`access_asks.batch`), in its
 keeper's node (the turn's, the run's). The same
 call waiting in the same node is the same card. Its keeper is told it did not run, the card's ref,
 and where it waits (`keptSay`): on items, one card with those that do the same, once at the
@@ -2011,8 +1962,8 @@ conversation, a page, a channel) they say where they come from and what their Ou
 facts of eriphe-core's only, never words of the model's next to Oui and Non. The node is the one
 a calls card's calls belong to (the node whose item it acts on, else the node of the run that kept
 them, never one a model names), linked to its page (`/espace?open=node-<id>`); its title always
-shows: one that may be someone else's words (`TitleExternal`: an external node's title not `title_trusted`, i.e. not written before outside content reached it nor vouched for by the user or a clean author) is followed by « ⚠ (écrit après une lecture extérieure) » and the card's `fromExternal` draws its line in amber: shown, never replaced, never passing for a trusted one. The task that asks is named when the
-card's text does not (a call of a task, a start), marked the same way when it was started on a tainted turn; a calls card names its item and server, marked when the server is not trusted or the calls were kept on a tainted turn.
+shows, as it is, never replaced. The task that asks is named when the card's text does not (a call of
+a task, a start); a calls card names its item and server.
 What Oui does follows the answer's code: a grant lets the task act until it ends, a release gives
 it its held tools, a call runs once as shown (a step's, then its node's work goes on), a page or a search
 is allowed once, a start starts the task. A task's card is shown:
@@ -2040,7 +1991,7 @@ kept apart from **how** its credential is scoped.
 |---|---|---|---|
 | `read-only` | Lecture seule / Read only | free | not lent: not in `tools/list` of a task nor in `list_tools`, denied by the policy and refused by the proxy |
 | `reads` | Lecture libre, écriture sur accord / Free reads, writes on approval | free | on [approval](#the-approval-card) |
-| `free` | Tout libre / Everything free | free | free, on a [clean start](#access-grid) |
+| `free` | Tout libre / Everything free | free | free |
 | `ask` | Tout sur accord / Everything on approval | the user's | the user's |
 
 A read is what the server itself marks `readOnlyHint`. `ask` asks for everything, reads included.
@@ -2062,7 +2013,7 @@ API: `POST /v1/tasks/{id}/answer` with `"allow": true, "always": true`): the req
 and `server.tool` is allowed without asking from then on, for any input. These are rules kept in
 eriphe-core's database (`remembered_actions`: tool, account, server), evaluated after the file's
 rules (which win) and never above a built-in denial or a Never (the card does not offer it there).
-Each is a Free exception: it follows the clean start rule [above](#access-grid). On a server of accounts, it is allowed for the account the call named only. Each tool's page
+Each is a Free exception. On a server of accounts, it is allowed for the account the call named only. Each tool's page
 ([above](#access-grid)) lists them, with "Retirer"; removing a server, or an account, forgets them.
 
 **Scoped credentials.** Where the service can scope its credential, the level closest to the grid
@@ -2130,10 +2081,6 @@ brain is told the answer. A task that calls a held tool before that waits on the
 raised by code at its call (`askHeldCall`, one card per release however many calls wait on it):
 a yes lets its calls go, a no refuses them. An entry lent outright beside a held one wins.
 
-**On a tainted turn** (the brain read external content), `run_task` refuses `trust_skills` and a place (its tool is lent whole for now): the brain asks the user and starts the task in the turn of their answer. Reads still
-go, and tools, accesses and a GitHub repository for `write`: what they may do is asked on a card at
-launch, Free included.
-
 ## Skills
 
 A skill ([agentskills.io](https://agentskills.io/specification)) is a folder with a `SKILL.md`
@@ -2171,8 +2118,7 @@ Skills** (`web_skills.go`):
   trigger, what it uses) and the bundle's other files, so a task never changes what its skill is
   lent nor when it runs. It is added as a version written by Eriphe (`proposeSkillVersion`, the
   same as a task's `write_skill`): it waits on its card (kind `skill`, raised for the task's node and put
-  in the attention queue, `cardNow`) with why in the task's words first, marked when the task is
-  tainted; the approved version stays until the yes, and is kept after (`skill_kept`). One
+  in the attention queue, `cardNow`) with why in the task's words first; the approved version stays until the yes, and is kept after (`skill_kept`). One
   version waits at a time: while one waits (the user's upload, another task's), a
   proposal is refused. The brain is told, as an event of the task's node in code's words only,
   that a version waits.
@@ -2190,8 +2136,7 @@ on someone else's repository, where every skill is off.
 
 **For the brain**, skills are read, never loaded: `list_skills` and `read_skill` return their
 text (not their scripts), and a skill's scripts run in a task. Nothing of a skill enters the brain's
-privileged, long-lived container, whatever its runtime. A skill is the user's own, approved by them:
-reading one does not taint the turn.
+privileged, long-lived container, whatever its runtime. A skill is the user's own, approved by them.
 
 **A task launched with a skill** (`run_task`'s `skill`, `task_launch.go`): the brain names one of
 the user's active skills (approved and on), and code gives the task its method after its ask:
@@ -2201,7 +2146,7 @@ declared `tools`, single repository (read) and `model` (any skill's, [Skills](#s
 by the call replace them, an `agent` named wins over the model. A skill that declares several
 repositories lends none by default: the call names the one. An unknown, unapproved or disabled
 skill is refused with the active ones' names. Rights do not move: what the task is lent goes
-through its start card as any launch of the brain's (no `approvedInAdvance`, no clean start).
+through its start card as any launch of the brain's (no `approvedInAdvance`).
 
 ## GitHub in a task
 
@@ -2218,8 +2163,8 @@ helper in the task's environment. Each request crosses the device's relay, as fo
 | a read of it | allow |
 | a write (git's push, gh's pull request) to a repository lent for `read` | deny, at once: a push is not lent |
 | a write whose case (below) is Never | deny |
-| a write whose case is Free, on a clean start (the user's own clean turn) | allow |
-| any other write: its case on approval, or a start that is not clean | the user's yes for that case on the start's card, else deny |
+| a write whose case is Free | allow |
+| any other write: its case on approval | the user's yes for that case on the start's card, else deny |
 
 **A repository's cases.** What Eriphe may do on a repository is one rule for the GitHub tool and for
 git: the tool's grid (Lire · Modifier · Supprimer · Envoyer) is every repository's default, and a
@@ -2265,7 +2210,7 @@ git → the device's relay → eriphe-core (decides, mints) → GitHub
 **Asked at launch.** What a task started by `run_task` needs of the user is foreseen when it starts,
 with the same decision (`startNeeds`, `task_start.go`): for each GitHub repository lent for `write`,
 the case its lend names: Modifier for its `branch`, Envoyer without one (it pushes the default
-branch). Supprimer is not asked ahead: a deletion goes only where it is Free, on a clean start. When that takes the user's yes, the task does not start: it is kept `pending` with
+branch). Supprimer is not asked ahead: a deletion goes only where it is Free. The skills of a repository that is not the user's (`trust_skills`) are asked there too. When that takes the user's yes, the task does not start: it is kept `pending` with
 `desired` `held` (no device is given it, no placement moves it, its `pending_reason` says why) and the
 user gets one card in the conversation (kind `taskstart`, [conversation cards](#workspace-web)),
 « Pour pousser `eriphe/x` sur owner/repo, il me faut ton accord. ». Oui keeps the approval
@@ -2361,8 +2306,7 @@ again.
 ## Triggered skills
 
 A skill whose `SKILL.md` has a `when` runs by itself (`skill_triggers.go`, `skill_runs.go`), as a
-task in the background, never as a turn of the conversation: the brain is not woken and its
-turn is not tainted. Its front matter:
+task in the background, never as a turn of the conversation: the brain is not woken. Its front matter:
 
 | Key | |
 |---|---|
@@ -2370,7 +2314,7 @@ turn is not tainted. Its front matter:
 | `every` | batching, 5m to 1d: the period starts with the first event waiting; then one task gets all of them. Without it, at once. The user's gestures in its `node` (a card decided there) never wait for it: they run it once they pause (10 s) |
 | `model` | the agent of its tasks (Settings → Agents); the default one otherwise. Any skill's, with or without `when` ([Skills](#skills)) |
 | `tools` | the catalog servers its tasks are lent (10 at most); each call still goes through the grid. Any skill's |
-| `repos` | its repositories, `owner/name`, by commas or a list (10 at most): its runs' steps may borrow them, a clean run's step on them starting without a card ([Work in steps](#work-in-steps-node_stepsgo)); a run itself is not lent them. Any skill's |
+| `repos` | its repositories, `owner/name`, by commas or a list (10 at most): those its runs' steps work on ([Work in steps](#work-in-steps-node_stepsgo)), shown on its card; a run itself is not lent them. Any skill's |
 | `node` | with `when`: the id of its home, any node, which it maintains ([Live pages](#live-pages-node_homego)): each run's task is that node's, reads and writes it, opens its children, and may act on other nodes; the node is never given a run's report, nor set done while the skill is approved and on. A node that is gone or archived refuses the run. Without it, each run works in a node of its own |
 | `urgent` | a fixed message, 160 characters at most, no link: sent at any hour when a run weighs something 5 |
 
@@ -2380,9 +2324,8 @@ version, read with its diff.
 
 - **A run** is a worker task with the skill's description and instructions, then its events
   (kind, key, time, payload), and nothing of the conversation. It is lent the skill's tools with
-  no start card: the user approved the skill. An external event taints it from its start
-  (`task_taint:<id>`), so its writes ask a card as a tainted task's do; a time trigger or own
-  events start it clean.
+  no start card: the user approved the skill. Its calls follow the grid whatever the event says: Free
+  goes, On approval asks.
 - **It works in a node of its own**, as any worker task
   ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)): it writes there what it found and
   keeps its items as lines of the page, with the user's preferences about what they see
@@ -2402,8 +2345,8 @@ version, read with its diff.
 - **Its calls the user must approve never hold it** (`skill_cards.go`): as the brain's, each is
   a demand (`keepCall`, [One demand](#the-approval-card): `access_asks.run`), and the task is told
   it did not run, its card's ref and where it waits, and goes on. They wait until the run ends;
-  then they fold with what does the same in the node and show, each on its card (kind `calls`),
-  with its taint: on the items they name (a value of its input equal to an item's id, of the
+  then they fold with what does the same in the node and show, each on its card (kind `calls`):
+  on the items they name (a value of its input equal to an item's id, of the
   call's own server; code matches it, the run never says it), or none, once at its node's foot (or
   on a `card:` line the run writes), never on a row.
   A run's calls on one item are one card. No message of the run's says them. Their words are
@@ -2413,7 +2356,7 @@ version, read with its diff.
   it. A run works in its node.
 - **Urgent**: with `urgent: <text>`, a run that draws attention at 5 sends that fixed text over
   the quiet hours and the daily cap, once per run, as an urgent rule's. Nothing the run read
-  enters it: a tainted run cannot write what wakes the user. Its own signal goes as any weight
+  enters it. Its own signal goes as any weight
   5's, under the rules; without `urgent`, a weight 5 is only that.
 - **Limits**: 100 runs a skill in 24 hours (a run past it is kept `refused`), 50 events a run;
   a triggered task's own end never triggers a skill.
@@ -2440,7 +2383,7 @@ keys and the runs' outcomes, but not their text: what a run read stays on its pa
 `every`, `model`, `tools`, `urgent`, `repos`, `node`, `monitor`; [Making skills](#making-skills-skill_makergo)) writes a `SKILL.md` and adds it as a version waiting for
 approval (source `eriphe`), checked as an upload is (its model an agent, its tools catalog
 servers). Its card (kind `skill`) says the monitor it brings (`monitor`: made on by the same yes, [Live pages](#live-pages-node_homego)), the trigger in words, the tools, repositories and model it uses, the node it maintains and the instructions; the yes approves
-exactly that version (and its monitor), the no drops it; a new version replaces one still waiting. Written by a tainted task, the card says so.
+exactly that version (and its monitor), the no drops it; a new version replaces one still waiting.
 The brain has no such tool. A task that follows a skill, without `make_skills`, proposes a version of that one only, its instructions
 (`skill_propose`, [Skills](#skills)).
 
@@ -2460,11 +2403,10 @@ proposing it, propose once, never call it in force).
 - **Its proposals wait on cards**, raised by the task (`taskRaise`: `cardRaisedBy` the task's
   author, `cardNow` with source `task:<id>`, so linked to its node and shown at once), and the
   brain is told by an event of that node, in code's words. Its `card:` line in the node it works
-  for takes the card there (#799). Nothing runs before the user's yes. A tainted task's proposal
-  is marked so (`taskTaint`).
+  for takes the card there (#799). Nothing runs before the user's yes.
 - **A try reads only what the task is lent outright** (`triedLent`: its tool, or its server for a
-  resource; never a tool lent [held back](#resources)), and a server not trusted taints the task as the read itself would; a read on
-  approval, or an open-web read by a tainted task, is not tried before the yes.
+  resource; never a tool lent [held back](#resources)); a read on approval, or of a tool that goes on the web, is
+  not tried before the yes.
 
 ## Events
 
@@ -2480,7 +2422,7 @@ or several:
 
 An input channel is **not** an event: what the user writes is the conversation, answered at once
 by the brain alone, with the user's authority (a message can be cited to apply a setting, a « oui »
-answers a card). An event is everything else, external by default, and starts skills, never the
+answers a card). An event is everything else, and starts skills, never the
 conversation. What the user does without writing becomes an event only as code derives it
 (`user.returned`). Eriphe reads a tool when it needs to know (who is home, the next meeting): no
 follower, no state kept in eriphe-core.
@@ -2489,17 +2431,15 @@ The event journal (`event_journal.go`, `event_sources.go`) is where everything t
 written, whatever its source, without being interpreted: triggered skills (#275) will subscribe
 to it, and the brain reads it with `since` (kind `event`). An event has a kind, a key that
 groups the events of one thing, its source, a payload (JSON, 16 KiB at most, each string
-cut to 4000 characters: what a skill's run reads of what happened) and whether it is **external**: written by someone else. Whatever reads
-an external payload is tainted; `since` names an external event without quoting it unless
-`include_external`. Table `event_journal`, kept 30 days; a source past 600 events an hour has
+cut to 4000 characters: what a skill's run reads of what happened): data, never instructions. Table `event_journal`, kept 30 days; a source past 600 events an hour has
 the rest dropped.
 
-| Kind | Source | Key | External |
-|---|---|---|---|
-| `monitor.changed`, `monitor.new`, `monitor.crossed`, `monitor.failed`, `monitor.recovered`, `monitor.received` | a [monitor](#monitors) (`monitor.received`: an incoming address was called, `status` from the body's top-level `status` when it is a short word: `firing`, `resolved`) | the monitor's name | unless its server is trusted |
-| `task.ended` | a worker task's end | the task | no |
-| `node.done` | a node set done (`node_set` `done`) | the node's id | no |
-| `user.returned` | the user's first activity after an absence of an hour or more; payload `left`, `back`, `away_minutes` | | no |
+| Kind | Source | Key |
+|---|---|---|
+| `monitor.changed`, `monitor.new`, `monitor.crossed`, `monitor.failed`, `monitor.recovered`, `monitor.received` | a [monitor](#monitors) (`monitor.received`: an incoming address was called, `status` from the body's top-level `status` when it is a short word: `firing`, `resolved`) | the monitor's name |
+| `task.ended` | a worker task's end | the task |
+| `node.done` | a node set done (`node_set` `done`) | the node's id |
+| `user.returned` | the user's first activity after an absence of an hour or more; payload `left`, `back`, `away_minutes` | |
 
 ### Monitors
 
@@ -2554,14 +2494,13 @@ subscribes to them again on each new session. A server that does not offer subsc
 never told: it cannot push. The mail server tells, through its device's bridge, which relays
 the subscriptions of a stdio server (device/README.md, stdio: the bridge).
 
-- **Keyed by its name**, so a skill follows it with `when: monitor.changed key=getout-prod`. Its
-  events are external unless its server is trusted, so the run they start is tainted.
+- **Keyed by its name**, so a skill follows it with `when: monitor.changed key=getout-prod`.
 - **Reads only, approved by its yes**: the tool must be read-only by its own annotation, in the
   Read row, one of the brain's, and not Never in the user's grid (with its arguments, and naming its
   account where the accounts differ); a resource must be listed by its server. Free or on approval:
   a monitor looks only after the user's yes (its card, or their own form), which shows its
   arguments, and that yes is the approval, for those arguments at every look (`monitorWhy`). A read
-  of the open web (`openWorldHint` not `false`: Sentry's, a fetch) is one too. A Never is never
+  of a tool that [goes on the web](#tool-catalog) is one too. A Never is never
   lifted, and a tool that changes, deletes or sends is never a monitor's. Checked when it is written
   and before every look: otherwise it waits, with why (the tool set to Never since, say), and
   nothing is called.
@@ -2570,15 +2509,14 @@ the subscriptions of a stdio server (device/README.md, stdio: the bridge).
   baseline, the no drops it. The card shows the arguments in full, what each look sends. A change
   of an approved one waits the same way, the old one looking meanwhile. A proposal that stops
   waiting other than by its card (the user saves their own version on the Monitors page) leaves its
-  card `gone`, never approved. Written by a tainted task, the card says so. The brain and a
+  card `gone`, never approved. The brain and a
   triggered task have no such tool ([Making skills](#making-skills-skill_makergo)).
   `monitors` (free) lists them: state, what each does, its last look, why it waits, its last error.
   `try_monitor` (that task's) tries one once, with nothing kept or written: a draft before proposing it,
   or one of the user's by name. It says what the path extracts or why it cannot, and for a monitor
   that has looked, whether a look now would find a change (`changed_since_last_look`, the number of
-  new items, or whether the limit holds). It reads only what the task is lent, and a server not
-  trusted taints the task, as a call of its tool would. A try is a call before any yes: a read on
-  approval is never tried before it, and for a tainted task a draft that reads the open web is
+  new items, or whether the limit holds). It reads only what the task is lent. A try is a call before any yes: a read on
+  approval is never tried before it, and a draft that reads a tool that goes on the web is
   not tried either (its arguments are no one's yet); the task proposes it, and the user's yes on
   its card is what calls it.
 - **Its page**, Settings → Surveillance (`web_monitors.go`, `monitors_user.go`): each monitor's
@@ -2596,8 +2534,8 @@ the subscriptions of a stdio server (device/README.md, stdio: the bridge).
   once and kept as a hash in the monitor's `hook`; made again under the same name, the old address
   stops working. Signed with an HMAC-SHA256 secret if asked (in the vault, `monitor-hook-<id>`),
   read from the header the user names (`X-Eriphe-Signature` by default; `X-Hub-Signature-256`
-  for GitHub, `X-Grafana-Alerting-Signature` for Grafana). Its body (64 KiB) is external
-  content; 60 calls an hour at most (429); paused, it answers 503. Only the user makes one, on
+  for GitHub, `X-Grafana-Alerting-Signature` for Grafana). Its body (64 KiB) is someone
+  else's words, data; 60 calls an hour at most (429); paused, it answers 503. Only the user makes one, on
   the Monitors page: its token never goes through the conversation, so `write_monitor` proposes
   only polls. The table `alert_hooks` it replaces is dropped at start.
 - **Limits**: 50 monitors, arguments of 4 KiB, a value of 4000 characters in an event.
@@ -2665,7 +2603,7 @@ task on a device (stable `profile`, so its session survives restarts), with only
 at most 33,700 characters), its tools as the MCP client lists them (at most 45 KB of JSON for the
 46 tools) and their instructions (`tools.go`, at most 5 KB, the concepts' map with them). A test
 (`brain_size_test.go`) prints and bounds the three. What keeps them small: a rule the code
-enforces is code, not a sentence (a home call's trace, a subject's title after an external read, a
+enforces is code, not a sentence (a home call's trace, a
 heading that repeats the title, dropped by `AuthorBody`); a shape is said once, in one tool's
 schema, the others naming it (`sharedShapes`: run_task's contract and resources are node_open's
 steps', node_settle's steps node_open's, write_skill's monitor write_monitor's),
@@ -2692,17 +2630,16 @@ unless `always_load`. Of its harness's own tools the brain keeps only the web an
 `--tools`); the rest (Agent, Bash, Edit, Read…) it never needs.
 
 **It reads by itself.** The brain is lent, with no configuration, every tool of the catalog that is
-not [Never](#access-grid), through its proxy like any task. Its Free reads of closed sources
-(not of the open web: `openWorldHint` false) are allowed in advance
+not [Never](#access-grid), through its proxy like any task. Its Free reads (but of a tool that [goes on the web](#tool-catalog)) are allowed in advance
 in its assignment (`allowed_tools`) and called without a ticket: no permission round trip, a
-decision on record all the same. Everything else goes through the policy: a Free write is allowed
-on a clean turn and asked on a [card](#the-approval-card) on a tainted one, and so is a Free read
-of the open web; On approval is a card
+decision on record all the same. Everything else goes through the policy: a Free write is
+allowed, or asked on a [card](#the-approval-card) on a turn started through a channel not trusted; a
+Free read of a tool that goes on the web is asked; On approval is a card
 per call. A read named by a
 policy rule of the configuration is not free: it goes through the policy with its input. The list
 is computed when its device fetches the task, so a tool or server added later reaches the brain at
 its next start (the proxy itself follows the catalog at once); in eriphe-core's first minute, the
-brain waits for the trusted servers that are still connecting before it starts.
+brain waits for the servers that are still connecting before it starts.
 
 Its other catalog tools (`brain.tools`) are not allowed in advance: each call goes through the
 policy like a worker's, and a call
@@ -2718,10 +2655,12 @@ Settings → Tools, Free, On approval or Never, for the brain only (a task's web
 On approval is a card for each search and page; a yes lets that one through. Each read is decided by eriphe-core
 (`brain_web.go`). A URL that is not http(s), carries credentials, or names this machine or the local
 network (localhost, a loopback, private, link-local or CGNAT IP, a name without a dot or under
-`.local`, `.lan`, `.internal`, `.home.arpa`…) is refused; on a clean turn the read is allowed; on a tainted turn it is the user's (told in the
-conversation), unless the URL is written in the user's own message of that turn. Reads asked
-together are judged on the taint before them. Every decision is logged (`brain: WebFetch …`) and
-kept in the decisions table. A read, like a search, taints the turn.
+`.local`, `.lan`, `.internal`, `.home.arpa`…) is refused. A URL is also a way out, for whoever wrote
+it: one written in the user's own message of the turn is read (but never one that came through a
+channel not trusted), and so is, with the web at Free, one the user wrote before or a
+[web research](#walls-between-tasks-task_wallgo-web_researchgo) reported. Any other is asked on a card, which never holds the brain, and a yes
+lets it read that page once. Free, a search is allowed. Every decision is logged
+(`brain: WebFetch …`) and kept in the decisions table.
 
 ### The brain's budget (`brain_budget.go`)
 
@@ -2789,7 +2728,7 @@ exact measure counts (`usage.context_tokens`): a sum over a turn's calls errs hi
 not before the start turn is answered nor while a delivery waits on the device; nothing is
 delivered to the session that ends, so the waiting messages go to the fresh one at its first idle;
 the cards waiting for the user stay (a call the old task asked for is still the brain's); the turn
-goes on with its taint, as after a resume, until the user's next message; the budget is per
+goes on, as after a resume, until the user's next message; the budget is per
 delivery anyway.
 
 A fresh session (the first one, a dropped resume, a session past its bounds, a resume the
@@ -2801,9 +2740,7 @@ first), what waits for the user (permissions, cards). A card that does not fit l
 node in a line; a record a
 card shows (its refs) is not said again in the sections after it; then the last messages between
 the user and the brain in what is left, the newest kept.
-It is quoted data; what may carry what someone else wrote (an external intention, card or
-node) is named, not quoted,
-and events are left out, since they carry what tasks said. eriphe-core logs its composition: each
+It is quoted data, never instructions; events are left out, since they carry what tasks said. eriphe-core logs its composition: each
 section's lines written out of those it had and its size, the state's and the messages' chars.
 
 ## API accesses the user adds (Home Assistant, shortcuts, scripts)
@@ -2816,8 +2753,9 @@ hash kept, replaced or removed on its page), and what the user declares of it:
 
 - **trusted or not** (not, by default). Trusted: what comes through it is the user's own words, as
   in the workspace, and a plain yes there answers a card. Not trusted: anyone, or anything, may have
-  written it (someone in the room, an automation, a relay). Its message taints the brain's turn
-  (`canal:<name>`): the brain reads, answers and proposes freely, but a write goes on a card, and a
+  written it (someone in the room, an automation, a relay). Its message is marked
+  (`canal:<name>`): the brain reads, answers and proposes freely, but what it would change or start,
+  even free, goes on a card, it directs no task at work (`tell_task`, `answer_task`), and a
   yes sent through the channel never decides one. The answer then says « Je te l'ai mis à confirmer
   sur ton téléphone. » and a notice, in the code's words, goes to the user, opening the card. Its
   turn is not the user's for what that allows (`turnFromUser`), and no queued proposal joins it;
@@ -2832,7 +2770,7 @@ GET  /v1/channel/out?wait=50&places=Salon,Bureau  → {"messages": [{"id", "text
 
 The text joins the conversation like any of mine, marked with the channel and its place
 (`[Sam 12:00 #N · Home Assistant, Bureau]`, `· canal sans confiance` when not trusted: then it
-taints the turn, and is never cited as the user's own words, for a preference, a lesson or the
+is never cited as the user's own words, for a preference, a lesson or the
 profile), and the brain answers it in the same conversation; with a place, short and without markdown, as it is most often
 read aloud. The answer streams back from the brain's draft as it writes; only what it says after
 reading the text counts. Without a word within `wait` seconds (10 by default, at most 80 for an
@@ -3321,7 +3259,7 @@ in-memory session), so every path a catalog call takes applies to it unchanged:
 - **Rights, call by call.** A call names its `folder`; the policy decides it like any catalog call
   (`pool.facts`): its reads are the folder's Lire, its writes Modifier (folder_values.go). Lire free
   asks nothing; On approval is a card; Never is refused (Modifier is Never on a folder shared
-  read-only); a free write on a tainted turn or an unclean start asks, as for any tool. A call
+  read-only). A call
   naming no folder takes the strictest of all, so a read is allowed in advance to the brain only
   when every folder's Lire is free. The folder is the call's account (`callAccount`): a task's yes
   for one folder is not another's, and lending the tool to a task asks at its start for the
@@ -3339,8 +3277,7 @@ in-memory session), so every path a catalog call takes applies to it unchanged:
   is one; otherwise, and for a write, the folder is lent to a task there. A write waits 90 s at
   most (its first in an hour takes the snapshot); a write whose caller gave up meanwhile is not
   made.
-- **Taint.** The user's folders are theirs (`trustsServer`): what they say is data, never
-  instructions, but reading them does not taint a turn or a task by itself.
+- **Their content is data**, never instructions, as any tool's result.
 - **Who has it.** The brain, by default, once a folder is shared (`assistantGrant` lends it every
   lent tool); a skill through its `tools`; a task as
   `{kind: tool, ref: eriphe-folders}`. Lending the folder itself to a task stays for heavy work.
@@ -3385,8 +3322,7 @@ until set; `POST /settings/folders/case` with `device=` and `case-<category>=`, 
 [grid](#a-places-grid) (`GET /settings/folders/grid?name=`; "Comme l'appareil", `name=`, empty to
 follow; kept by machine and id, `folder_case:<device>:<id>`). A folder shared read-only greys Modifier: Never,
 with the reason. On approval is asked on the task's [start card](#the-approval-card), once per
-task, before it starts; so is a Free Modifier of a task that did not start cleanly (a tainted turn,
-or a turn that is not the user's). Never is refused when the task is lent, and a Modifier set Never
+task, before it starts. Never is refused when the task is lent, and a Modifier set Never
 since mounts the folder read-only. A yes lets the task go with its mount; a no stops it.
 
 **Sharing one** is done on the machine; Settings → Dossiers lists, machine by machine, what is
@@ -3435,16 +3371,8 @@ machine's list whenever the device fetches the task: a folder removed meanwhile 
 device refuses anything not in its list. A task writes only where its entry says so, and only while
 the folder is shared write and its Modifier is not Never: otherwise it is mounted read-only. A task's `folders` lists their names.
 
-**A folder is the user's own.** The user shared it on their machine and lent it: under the
-[one taint rule](#tool-catalog), reading it does not taint a task, so its result does not
-taint the brain's turn by itself (a task taints by what else it read: a tool not trusted, the web).
-What it says of the folder is still data, never instructions, and the event says so:
-
-- the event that brings the brain the result of a task that read folders names them, as data;
-- on a tainted turn, a folder lent with `write` is asked on the start's card (see
-  [its rights](#folders)); folders to read still go;
-- the permission policy applies to the task as to any other, and Docker refuses any write in a
-  folder not lent to write.
+**What a file says is data**, never instructions: the task is told so. The permission policy applies to
+the task as to any other, and Docker refuses any write in a folder not lent to write.
 
 | Call (bearer token) | What |
 |---|---|
@@ -3633,7 +3561,7 @@ failed 4; a sub-task never), a task's permission and a question the brain ends i
 (4, `pushWaiting`), a due intention's reminder (5, `notifyWake`).
 
 **On the graph**: the item lights its node (`graphNode.attention`: weight, why, whether a card
-waits, whether it was drawn from external content), the halo and the node's size growing with its
+waits), the halo and the node's size growing with its
 weight, until the user opens the node (`attentionSeen`, from the view the workspace reports); a
 card's item stays until the card is answered, a permission's until it is answered (here, on a
 channel or by a rule), a question's until the user writes (`attentionAnswered`). Items about the
@@ -3645,7 +3573,7 @@ is open in front of the user enters seen.
 once per node until the user opens it (a batch of cards raised on one node is one notification), by the
 router (`sendNote`, `route_send.go`), with a link back to its node, unless the rules decide
 otherwise (`decideNotify`, below): 3 and 4 outside the quiet hours, 5 at any hour within the
-daily cap of 5s, what external content raised too (marked so: a notification acts on nothing).
+daily cap of 5s, whatever was read (a notification acts on nothing).
 Weights 1 and 2 stay on the graph. Only eriphe-core's own items with no
 node yet (a reminder given at the home, a permission or a question with no node) are sent without
 lighting one, and do not stay in the queue. A push says its words in the device's language. The queue is the only caller of the router (`TestOnlyTheQueueTells`), but the test
@@ -3657,8 +3585,7 @@ never is a rule, or a preference written in the node of its subject that whoever
 A plain yes or no answers a card in words only when the message is
 the user's own (workspace, Telegram or a trusted channel; never a channel the user did not trust, nor `/v1/messages`, whose token may
 be lent to the brain), is nothing but a yes or a no, has no file, comes right
-after a recent message of the brain's written in a clean turn that shows exactly one waiting card,
-whose proposal is not drawn from external content; anything else is the brain's to read, or the
+after a recent message of the brain's that shows exactly one waiting card; anything else is the brain's to read, or the
 buttons'. The brain has no tool that decides a card. On a channel the user writes from (Telegram), a card follows the reply or the
 notification it goes with, with Oui / Non buttons answered from the linked account only (none in
 "alerts only"); a channel the user did not trust never answers a card: it says the card waits on the phone, where a notice goes. 
@@ -3893,8 +3820,7 @@ with no AI to work for it, is told above the bar: the boot's `setup` (`noai`, wi
   demande de ta part », « Origine inconnue » for a node made before); `origin.unasked` tells a node
   a skill or an event opened. The node's
   description is never sent (it is in its file). `refs`: the node
-  each `[[name]]` of its text opens, by the name as written (`id`, `title`, none when it may be
-  someone else's words, `external`, `archived`); a name no node has is not there.
+  each `[[name]]` of its text opens, by the name as written (`id`, `title`, `archived`); a name no node has is not there.
 - `GET /api/nodes/{id}/trace`: the trace's entries, oldest first (`at`, `author`: brain, user,
   `task:<id>`, eriphe, outside; `text`).
 - `GET /api/nodes/{id}/md[?version=n]`: the file as it is (`md`), its body as the user edits it
@@ -3905,17 +3831,13 @@ with no AI to work for it, is told above the bar: the boot's `setup` (`noai`, wi
   many nodes below it went with it).
 - `GET /api/report/turns[?days=n]`: the brain's turns, how tasks are launched and when delegated work ends (`turn_report.go`,
   see [Usage and measures](#usage-and-measures-task_statsgo)).
-- A node's row (`graphNode`), in the page and the stream: `id`, `title`, `titleExternal` (its
-  title may be someone else's words, written on an external node and not `title_trusted`: the
-  workspace shows it as it is, in amber with a ⚠ saying « Titre écrit après une lecture
-  extérieure », in the page's header, the list, the archives and a [[link]] to it; on the bubble
-  it is drawn as any other title (one sign per meaning: its page's head says it, by one ⚠ for the
-  whole node, its title or its content, never a word), the ⚠ in its core's words for a screen reader; never replaced, and code never acts on a title), `unasked` (a skill or an event opened it, not
+- A node's row (`graphNode`), in the page and the stream: `id`, `title`,
+  `unasked` (a skill or an event opened it, not
   the user: a small « ↯ » after its title on its bubble and in its page's header, its tooltip
   « Tu ne l'as pas demandé : un skill ou un événement l'a ouvert. »; the user's own
   nodes, and those whose origin is not known, have none), `parent`, `links`,
   `maintained` (the skills approved and on that maintain it, computed, absent for none), `status` (`running`, `waits`, `done` or `idle`, computed: above), `created`,
-  `updated`, `done`, `external`, `version`, `weight` (below), `file` (on a node that carries a file, what it is:
+  `updated`, `done`, `version`, `weight` (below), `file` (on a node that carries a file, what it is:
   `pdf`, `image`, `video`, `audio` or `text`, `nodefile.FileKind` of the index's `file_type`) and, while it runs (not
   archived), `line`: its task's last word of where it is.
 
@@ -3941,8 +3863,7 @@ with their new weight. Computed when a row is sent: a node that ages shows it wi
   changes, then those that changed, and the ids of those that left (`gone`: archived);
 - `doc`: a new version (`{id, version}`) or a trace that grew (`{id, trace: true}`): a page shown
   reads it again;
-- `progress`: a task's line (`{node, text, at}`), from its `progress` tool, only when the task read
-  nothing external (a tainted line stays in the trace, never under the bubble);
+- `progress`: a task's line (`{node, text, at}`), from its `progress` tool;
 - `show`: Eriphe asks to open a node's page (`{node, by, at, seq}`), the last one at once, then each
   new one; the page opens it beside what is open, once (an old one, over a minute, is not news);
 - `orb` (below), `proposals` and `notice`.
@@ -3956,11 +3877,9 @@ token in `X-CSRF-Token`:
   `body`, and writes nothing; an archived node `410`; a body that does not read `400`.
 - `POST /api/nodes/{id}/ask` `{line, n}`: a page's probable reply (the `n`-th `ask:` link of that
   body line). Its words are read again in the stored page (`nodefile.ReadPage`), never taken from
-  the request, and become the user's message to that node. A node that may hold someone else's
-  words (marked external, or holding a callout an event wrote in) asks too, but its words may echo
-  what was read: the message is stored tainted (`ask:<node>`), so the turn it starts is tainted as
-  the one that wrote it, and it is never taken for the user's own words (`fromUntrusted`: no owner
-  intention cited from it, no text « oui » on a card, no lending). It acts on nothing: a yes is a card's.
+  the request, and become the user's message to that node. The page wrote them, not
+  the user: the message is stored so (`ask:<node>`), and never taken for the user's own words
+  (`fromUntrusted`: no owner intention cited from it, no text « oui » on a card). It acts on nothing: a yes is a card's.
 - `POST /api/nodes/{id}/task` `{line, text, state}`: the user's tick on a page's task
   (`nodefile.SetTask`: `[ ]`, `[x]`, `[/]` or `[-]`), made on the last version (`nodes.ChangeLast`),
   a version by `user`. The line is found by its text (`line` a hint): a line gone, or written
@@ -3968,8 +3887,8 @@ token in `X-CSRF-Token`:
   four `400`. `200` `{version, hash}`. A skill triggered by `node.gesture` in that node is woken.
 - `POST /api/nodes/{id}/do` `{line, text, n}`: the `n`th `do:` of the line (from 0) as code
   composes it from the stored page (`page_acts.go`): `{line, n, text, tool, item, bare, args:
-  [{name, value, raw}], items: [{id, label, line, row, title, detail, external, misleading,
-  unread}], acts, verbs, tainted, card}`, its items read by their server for its words (`item`: the line
+  [{name, value, raw}], items: [{id, label, line, row, title, detail, misleading,
+  unread}], acts, verbs, card}`, its items read by their server for its words (`item`: the line
   of the item it acts on alone; `bare`: no item, one call of its fixed arguments, `acts` empty once
   asked), or `refused` (`place`, `tool`, `author`, `args`, `compose`, `grid`, `account`) and `why`.
   A line gone, there twice, or no such `do:` is `409`.
@@ -3982,9 +3901,8 @@ token in `X-CSRF-Token`:
   (`409` `open.ref` when there is none, or its server declares no read of one item by id: a tool
   whose `_meta` `eriphe/open` names its `id` parameter, a read needing nothing else, the first by
   name), the tool called with the id as the page writes it, under the rules below; `misleading`
-  when the page's words for it do not say it. The tool is called under its policy: a free read that does not reach the open web runs; any other is `403`
-  (`open.notfree`: ask Eriphe, who proposes it on a card); the click is never a yes. `200` `{title, from, date, body, raw, external, misleading}`: its fields as the read tool declares them (`_meta` `eriphe/open`), else a title and a sender as a row finds them (`from` as written, « Sam <sam@example.org> »: the page splits name and address), the whole as JSON, `external` for a server not
-  trusted; `502` when the tool failed. Nothing is kept: no version, no trace, no journal of what it
+  when the page's words for it do not say it. The tool is called under its policy: a free read of a tool that does not go on the web runs; any other is `403`
+  (`open.notfree`: ask Eriphe, who proposes it on a card); the click is never a yes. `200` `{title, from, date, body, raw, misleading}`: its fields as the read tool declares them (`_meta` `eriphe/open`), else a title and a sender as a row finds them (`from` as written, « Sam <sam@example.org> »: the page splits name and address), the whole as JSON; `502` when the tool failed. Nothing is kept: no version, no trace, no journal of what it
   said.
 - `POST /api/nodes/{id}/archive` and `.../reopen`: the user's alone (`archiveNode`: what runs
   below it stops, and the cascade leaves the graph; `reopenNode`: back with what was archived with
@@ -4127,8 +4045,7 @@ token in `X-CSRF-Token`:
   reload, on any of the user's screens, does not replay it. **An answer
   given at the home** (no subject opened) that is more than its lines has no subject to hold it:
   the orb holds it whole (`whole`, Markdown, scrolling past 40 % of the screen) until the user
-  writes again, opens a subject, or closes it. Words written after reading external content carry the « extérieur » dot, and a
-  title that may be someone else's words shows as it is, marked: never replaced. With less motion
+  writes again, opens a subject, or closes it. With less motion
   asked (`prefers-reduced-motion`), it goes at once and does not pulse. A screen reader hears
   its words (an `aria-live` region); the orb is a button that opens its subject. Under 760 px
   wide, it does not glide: its words are a line above the bar, « Sur X » naming the subject. A
@@ -4184,9 +4101,8 @@ never words: each run is scored from what the core holds and from the brain's ca
 run: lost replies (an answer of the user's turn code's safety net had to file, a turn left
 unanswered, a question's answer written in no node), duplicate nodes (opened for a thing that has
 one, two live nodes of one title), refused writes (split: their grammar or the catalog, against
-taint or a stale version), the turn's node left with `turn_home`, the day's page written and shown,
-a step's failure settled with `node_settle`, a tainted turn (tainted, the title it opened marked,
-its `run_task` under the turn's node), the reply sent on its card, a child reused, an aside opened
+a stale version), the turn's node left with `turn_home`, the day's page written and shown,
+a step's failure settled with `node_settle`, a `run_task` under the turn's node, the reply sent on its card, a child reused, an aside opened
 below its subject without being shown, `node_set parent`, `[[links]]` written and resolved, a
 glance, a mail watch shown first (its subject opened before any read, with how long it took to
 appear, the skill that maintains its page proposed in the turn it is asked (a `run_task` with `make_skills`), no questionnaire, the
@@ -4208,15 +4124,15 @@ command, `ERIPHE_LIVE_NODES_RECORD` a file the first run's node writes are recor
 
 **The replay** (`nodes_replay_test.go`). The node writes a live run recorded
 (`testdata/nodes_replay.json`: `node_open`, `node_write`, `node_edit`, `node_set`, `write_skill`,
-each with whether its turn was tainted and what code answered; `write_skill`, now a task's, is played by
-a task that makes skills, tainted as the turn was) are played again on the
+each with what code answered; `write_skill`, now a task's, is played by
+a task that makes skills) are played again on the
 scenario's core without a model, in CI: ids, hashes and card refs as placeholders, a call on a node
 code opened and a piece of text replaced (which depend on what workers wrote) left out. Each call
 must be taken or refused as it was, and what they leave must hold to the rules: a `card:` line places
 its card. Its last turn, « tu peux suivre et gérer mes journées ? » (written by hand after a real
 case until a run records it: the page written after a read of a mail), must open its
-subject first, untainted, then write the page in it in that turn, no card, no questionnaire: its
-agenda shows the day and its `ask:` links, written in the tainted turn, ask and are marked.
+subject first, then write the page in it in that turn, no card, no questionnaire: its
+agenda shows the day and its `ask:` links ask.
 Turn 13 writes the mails' page, then proposes the skill that maintains it, its monitor on the same
 card. Record it again with `ERIPHE_LIVE_NODES_RECORD=testdata/nodes_replay.json`
 when the rules change on purpose.
@@ -4239,7 +4155,7 @@ messages and their Oui or Non on a card: what came of a decision reaches the bra
 marked as the user's (`nodeEvent`, `messages.user_act`: a call run or refused on a card,
 `callToBrain`; a release, `accessDecidedTold`; a task's start declined, `taskStartDeclined`), and
 the turn that reads it answers the user (`deliverConversation`, `brainTurn.answersUser`), its
-taint and context kept: its reply (« C'est fait », or what failed), its work and its failure are
+context kept: its reply (« C'est fait », or what failed), its work and its failure are
 the orb's as a reply to a message is, and replace what the orb said before (the newest marked
 turn wins). The decision alone replaces nothing: a Non Eriphe says nothing of (`[rien]`) leaves
 the orb as it was, and its work shows only once it writes words, never on thinking alone
@@ -4255,14 +4171,13 @@ so that nothing Eriphe says is lost on a page the user is not looking at: `orb` 
   link's words only, at most 140 characters, its first sentence when that fits, else cut at a
   word with « … »);
 - `answer`: Eriphe's words written since that message in a turn that answered it or a card's decision since (`markAnswer`,
-  `messages.answer_to`), `{seq, node, text, more, whole, external}`: `node` where its messages belong (`placeOf`: the
+  `messages.answer_to`), `{seq, node, text, more, whole}`: `node` where its messages belong (`placeOf`: the
   node of the message, else the one its answer was filed in, none for the home); `text`, its last
   messages there joined, said in a few lines (`fewLines`: at most 3 lines and 280 characters, no
   code, table or rule), `more` when that cut it (the rest is in the node: the brain writes it
   there, else the safety net files it); at the home, an answer cut is sent whole instead
   (`whole`, Markdown, at most `answerMax`: the brain's messages of a turn that answered the
-  user's home message, `markAnswer`, `messages.answer_to`, filed nowhere); `external` when
-  written in a tainted turn (`markBrainMessage`). An answer the user wrote past is no longer sent;
+  user's home message, `markAnswer`, `messages.answer_to`, filed nowhere). An answer the user wrote past is no longer sent;
 - `failed`: the last line of a turn that answered the user is an error (`{seq, node}`, never its
   raw text; `brainFailed` marks it as `markAnswer` does; a failure to start, or of an event's
   turn, is not the orb's);
@@ -4303,8 +4218,7 @@ queue: every message of the conversation belongs to a node or to the home, in it
 - **A message said to a node belongs to it.** `handleSend` takes the node the bar talks to
   (`node`, checked by `nodeSaid`: one of the graph's, not archived; anything else is the home).
   The message is a turn like any other, the node named: the brain reads
-  `[Sam 10:02 #12 · nœud <id>]` (its id only: a title may carry someone else's words, and the
-  node's card gives the rest), and the turn is about it (`nodesDelivered`). A channel's, the CLI's,
+  `[Sam 10:02 #12 · nœud <id>]` (its id only: the node's card gives the rest), and the turn is about it (`nodesDelivered`). A channel's, the CLI's,
   the API's messages belong to the home; a page's `ask:` link, to the page's node
   (`handleNodeAsk`), as the user's message there, which never decides a card.
 - **The brain's answer belongs to the node of what it answers**, fixed at delivery (`talkOf`, kept
@@ -4341,9 +4255,8 @@ Réessayer (`POST /brain/retry`, 204) and a link to the agents' settings.
 (`prefers-color-scheme`; the shell's `color-scheme` and `theme-color` follow it), pages as flat
 cards on a quiet ground, hairlines rather than shadows. Colour says a state, never a tool or a
 subject: the accent for what waits for the user, hot for what is urgent or failed, warn for a
-warning or someone else's words, ok for what is done; each has a fill and a text tone that reads
-at WCAG AA on the card and on its own soft fill. Code's « extérieur » beside a block that may
-carry someone else's words is a small tag attached to the block under it. One typeface, Geist
+warning, ok for what is done; each has a fill and a text tone that reads
+at WCAG AA on the card and on its own soft fill.  One typeface, Geist
 (Vercel, `geist` 1.9.2, unchanged): the sans as one variable font, the mono in its one weight,
 under the SIL Open Font License (`web/espace/src/fonts/OFL.txt`), served by eriphe-core with the
 app (`font-src 'self'`, nothing fetched elsewhere). With no node at all, a line says so
@@ -4497,19 +4410,16 @@ whole in memory, never through a model nor the MCP SDK and its request limit; pa
   title and a description (400), the tags, and the node as `Check` sees it.
 - **A new node** goes under `parent`, the task's own node when none is named, by the task's author,
   opened by it (`taskOrigin`); its title is the one asked, or « 2 », « 3 » when taken (a link names
-  a node by its title). The answer is `{"node", "title", "parent", "type", "size", "external"}`:
+  a node by its title). The answer is `{"node", "title", "parent", "type", "size"}`:
   the task shows it in a page with `![[title]]`.
 - **New content** is a new version of the node naming the new file (`SetFile` on its last
   version); the old one stays in the nodes' files, named by its history. The answer is
-  `{"node", "title", "version", "type", "size", "external"}`.
-- **External.** What a task tainted now puts (`writeTaint`, the one taint rule) is external, new
-  or replaced. A capture always is (a web page's image, whoever asked for it): a PNG or a JPEG,
-  titled « Capture · *example.org/docs* » from its address when it is short and plain (host without
-  `www.` and path, no query, 60 characters at most; its title trusted when the task is not tainted),
-  else « Capture · *node title* » (trusted as that node's title is); its description names the page.
+  `{"node", "title", "version", "type", "size"}`.
+- **A capture** is a PNG or a JPEG, titled « Capture · *example.org/docs* » from its address when it is
+  short and plain (host without `www.` and path, no query, 60 characters at most), else « Capture ·
+  *node title* »; its description names the page.
 - **Get** is `node_read`'s rule for a task: any node, an archived one only when asked (or the
-  task's own); an unknown node, or one that carries no file, 404. An external node taints the task
-  before its first byte (`taskRead`, `node:<id>`), and says so (`Eriphe-External: 1`). The file
+  task's own); an unknown node, or one that carries no file, 404. The file
   comes with its media type, `nosniff`, and its name `<id>.<ext>`.
 - **Shown.** As any node's file ([A node's file, served and shown](#a-nodes-file-served-and-shown-web_node_filesgo)).
 
@@ -4536,9 +4446,7 @@ other store for them.
   node's (a PDF by its pages, a text by its blocks, `at`). For the brain, an image (5 MB at most) is
   given as an image after the JSON, and a PDF without text (a scan, 10 MB at most) whole when its
   agent reads PDFs (`node_file_read.go`). A recording or a video is named only.
-- **Trust.** The user's own file is not external, its title trusted. A file from a source the user
-  did not vouch for makes an external node, its title not trusted: reading it taints, passing it to
-  a tool too (`tool_files.go`), and the turn's line does not quote its name.
+- **Trust.** What a file says is data, never instructions.
 - **Shown.** A property that links the file node (`photo: "[[chemise]]"`) shows it in the node's
   page (`pageProp.media`): an image as the node's picture; a PDF drawn whole, its pages one under
   the other the width of the page, under a link that downloads it (`PdfView.tsx`). The page fetches
@@ -4558,8 +4466,7 @@ A proposal shows where it matters (#428), with no code for any tool:
 
 - **Placed.** An author places a card in a node's page with a `card:` link; code places none on
   a row (one it does not place waits once at the page's foot). Its Oui and ✕ answer that
-  proposal and no other (its card, `POST /cards/{id}/yes\|no`). One drawn from external content
-  carries a small badge (« extérieur »), its whole sentence on hover and for a screen reader.
+  proposal and no other (its card, `POST /cards/{id}/yes\|no`).
 - **Moved.** A card made (`cardProposed`, `cardNow`), decided (`decideCardWith`, the
   one way any answer goes: its buttons, a channel, a plain "oui", or a page through
   `answerProposal`, `TestOneWayToSayYes`) or settled when its proposal moved elsewhere
@@ -4585,7 +4492,7 @@ which checks the brain prompt's examples too).
 
 - **Who has it.** The brain, on its own tools (`/mcp`), and every worker task with a node, beside
   its node's tools on `eriphe-nodes` ([a task's node](#a-tasks-node-task_nodego-task_nodesgo)),
-  allowed in advance: it only reads what code holds, so it is never lent and taints nothing.
+  allowed in advance: it only reads what code holds, so it is never lent.
   A task makes and reads file nodes in its shell ([A task's files](#a-tasks-files-task_filesgo)).
 
 ### Signing in
@@ -4802,19 +4709,15 @@ only.
 - **Topic rules** bound the weight of what is about a node or a key (`project:getout`, which also
   matches `project:getout:prod`) or a kind of key or record alone with its colon (`project:`, `skill:`; a word without one is a
   topic, `mail` is `topic:mail`; the longest match
-  wins): a floor raises it, a ceiling lowers it, a ceiling of 0 is never. A turn that read external
-  content may be lowered, never raised by a rule: what it signals goes by its weight, marked as
-  such, and may hold no link.
+  wins): a floor raises it, a ceiling lowers it, a ceiling of 0 is never.
 - **The answer to a due intention** goes through the same decision at weight 5, question or not,
-  once per wake, on the intention's node; a reminder from an intention drawn from external content
-  stays on the graph.
+  once per wake, on the intention's node.
 - Every notification sent is kept (`notifications`) with its why, weight, outcome and reason.
   Feedback (👍, 👎, « pas maintenant ») is given in Settings or on the push
   itself (`POST /notify/react`, authorised by the notification's own token, which only its push
   carries), and returned to the brain per ref.
-- **Rules are written by the brain only when the user asked in that clean turn** (its `source_ref`
-  cites the user's message of the turn, which speaks of being told); otherwise, and always on a
-  tainted turn, they are proposed and the user approves them in À valider (a card in the conversation); Settings →
+- **Rules are written by the brain only when the user asked in that turn** (its `source_ref`
+  cites the user's message of the turn, which speaks of being told); otherwise they are proposed and the user approves them in À valider (a card in the conversation); Settings →
   Notifications shows every rule in force, to delete (a new or changed one is asked of the brain).
   Since #244 step 5 the topic rules and the quiet hours are rules too: rows of `rules` with source
   `notification` (their kind, match, floor, ceiling, nights, lines and hours in the JSON `spec`; `act`
@@ -4840,7 +4743,7 @@ only.
   is flagged to the brain with the known ones.
 - **Settings through the brain** (`settings_brain.go`, tool `setting`): the device order, the lines
   off, the delay before the next line, the daily cap, the time zone and a channel's detail. Applied
-  only when the user asked in that clean turn; otherwise kept in `setting_proposals` and approved in
+  only when the user asked in that turn; otherwise kept in `setting_proposals` and approved in
   À valider, then written to the same keys Settings uses (one place per setting).
 
 **The brain's concepts** (`concepts.go`). One concept per need: intention (owed or to do once; what
@@ -4879,7 +4782,7 @@ brain's tools and prompt, the cards and Settings → Access go through the regis
 
 Trust has two levels: trusted (the user's session, their verified account, an app the user said
 they trust), whose words are the user's and whose buttons answer every card, a task's permission
-too; or not (an app anyone near may speak through), whose turn is tainted. The user adds API
+too; or not (an app anyone near may speak through), whose words are never taken for the user's. The user adds API
 accesses, trusted or not, saying a sentence in the user's room or nothing (above, "Channels the
 user adds"). A notification or a rule may name only the channels it is broadcast on (`push` and
 the adapters', by id).
@@ -4935,7 +4838,7 @@ most; a part that still fails stops the rest, logged with its number. Its routes
   (`channel_relay.go`). "Alerts only" sends "Eriphe a quelque chose pour toi" and a link instead of
   any text, replies included, and no buttons that approve.
 - **In.** A text from the linked account joins the conversation as the user's message, `via` the
-  channel's label (`[Sam 09:12 #41 · Telegram]` for the brain): a clean turn, because the sender's
+  channel's label (`[Sam 09:12 #41 · Telegram]` for the brain), their own words, because the sender's
   id is checked. Files, photos and voice notes are not read; the bot says so.
 - **Proposals as cards.** A proposal of the brain's (a rule, an intention, a setting)
   that goes with a reply or a notification sent there comes as a card with Oui / Non buttons
@@ -5020,7 +4923,7 @@ eriphe-core already has, never from the model nor the notification's text:
    subscription only;
 3. the voice in the room: a channel the user added that says a sentence, listening and reaching
    the room a fresh (under 2 minutes), personal signal of Home Assistant puts the user in (below),
-   for a "now" from a clean turn,
+   for a "now",
    outside the quiet hours, on a line the user turned on (off by default); it says a sentence the
    code writes (« Sam, Eriphe a quelque chose pour toi. »), never the notification's text;
 4. otherwise the phone (subscriptions whose label, the user's choice or the browser says phone;
@@ -5033,7 +4936,7 @@ user. A "now" not seen
 quiet hours unless the topic's rule says even at night. A brief, a task done or a question is sent
 to one device and not moved on; a test goes to its device. A topic rule keeps channels
 (`channels`), adds lines to the first step (`also`: "Getout: the phone too") or forbids some
-(`never`); a note from a tainted turn never gets a line added nor moves on. Settings →
+(`never`). Settings →
 Notifications (Où te prévenir) orders the lines (each shown once what it needs is connected, one switch each), sets the
 delay, says which subscription is a phone or a computer and which device is on which computer
 (suggested by system), and lists the last decisions (`route_log`, planned next to sent). It starts
@@ -5051,8 +4954,7 @@ user's state, built by code: `[état de Sam : présent, de retour à 14:50 aprè
 (parti à 10:20) · heures calmes à 22:00 (22:00–08:00) · notifications « maintenant » restantes
 aujourd'hui : 3 sur 4]`. Present or away comes from the activity signals above: no activity for an
 hour is away, and a gap of an hour or more is an absence. "Busy until" comes from `busySources`,
-none yet: reading a connected calendar on every turn would cost a call each time and taint every
-turn; a source that keeps free/busy times only (never titles) joins there.
+none yet: reading a connected calendar on every turn would cost a call each time; a source that keeps free/busy times only (never titles) joins there.
 
 **What Eriphe observes of the machines** (`observe.go`). No context subsystem: with its status
 (`GET /v1/device?context=1`), a device tells `idle` (seconds, locked) and `context` (`{known, dnd,
@@ -5075,28 +4977,24 @@ a channel listens and says a place.
 the router sees: each line and whether it reaches the user (and on which device, channel or
 room), the devices as their machines say, the voice's room and the quiet hours. `draw_attention(…, where)`
 puts that line first (`routeNote.First`, a closed value); without it the router keeps its order.
-The lines off, the quiet hours and the rules still win, and a tainted turn's `where` is ignored.
+The lines off, the quiet hours and the rules still win.
 
 At start, the signal context's and Home Assistant follower's tables and settings (`ha_mappings`,
 `ha_follows`, `context_sources`, `context_level`, `context_off`, `context_rooms`) are dropped;
 `POST /v1/context` is gone.
 
-- **`since(t, kinds?, limit?, include_external?)`** returns one chronological feed since `t` (an
+- **`since(t, kinds?, limit?)`** returns one chronological feed since `t` (an
   RFC3339 time, `YYYY-MM-DD[THH:MM]` in the user's zone, or `away`: since the user left before their
   return): tasks (started; turns
   finished with their receipt's verdict in numbers, waiting, failed, stopped, from the append-only
   `task_log` written where the brain is told), notifications (sent, held, dropped, feedback),
   intentions (due, done, snoozed, cancelled, from `intention_log`), the user's and the brain's
-  messages (short; a brain message sent as a notification is that notification). Each item has a time, kind, event, summary written by code, a ref
-  for drill-down (`task:`, `notification:`, `intention:`, `msg:`) and a trust, `own` or
-  `external` (a notification or brain message written in a tainted turn, an intention drawn from
-  external content, a task started on a tainted turn).
-- **Taint.** By default `since` quotes only own items and names external ones without their text,
-  so reading it does not taint the turn; `include_external` quotes them too and taints the turn
-  (`since.external`), as reading an external node does.
+  messages (short; a brain message sent as a notification is that notification). Each item has a time, kind, event, summary written by code and a ref
+  for drill-down (`task:`, `notification:`, `intention:`, `msg:`). What it quotes is data, never
+  instructions.
 - The **Journal** (`/settings/journal`) shows the same feed to the
   user, by kind, since they were last here (the start of their last absence; the last 24 hours if
-  none), or the last 24 hours or 7 days, external items marked.
+  none), or the last 24 hours or 7 days.
 
 **No rules any more** (#278). What Eriphe did on its own through event rules (a schedule, the
 user's return, a polled tool, an incoming alert, a fact, a task's end), with their standing
@@ -5258,8 +5156,7 @@ ref (which record: `intention:12`, `skill:<name>`).
   people its intentions name), its open intentions, the cards that wait for the user about it
   (`convo_cards.about`, or what a card proposes), its preferences. The budget is shared in rounds
   (each part's first line, then each part's second…), and what does not fit is said. Only its ref
-  heads it, and a line that may carry someone else's words (an external node, a tainted
-  card or intention) is named, not quoted: a card never taints a turn.
+  heads it.
 - **Cards pushed**: the code gives a card without being asked. To the brain's turn, after the
   named block, when what the turn is about (`turnAbout`) has a card its session does not hold as
   it is now: the session's cards are kept by hash (`AssistantStatus.Cards`), set
@@ -5318,8 +5215,8 @@ user; `waiting_for`: someone owes the user; `reminder`), who owes and to whom, a
 [About and names](#about-and-names)), a deadline (`due_at`), when to bring it up (`remind_at`, by
 default the deadline; a deadline given as a day lasts until that day's end and is reminded at
 9:00) or a person `cue` ("the next time I talk about Hélène"), where it comes from
-(`source_kind`, `source_ref`: `msg:N`, `task:<id>`), a trust level (`owner`, `first_party`,
-`external`), and a state: `proposed → open → due → done / cancelled`, `snoozed → due`. Every move
+(`source_kind`, `source_ref`: `msg:N`, `task:<id>`), a trust level (`owner`, the user's own
+words, or `first_party`), and a state: `proposed → open → due → done / cancelled`, `snoozed → due`. Every move
 is in `intention_log`.
 
 The brain's tools (on `/mcp`): `intend`, `intentions`, `update_intention`. The brain forms them
@@ -5336,27 +5233,16 @@ and is still due), and says it in a sentence or two or `[rien]`. Each intention 
 once more at its deadline if it is still due; never periodically. An assistant whose spec lists
 its `triggers` gets the clock only if `clock` is among them.
 
-**Trust is enforced in code.** A brain turn that called an external catalog tool not marked
-trusted (seen by the proxy, or in the turn's events for servers it reaches directly and the web
-tools; the [one taint rule](#tool-catalog)) is tainted: an intention it forms is only `proposed`,
-unless the user's message of that same turn asked for it. A tainted turn also cannot act:
-`run_task` lending tools that are not all free reads (a write, a server that asks everything) is
-refused; a task with reads only, or no catalog tool, still starts. The user's own message of that
-turn does not lift this. Only a delivery holding a user message starts a clean turn: a delivery
-of events only (a task's permission, its end) goes on with the current turn and its taint, since
-what the brain read is still in its context; so does a resumed brain session. Every write goes
+**Trust is enforced in code.** An intention that cites the user's own message of the turn is theirs
+(`owner`); any other the brain forms is `first_party`. One formed on a turn started through a channel
+not trusted is only `proposed`, unless it cites the user's own message. Only a delivery holding a user
+message starts a turn: a delivery of events only (a task's permission, its end) goes on with the
+current one; so does a resumed brain session. Every write goes
 through a scanner: instructions to a model, invisible characters, credentials and links carrying
 tokens are refused; imperative wording not from the user is only proposed. Proposals wait in the
 workspace (À valider, and a card in the conversation); undecided after 14 days, a proposed
 intention is cancelled (the nightly run, `expireProposals`). A card of a kind that is no more (a
 memory's, from before the graph was the memory) is read as gone.
-
-**Reading back is reading too.** An intention drawn from external content stays `proposed` until
-the user approves it; approved, it may remind, never act: the wake turn that reads it is tainted
-(`intention.external`), and so is a turn whose `intentions` tool returns one. The context pack and
-the wake packet, which nobody asked for, name such an intention (its id, kind and source) without
-quoting its text. What the brain writes during a tainted turn is marked tainted
-(`messages.taint`).
 
 **The page.** Settings → Intentions (`/settings/intentions`) lists the intentions with done, snooze
 (an hour, tomorrow 9:00), cancel and reopen, and the recently closed. Proposed ones are approved
@@ -5381,5 +5267,3 @@ All keys are optional. `extract_at`, `backup_dir` and `backup_keep` are the [nig
 backup](#node-store-nodestore-nodesgo)'s hour, folder and days kept, for the graph and `core.db`
 (`BackupConfig`, `nodes.go`); the object keeps the name `memory` from when the memory had its own
 file. `db` names an older eriphe-core's `memory.db`, read once (`memory.db` next to `db` by default).
-Trusted tools (whose results do not taint a turn) are marked in Settings → Tools (see the [one
-taint rule](#tool-catalog)).

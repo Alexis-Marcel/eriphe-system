@@ -16,7 +16,7 @@ import (
 // skill is work, never a gesture of the brain's. Nothing runs before the
 // user approves it: the version waits, and a card shows it (kind skill),
 // with its trigger in words and its instructions; Settings → Skills shows
-// its diff. Written by a tainted task, the card says so.
+// its diff.
 
 const (
 	cardSkill       = "skill"
@@ -107,13 +107,13 @@ func skillErrText(err error) error {
 
 // writeSkill proposes a skill's version: raise puts its card where it
 // waits (taskRaise) and gives its ref.
-func (c *core) writeSkill(in writeSkillIn, tainted []string, raise func(kind string, id int64) string) (map[string]any, error) {
+func (c *core) writeSkill(in writeSkillIn, raise func(kind string, id int64) string) (map[string]any, error) {
 	md, m, err := c.checkSkill(in)
 	if err != nil {
 		return nil, err
 	}
 	if home := strings.TrimSpace(in.Node); home != "" {
-		if _, _, err := c.homeNode(home); err != nil {
+		if _, err := c.homeNode(home); err != nil {
 			return nil, fmt.Errorf("node: %w", err)
 		}
 	}
@@ -123,7 +123,7 @@ func (c *core) writeSkill(in writeSkillIn, tainted []string, raise func(kind str
 			return nil, fmt.Errorf("monitor: %w", err)
 		}
 	}
-	k, changed, err := c.proposeSkillVersion([]skillFile{{Path: "SKILL.md", Data: []byte(md)}}, tainted, mon)
+	k, changed, err := c.proposeSkillVersion([]skillFile{{Path: "SKILL.md", Data: []byte(md)}}, mon)
 	if err != nil {
 		return nil, err
 	}
@@ -144,19 +144,15 @@ func (c *core) writeSkill(in writeSkillIn, tainted []string, raise func(kind str
 
 // proposeSkillVersion adds a version written by Eriphe, a task's
 // (write_skill, or skill_propose, skill_propose.go): it waits
-// for the user's yes on its card (kind skill), marked when its writer
-// was tainted, with the monitor it brings (nil: none). changed is false
+// for the user's yes on its card (kind skill), with the monitor it brings (nil: none). changed is false
 // when it is the version approved already: nothing waits.
-func (c *core) proposeSkillVersion(files []skillFile, tainted []string, mon *skillMonitorSpec) (k *Skill, changed bool, err error) {
+func (c *core) proposeSkillVersion(files []skillFile, mon *skillMonitorSpec) (k *Skill, changed bool, err error) {
 	k, changed, err = c.store.addSkillVersion(files, skillFromEriphe)
 	if err != nil {
 		return nil, false, skillErrText(err)
 	}
 	if !changed {
 		return k, false, nil
-	}
-	if len(tainted) > 0 {
-		c.store.set(skillTaintKey(k.Name, k.Pending), strings.Join(tainted, ", "))
 	}
 	kept := "" // the last write says it: written again without one, the version brings none
 	if mon != nil {
@@ -180,8 +176,6 @@ func (c *core) skillCardUnlinked(name string) {
 		c.nodeMoved(id, false)
 	}
 }
-
-func skillTaintKey(name, sha string) string { return "skill_taint:" + name + ":" + sha }
 
 // skillMonitorKey keeps the monitor a skill's version brings, waiting
 // with it on its card: one yes makes both (skillMonitorMade).
@@ -246,7 +240,7 @@ func (c *core) skillMonitorMade(name, sha string) (undo func(), err error) {
 	kept := c.store.get(skillMonitorKey(name, sha))
 	raw, _ := json.Marshal(s.Spec)
 	now := time.Now().Unix()
-	res, err := c.store.db.Exec(`INSERT INTO monitors (name, state, spec, tainted, created, updated) VALUES (?, ?, ?, '', ?, ?)`,
+	res, err := c.store.db.Exec(`INSERT INTO monitors (name, state, spec, created, updated) VALUES (?, ?, ?, ?, ?)`,
 		s.Name, monitorOn, string(raw), now, now)
 	if err != nil {
 		return undo, fmt.Errorf("the monitor: %w", err)
@@ -285,7 +279,6 @@ func (c *core) skillProposal(p proposal) proposal {
 	}
 	m := v.Manifest
 	p.Pending, p.Why = true, m.Description
-	p.Tainted = c.store.get(skillTaintKey(name, pending))
 	p.text = func(lang string) string {
 		if approved != "" {
 			return fmt.Sprintf(tr(lang, "card.skill.update"), name)

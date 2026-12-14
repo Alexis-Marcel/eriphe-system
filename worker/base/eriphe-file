@@ -20,8 +20,7 @@
 // go through the task's device (ERIPHE_FILES_URL, the task's secret: a
 // task with a node of its own, eriphe-nodes), streamed both ways, never
 // through the model. eriphe-core decides (core/task_files.go): a task
-// writes where it works, gets any node's file as node_read reads it, and
-// what it puts once it read someone else's content is marked external.
+// writes where it works, and gets any node's file as node_read reads it.
 'use strict';
 
 const fs = require('node:fs');
@@ -175,7 +174,6 @@ async function get(argv) {
     fs.renameSync(tmp, out);
     process.stdout.write(JSON.stringify({
       node: id, path: out, type: res.headers['content-type'], size,
-      external: res.headers['eriphe-external'] === '1' || undefined,
     }) + '\n');
   } catch (e) {
     fs.rmSync(tmp, { force: true });

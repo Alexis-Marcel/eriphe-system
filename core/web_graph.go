@@ -34,9 +34,7 @@ import (
 //
 // What the user does there is in web_gestures.go.
 //
-// A title that may be someone else's words (written on an external node,
-// not trusted) is sent as it is with title_external, and the page marks it
-// so: it never looks like a trusted one, and nothing acts on it. A node's
+// A node's
 // description is shown on the page of a node that carries a file only,
 // under the file it describes; any other page shows what it says itself.
 
@@ -110,22 +108,19 @@ func (w *web) setupState() string {
 
 // graphNode is a node's row as the page gets it: what the graph draws.
 type graphNode struct {
-	ID    string `json:"id"`
-	Title string `json:"title,omitempty"`
-	// TitleExternal: its title may be someone else's words, shown marked
-	TitleExternal bool         `json:"titleExternal,omitempty"`
-	Parent        string       `json:"parent,omitempty"`
-	Links         []string     `json:"links,omitempty"`
-	Maintained    []string     `json:"maintained,omitempty"` // the skills that maintain it: the graph draws its satellite (node_home.go)
-	Status        string       `json:"status"`               // running, waits, done or idle, computed (node_status.go)
-	Created       time.Time    `json:"created"`
-	Updated       time.Time    `json:"updated"`
-	Done          *time.Time   `json:"done,omitempty"`
-	External      bool         `json:"external,omitempty"`
-	Version       int          `json:"version"`
-	Line          string       `json:"line,omitempty"`    // while it runs: its task's last word of where it is
-	Unasked       bool         `json:"unasked,omitempty"` // a skill or an event opened it, not the user (node_origin.go)
-	Glance        *graphGlance `json:"glance,omitempty"`  // a figure of one of its sources, shown at a glance when it moved (node_glance.go)
+	ID         string       `json:"id"`
+	Title      string       `json:"title,omitempty"`
+	Parent     string       `json:"parent,omitempty"`
+	Links      []string     `json:"links,omitempty"`
+	Maintained []string     `json:"maintained,omitempty"` // the skills that maintain it: the graph draws its satellite (node_home.go)
+	Status     string       `json:"status"`               // running, waits, done or idle, computed (node_status.go)
+	Created    time.Time    `json:"created"`
+	Updated    time.Time    `json:"updated"`
+	Done       *time.Time   `json:"done,omitempty"`
+	Version    int          `json:"version"`
+	Line       string       `json:"line,omitempty"`    // while it runs: its task's last word of where it is
+	Unasked    bool         `json:"unasked,omitempty"` // a skill or an event opened it, not the user (node_origin.go)
+	Glance     *graphGlance `json:"glance,omitempty"`  // a figure of one of its sources, shown at a glance when it moved (node_glance.go)
 	// Attention: what waits for the user on it (attention.go), until they
 	// open it or answer its card: the graph lights it by its weight.
 	Attention *graphAttention `json:"attention,omitempty"`
@@ -141,8 +136,6 @@ type graphAttention struct {
 	Weight int    `json:"weight"`        // 1 to 5
 	Why    string `json:"why"`           // one line, the user's language
 	Act    bool   `json:"act,omitempty"` // a card waits for their yes
-	// External: its why may be someone else's words, shown marked.
-	External bool `json:"external,omitempty"`
 }
 
 // graphRow is a node's row.
@@ -152,8 +145,8 @@ func (c *core) graphRow(sum nodestore.Summary) graphNode {
 
 // graphRowWith is a node's row, its status from f.
 func (c *core) graphRowWith(sum nodestore.Summary, f statusFacts) graphNode {
-	g := graphNode{ID: sum.ID, Title: sum.Title, TitleExternal: sum.TitleExternal(), Parent: sum.Parent, Links: sum.Links, Maintained: f.homes[sum.ID], Status: f.of(sum),
-		Created: sum.Created, Updated: sum.Updated, External: sum.External, Version: sum.Version, Unasked: sum.Unasked()}
+	g := graphNode{ID: sum.ID, Title: sum.Title, Parent: sum.Parent, Links: sum.Links, Maintained: f.homes[sum.ID], Status: f.of(sum),
+		Created: sum.Created, Updated: sum.Updated, Version: sum.Version, Unasked: sum.Unasked()}
 	if sum.FileType != "" {
 		g.File = nodefile.FileKind(sum.FileType)
 	}
@@ -170,7 +163,7 @@ func (c *core) graphRowWith(sum nodestore.Summary, f statusFacts) graphNode {
 	g.Weight = nodeWeight(depth, incoming, g.Status, sum.Updated, time.Now())
 	g.Glance = c.nodeGlance(sum.ID)
 	if it, ok := f.attention[sum.ID]; ok && sum.Archived.IsZero() {
-		g.Attention = &graphAttention{Weight: it.Weight, Why: it.Why, Act: strings.HasPrefix(it.Ref, refCard+":"), External: it.tainted}
+		g.Attention = &graphAttention{Weight: it.Weight, Why: it.Why, Act: strings.HasPrefix(it.Ref, refCard+":")}
 	}
 	if p, ok := c.progressOf(sum.ID); ok && g.Status == nodeRunning && sum.Archived.IsZero() {
 		g.Line = p.Text
@@ -250,9 +243,8 @@ const citedMax = 50
 // pageCite is a node that links the one shown: its id and its title, as
 // the graph gives it.
 type pageCite struct {
-	ID            string `json:"id"`
-	Title         string `json:"title,omitempty"`
-	TitleExternal bool   `json:"titleExternal,omitempty"`
+	ID    string `json:"id"`
+	Title string `json:"title,omitempty"`
 }
 
 // pageProp is a property of a node: its name, its value or list of them,
@@ -299,15 +291,12 @@ func (c *core) pageProps(id string, m nodefile.Meta) ([]string, []pageProp) {
 }
 
 // pageRef is the node a [[link]] of a page opens: its id, its title as
-// the graph gives it (titleExternal when it may be someone else's words:
-// the page marks it so, never passing it for a trusted one), and whether
+// the graph gives it, and whether
 // it is archived (it shows so, and opens nothing).
 type pageRef struct {
-	ID            string `json:"id"`
-	Title         string `json:"title,omitempty"`
-	TitleExternal bool   `json:"titleExternal,omitempty"` // its title may be someone else's words
-	External      bool   `json:"external,omitempty"`
-	Archived      bool   `json:"archived,omitempty"`
+	ID       string `json:"id"`
+	Title    string `json:"title,omitempty"`
+	Archived bool   `json:"archived,omitempty"`
 	// File: the file it carries, which ![[name]] shows (an image inline,
 	// another file as a link to its node).
 	File *pageMedia `json:"file,omitempty"`
@@ -396,7 +385,7 @@ func (w *web) nodePageOf(id string, version int, lang string) (nodePage, error) 
 	}
 	if found, err := c.nodes.Resolve(id, names); err == nil {
 		for name, x := range found {
-			p.Refs[name] = pageRef{ID: x.ID, Title: x.Title, TitleExternal: x.TitleExternal(), External: x.External, Archived: !x.Archived.IsZero(), File: c.nodeMedia(x.ID)}
+			p.Refs[name] = pageRef{ID: x.ID, Title: x.Title, Archived: !x.Archived.IsZero(), File: c.nodeMedia(x.ID)}
 		}
 	}
 	placed := map[string]bool{}
@@ -453,7 +442,7 @@ func (c *core) pageCited(id string) []pageCite {
 		if len(out) == citedMax {
 			break
 		}
-		out = append(out, pageCite{ID: x.ID, Title: x.Title, TitleExternal: x.TitleExternal()})
+		out = append(out, pageCite{ID: x.ID, Title: x.Title})
 	}
 	return out
 }

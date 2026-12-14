@@ -27,10 +27,9 @@ import (
 //     (watch_urgent.go).
 //   - At most notifyCap 5s a day (4 by default, Settings), besides what
 //     the user asked for themselves; over it, the graph only.
-//   - What was drawn from external content goes by its weight too (the
-//     user's choice: a notification acts on nothing, and its node says
-//     where it came from); it is marked so, a rule may lower it but never
-//     raise it, and its why may hold no link.
+//   - What others wrote (a mail, a page) goes by its weight too: a
+//     notification acts on nothing, and its node says where it came from.
+//     Its why holds no link.
 //
 // Every notification sent is kept with its why: the push shows the text,
 // and opening it shows its node, with 👍 / 👎 / « pas maintenant ». That
@@ -98,10 +97,9 @@ type notification struct {
 	Outcome    string    `json:"outcome"` // what the code decided: now, brief or never
 	Reason     string    `json:"reason"`
 	RuleID     int64     `json:"rule,omitempty"`
-	Asked      bool      `json:"asked,omitempty"`   // the user asked for it themselves
-	Tainted    string    `json:"tainted,omitempty"` // what the turn had read, if anything
-	Msg        int       `json:"msg,omitempty"`     // its message in the conversation
-	Held       bool      `json:"held,omitempty"`    // waits in the attention queue
+	Asked      bool      `json:"asked,omitempty"` // the user asked for it themselves
+	Msg        int       `json:"msg,omitempty"`   // its message in the conversation
+	Held       bool      `json:"held,omitempty"`  // waits in the attention queue
 	Feedback   string    `json:"feedback,omitempty"`
 	FeedbackAt time.Time `json:"feedback_at,omitzero"`
 	token      string    // lets a push's buttons answer without a session
@@ -110,12 +108,11 @@ type notification struct {
 
 // notifyItem is what decideNotify judges.
 type notifyItem struct {
-	Weight  int    // 1 to 5, as asked
-	About   string // what it is about: node:<id>, person:lina…
-	Ref     string // the record it is about: intention:12, skill:<name>…
-	Asked   bool   // the user asked for it in their own words: not counted in the cap
-	Tainted bool   // drawn from external content
-	Where   string // the line the writer would try first (where_now.go); "" for the router's order
+	Weight int    // 1 to 5, as asked
+	About  string // what it is about: node:<id>, person:lina…
+	Ref    string // the record it is about: intention:12, skill:<name>…
+	Asked  bool   // the user asked for it in their own words: not counted in the cap
+	Where  string // the line the writer would try first (where_now.go); "" for the router's order
 	// Spoken: the caller writes it in the conversation itself when it is
 	// delivered now (the brain's own words): its item enters delivered.
 	Spoken bool
@@ -142,14 +139,13 @@ type notifyDecision struct {
 
 // decideNotify decides, without a model: never, now or held. The
 // rule for what it is about (or its kind) raises the weight to its floor and lowers
-// it to its ceiling, a ceiling of 0 being never; a tainted turn may be
-// lowered, never raised. From weightSent it is sent, unless the daily cap
+// it to its ceiling, a ceiling of 0 being never. From weightSent it is sent, unless the daily cap
 // of 5s or the quiet hours hold it on the graph: a 5 goes through the
 // quiet hours (one a rule raised to, only by a rule "even at night"), and
 // eriphe-core's own urgent text through both.
 func decideNotify(it notifyItem, cx notifyContext) notifyDecision {
 	w := min(max(it.Weight, 1), weightInterrupts)
-	if it.Urgent && !it.Tainted && w == weightInterrupts {
+	if it.Urgent && w == weightInterrupts {
 		return notifyDecision{outcomeNow, reasonWatch, 0, weightInterrupts}
 	}
 	r := itemRule(cx.Rules, it)
@@ -160,7 +156,7 @@ func decideNotify(it notifyItem, cx notifyContext) notifyDecision {
 		if r.Ceiling == 0 {
 			return notifyDecision{outcomeNever, reasonRule, r.ID, 0}
 		}
-		if w < r.Floor && !it.Tainted { // the model chose the about: a tainted turn may lower, never raise
+		if w < r.Floor {
 			w, reason = r.Floor, reasonRule
 		}
 		if w > r.Ceiling {
@@ -232,9 +228,9 @@ func (c *core) sendNote(n *notification, d notifyDecision, s signalIn) error {
 	n.Created, n.Weight, n.Outcome, n.Reason, n.RuleID, n.Asked = c.notifyTime(), d.Weight, d.Outcome, d.Reason, d.RuleID, s.Asked
 	n.token = randomToken(16)
 	res, err := c.store.db.Exec(`INSERT INTO notifications (created, text, why, ref, about, source, weight, outcome, reason, rule_id,
-		asked, tainted, msg, held, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		asked, msg, held, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		n.Created.Unix(), n.Text, n.Why, n.Ref, n.About, n.Source, n.Weight, n.Outcome, n.Reason, nullID(n.RuleID),
-		n.Asked, n.Tainted, nullID(int64(n.Msg)), false, n.token)
+		n.Asked, nullID(int64(n.Msg)), false, n.token)
 	if err != nil {
 		return err
 	}
@@ -246,7 +242,7 @@ func (c *core) sendNote(n *notification, d notifyDecision, s signalIn) error {
 		note.Body = s.words
 	}
 	it := notifyItem{Weight: s.Weight, About: n.About, Ref: n.Ref}
-	note.Route = routeNote{Level: outcomeNow, Tainted: len(s.Tainted) > 0, Fixed: s.Urgent, First: s.Where}
+	note.Route = routeNote{Level: outcomeNow, Fixed: s.Urgent, First: s.Where}
 	cx, _ := c.notifyContext()
 	if r := itemRule(cx.Rules, it); r != nil {
 		note.Channels = r.Channels // the rule's channels, else the default (channels.go)
@@ -285,14 +281,14 @@ func notificationURL(id int64) string {
 	return fmt.Sprintf("/settings/notifications?n=%d#notif-%d", id, id)
 }
 
-const notifyCols = `id, created, text, why, ref, about, source, weight, outcome, reason, COALESCE(rule_id, 0), asked, tainted,
+const notifyCols = `id, created, text, why, ref, about, source, weight, outcome, reason, COALESCE(rule_id, 0), asked,
 	COALESCE(msg, 0), held, feedback, COALESCE(feedback_at, 0), token`
 
 func scanNotification(row interface{ Scan(...any) error }) (*notification, error) {
 	var n notification
 	var created, fbAt int64
 	if err := row.Scan(&n.ID, &created, &n.Text, &n.Why, &n.Ref, &n.About, &n.Source, &n.Weight, &n.Outcome, &n.Reason, &n.RuleID,
-		&n.Asked, &n.Tainted, &n.Msg, &n.Held, &n.Feedback, &fbAt, &n.token); err != nil {
+		&n.Asked, &n.Msg, &n.Held, &n.Feedback, &fbAt, &n.token); err != nil {
 		return nil, err
 	}
 	n.Created = time.Unix(created, 0)
@@ -373,9 +369,8 @@ func (c *core) reactWithToken(id int64, token, fb string) error {
 type wakeTurn struct {
 	EventSeq int     `json:"event_seq"` // the brain task's last event before the wake
 	IDs      []int64 `json:"ids"`
-	Text     string  `json:"text"`     // the first intention's text, for the why
-	External bool    `json:"external"` // an intention drawn from external content
-	Asked    bool    `json:"asked"`    // all in the user's own words
+	Text     string  `json:"text"`  // the first intention's text, for the why
+	Asked    bool    `json:"asked"` // all in the user's own words
 }
 
 const wakeTurnKey = "wake_turn"
@@ -413,8 +408,6 @@ func (c *core) notifyWake(seq, eventSeq int, text, node string) {
 	if len(w.IDs) > 1 {
 		why = fmt.Sprintf("%d intentions sont dues, dont « %s »", len(w.IDs), truncate(w.Text, 160))
 	}
-	// Its taint is the intentions': a reminder approved by the user is not
-	// held back because the brain read a mail earlier in the turn.
 	about := "" // the first intention's
 	if len(w.IDs) > 0 {
 		if x, err := c.intents.intention(w.IDs[0]); err == nil {
@@ -424,15 +417,11 @@ func (c *core) notifyWake(seq, eventSeq int, text, node string) {
 	if id, ok := strings.CutPrefix(about, refNode+":"); ok && c.onGraph(id) {
 		node = id
 	}
-	var taint []string
-	if w.External {
-		taint = []string{"intention"}
-	}
 	if ref == "" {
 		ref = fmt.Sprintf("msg:%d", seq)
 	}
 	if _, err := c.signal(signalIn{Node: node, Ref: ref, Weight: weightInterrupts, Why: why, Say: truncate(strings.TrimSpace(text), notifyTextMax),
-		Source: notifyFromWake, About: about, Tainted: taint, Asked: w.Asked, home: node == ""}); err != nil {
+		Source: notifyFromWake, About: about, Asked: w.Asked, home: node == ""}); err != nil {
 		log.Printf("notify: wake: %v", err)
 	}
 }

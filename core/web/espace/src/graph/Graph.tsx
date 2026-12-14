@@ -13,7 +13,7 @@ import { FAMILIES, Painter, scene, type Scene } from "./paint";
 import { CENTRING, edgePush, edgeStep, extent, FORCES, onForces, pairs, setFamily, Sim, SLICE, type LNode, type Pos, type Pt } from "./layout";
 import { coreShape, pickTiles, TILE, variation } from "./glance";
 import { shownLabels, type LabelBox } from "./labels";
-import { attentionOf, codeOf, depthShown, haloOf, labelBox, plainTitle, radii, SIZE, titleOf, waits } from "./model";
+import { attentionOf, codeOf, depthShown, haloOf, labelBox, radii, SIZE, titleOf, waits } from "./model";
 import { FILE_R, shownNodes } from "./files";
 import { FileGlyph } from "./FileGlyph";
 import { TileFace } from "./Tile";
@@ -317,7 +317,7 @@ export function Graph({ live }: { live: boolean }) {
     if (!lod) return null;
     return scene(
       list.map((x, i) => {
-        const title = plainTitle(x, external), d = depthShown(nodes, x);
+        const title = titleOf(x, external), d = depthShown(nodes, x);
         born.add(x.id);
         return { id: x.id, r: bodies[i]?.id === x.id ? bodies[i].r : rOf(x), depth: d, light: lightOf(x), status: x.status, att: attentionOf(x), fam: famOf.get(x.id) ?? -1, title, code: d === 0 ? codeOf(title) : "", root: rootOf?.get(x.id), sleeps: sleeps(x), end: endOf(x.id) };
       }),
@@ -1038,8 +1038,7 @@ export function Graph({ live }: { live: boolean }) {
               key={x.id}
               place={reg("nodes", x.id)}
               x={x}
-              title={plainTitle(x, external)}
-              said={titleOf(x, external)}
+              title={titleOf(x, external)}
               d={depthShown(nodes, x)}
               r={rOf(x)}
               tile={tileOf(x)}
@@ -1174,9 +1173,7 @@ function Edges({ cam, size, marks, onOpen }: { cam: [MotionValue<number>, Motion
 // Bubble is one node: its core (a click opens its page; with ⌘ or shift,
 // beside the others), a ring for what runs, its label. One sign per
 // meaning: a node that waits for the user says it by its violet halo
-// alone (and to a screen reader, its core's words); its title is drawn as
-// any other, someone else's words or not: the sign that it may be is its
-// page's ⚠, and its core's words (⚠).
+// alone (and to a screen reader, its core's words).
 // A node whose glance is a tile (graph/glance.ts): its core morphs from
 // the circle to a rounded rectangle that shows the figure, and back; its
 // orbit and satellite fade, its label slides under it; with less motion,
@@ -1196,7 +1193,7 @@ function Edges({ cam, size, marks, onOpen }: { cam: [MotionValue<number>, Motion
 const born = new Set<string>();
 const Bubble = memo(function Bubble(p: {
   place: (el: HTMLElement | null) => void;
-  x: GraphNode; title: string; said: string; d: number; r: number; tile?: [number, number]; lang: Lang; glanceWord: string; fileWord: string;
+  x: GraphNode; title: string; d: number; r: number; tile?: [number, number]; lang: Lang; glanceWord: string; fileWord: string;
   open: boolean; held: boolean; light: number; fam?: string; sleeps?: boolean; waitsWord: string; maintainedWord: string;
   onGrab: (id: string, e: PtrEvent) => void; onOpen: (id: string, beside: boolean) => void; onHover: (id: string | null) => void;
 }) {
@@ -1210,7 +1207,7 @@ const Bubble = memo(function Bubble(p: {
   // the same with pages open or not: only a hover fades (Graph, hoverOn)
   const light = tile ? 1 : x.status === "done" ? Math.max(0.35, p.light * 0.8) : Math.max(0.5, p.light);
   const ring = R + (d === 0 ? 9 : 7);
-  const cls = ["gr-node", `d${Math.min(d, 2)}`, x.status, yours && "yours", p.held && "held", p.open && "open", p.maintainedWord && "maintained", x.external && "external", x.unasked && "unasked", tile && "tiled", p.fam && "fam", p.sleeps && "sleeps", x.file && "file"]
+  const cls = ["gr-node", `d${Math.min(d, 2)}`, x.status, yours && "yours", p.held && "held", p.open && "open", p.maintainedWord && "maintained", x.unasked && "unasked", tile && "tiled", p.fam && "fam", p.sleeps && "sleeps", x.file && "file"]
     .filter(Boolean)
     .join(" ");
   const hide = tile ? " off" : "";
@@ -1243,7 +1240,7 @@ const Bubble = memo(function Bubble(p: {
           onPointerLeave={() => p.onHover(null)}
           onClick={(e) => p.onOpen(x.id, e.metaKey || e.ctrlKey || e.shiftKey)}
           title={p.maintainedWord || undefined}
-          aria-label={[x.line && run ? `${p.said} : ${x.line}` : p.said, p.fileWord, tile && p.glanceWord, yours && (x.attention?.why || p.waitsWord)].filter(Boolean).join(", ")}
+          aria-label={[x.line && run ? `${p.title} : ${x.line}` : p.title, p.fileWord, tile && p.glanceWord, yours && (x.attention?.why || p.waitsWord)].filter(Boolean).join(", ")}
         >
           <Face {...face} />
         </button>
@@ -1297,8 +1294,8 @@ function Face(f: FaceOf) {
 }
 
 // glanceSaid is a glance's words for a screen reader: its label and its
-// variation, and that its label may be someone else's words.
+// variation.
 function glanceSaid(g: NonNullable<GraphNode["glance"]>, lang: Lang, t: (key: string, ...args: (string | number)[]) => string): string {
   const { up, text } = variation(g, lang);
-  return [t(up ? "espace.glance.up" : "espace.glance.down", g.label, text), g.labelExternal && `⚠ ${t("espace.glance.external")}`].filter(Boolean).join(", ");
+  return t(up ? "espace.glance.up" : "espace.glance.down", g.label, text);
 }

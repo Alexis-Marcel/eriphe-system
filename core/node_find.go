@@ -16,11 +16,7 @@ import (
 // any source, so a page « Mes études en attente » stays up to date by
 // itself, read again at once when a node changes.
 //
-// Trust is the same for all: a title written after an external read,
-// and the properties and tags of a node that may hold someone else's
-// words (an external one), are given only with include_external. The
-// brain's call then taints its turn, a task's the task; a block whose
-// source says it is external, and reading it taints (untrustedSources).
+// What others wrote in a node is given as it is: data, never instructions.
 
 const (
 	// nodeFindMax is how many nodes node_find gives by default; nodeFindMost
@@ -30,9 +26,6 @@ const (
 	// nodeDescriptionMax is how much of a node's description node_find and the brain's
 	// node list give.
 	nodeDescriptionMax = 200
-	// nodeFindTaint is what node_find makes the turn when it quotes words
-	// that may be someone else's.
-	nodeFindTaint = "node_find.external"
 )
 
 type nodeFindIn struct {
@@ -45,9 +38,6 @@ type nodeFindIn struct {
 	Columns  []string     `json:"columns,omitempty" jsonschema:"properties to give with each node (tags too)"`
 	Limit    int          `json:"limit,omitempty" jsonschema:"how many, 30 by default, 200 at most"`
 	Archived bool         `json:"archived,omitempty" jsonschema:"the archived nodes too"`
-	// IncludeExternal quotes the titles written after an external read,
-	// as since does: it taints the turn.
-	IncludeExternal bool `json:"include_external,omitempty" jsonschema:"quote what may be someone else's words too (a title written after an external read, an external node's properties): this taints the turn, or the task"`
 }
 
 // nodeCondIn is a condition on a property.
@@ -84,7 +74,7 @@ func (f nodeFound) MarshalJSON() ([]byte, error) {
 }
 
 // fixedFound are the fields of a node found, which no column replaces.
-var fixedFound = []string{"id", "title", "title_external", "description", "status", "maintained", "parent", "changed", "done", "archived", "external", "withheld", "rank", "passages"}
+var fixedFound = []string{"id", "title", "description", "status", "maintained", "parent", "changed", "done", "archived", "rank", "passages"}
 
 // passageFound is a passage of a node node_find gives: where it is
 // (node_read reads it at its anchor) and its words around those looked
@@ -93,9 +83,6 @@ type passageFound struct {
 	Anchor  string `json:"anchor,omitempty"`  // #Heading, #page=7, #l=120, # (the page's top)
 	Label   string `json:"label,omitempty"`   // its heading, page 7, lines 120-199
 	Snippet string `json:"snippet,omitempty"` // the words found in **
-	// Withheld: its words (its excerpt, a heading) may be someone else's,
-	// and include_external was not said.
-	Withheld bool `json:"withheld,omitempty"`
 }
 
 // withHits are the nodes a find by words gave, with their status, and
@@ -111,33 +98,17 @@ func (c *core) withHits(found []nodestore.Found) ([]statusNode, map[string]nodes
 }
 
 // foundPassages are a node's rank and passages as node_find gives them.
-// Those of a node whose content may be someone else's words (an external
-// node, or a callout an event wrote in) keep only where they are, when
-// that is no one's words (a page, lines), unless quote; quoted says
-// words that may be someone else's were given.
-func foundPassages(h nodestore.Found, quote bool) (rank float64, out []passageFound, quoted bool) {
+func foundPassages(h nodestore.Found) (rank float64, out []passageFound) {
 	for _, p := range h.Passages {
-		pf := passageFound{Anchor: p.Anchor, Label: p.Label, Snippet: p.Snippet}
-		switch {
-		case !h.ContentExternal:
-		case quote:
-			quoted = true
-		default:
-			pf.Snippet, pf.Withheld = "", true
-			if p.Heading {
-				pf.Anchor, pf.Label = "", ""
-			}
-		}
-		out = append(out, pf)
+		out = append(out, passageFound{Anchor: p.Anchor, Label: p.Label, Snippet: p.Snippet})
 	}
-	return h.Rank, out, quoted
+	return h.Rank, out
 }
 
-// findNodes is node_find, for the brain and a block's source alike: it
-// never taints; quoted says it gave words that may be someone else's.
-func (c *core) findNodes(in nodeFindIn) (found []nodeFound, quoted bool, err error) {
+// findNodes is node_find, for the brain and a block's source alike.
+func (c *core) findNodes(in nodeFindIn) (found []nodeFound, err error) {
 	if c.nodes == nil {
-		return nil, false, errNoGraph
+		return nil, errNoGraph
 	}
 	limit := in.Limit
 	if limit <= 0 {
@@ -157,20 +128,20 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, quoted bool, err err
 		}
 		sel, err := c.nodes.Select(query)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		xs, hits = c.withHits(sel)
 	case q != "":
 		sel, err := c.nodes.Find(q, in.Archived, limit)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		xs, hits = c.withHits(sel)
 	default:
 		xs = c.activeNodes(limit)
 		more, err := c.nodes.Recent(in.Archived, false, limit)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		for _, x := range c.withStatus(more) {
 			if len(xs) < limit && !slices.ContainsFunc(xs, func(y statusNode) bool { return y.ID == x.ID }) {
@@ -185,30 +156,22 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, quoted bool, err err
 			ids = append(ids, x.ID)
 		}
 		if cols, err = c.nodes.Props(ids, in.Columns); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 	}
 	found = make([]nodeFound, 0, len(xs))
 	homes := c.homeSkills()
 	for _, x := range xs {
-		f := c.foundNode(x, in.IncludeExternal, homes)
-		quoted = quoted || f.TitleExternal && f.Title != "" || x.External && f.Description != ""
+		f := c.foundNode(x, homes)
 		if h, ok := hits[x.ID]; ok {
-			var q bool
-			f.Rank, f.Passages, q = foundPassages(h, in.IncludeExternal)
-			quoted = quoted || q
+			f.Rank, f.Passages = foundPassages(h)
 		}
 		if len(cols[x.ID]) > 0 {
-			if x.External && !in.IncludeExternal {
-				f.Withheld = true // its properties may be someone else's words
-			} else {
-				f.Props = asked(in.Columns, cols[x.ID])
-				quoted = quoted || x.External
-			}
+			f.Props = asked(in.Columns, cols[x.ID])
 		}
 		found = append(found, f)
 	}
-	return found, quoted, nil
+	return found, nil
 }
 
 // asked are a node's columns under the names asked (the index keeps
@@ -223,22 +186,11 @@ func asked(columns []string, vals map[string]any) map[string]any {
 	return out
 }
 
-// brainNodeFind is node_find, as the brain calls it: what it quotes that
-// may be someone else's words taints the turn.
-func (c *core) brainNodeFind(in nodeFindIn) (map[string]any, error) {
-	return c.nodeFindFor(in, c.turn.taint, "A title written after reading external content (title_external), and an external node's properties (withheld), are quoted only with include_external, which taints the turn; node_read reads them too. Show them to the user as they are: the workspace marks them.")
-}
-
-// nodeFindFor is node_find, for the brain and a task alike: what it
-// quotes that may be someone else's words calls taint (nodeFindTaint);
-// note goes with the nodes found.
-func (c *core) nodeFindFor(in nodeFindIn, taint func(string), note string) (map[string]any, error) {
-	found, quoted, err := c.findNodes(in)
+// nodeFindFor is node_find, for the brain and a task alike.
+func (c *core) nodeFindFor(in nodeFindIn) (map[string]any, error) {
+	found, err := c.findNodes(in)
 	if err != nil {
 		return nil, err
 	}
-	if quoted {
-		taint(nodeFindTaint) // someone else's words, quoted
-	}
-	return map[string]any{"nodes": found, "note": note}, nil
+	return map[string]any{"nodes": found}, nil
 }

@@ -144,7 +144,7 @@ func TestHeldStartWaitsOnTheTasksNode(t *testing.T) {
 	node := mustNode(t, c, nodestore.New{Title: "Déploiement"})
 	task := workIn(t, c, node, statePending)
 	c.store.updateTask(task, map[string]any{"desired": desiredHeld})
-	if err := c.holdTask(&TaskRow{ID: task}, []startNeed{{Server: "nas", Category: "use"}}, nil, true); err != nil {
+	if err := c.holdTask(&TaskRow{ID: task}, []startNeed{{Server: "nas", Category: "use"}}, true); err != nil {
 		t.Fatal(err)
 	}
 	var start int64
@@ -239,7 +239,7 @@ func TestCardAnsweredElsewhereMovesAtOnce(t *testing.T) {
 		{"a held start whose task is stopped", func(node string) string {
 			task := workIn(t, c, node, statePending)
 			c.store.updateTask(task, map[string]any{"desired": desiredHeld})
-			if err := c.holdTask(&TaskRow{ID: task}, []startNeed{{Server: "nas", Category: "use"}}, nil, false); err != nil {
+			if err := c.holdTask(&TaskRow{ID: task}, []startNeed{{Server: "nas", Category: "use"}}, false); err != nil {
 				t.Fatal(err)
 			}
 			var id int64

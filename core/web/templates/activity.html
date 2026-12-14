@@ -72,7 +72,6 @@
   <li class="happened happened-{{.Kind}}">
     <time class="mono small muted" datetime="{{iso .At}}">{{date .At}}</time>
     <span class="happened-text">{{if .Link}}<a href="{{.Link}}">{{.Summary}}</a>{{else}}{{.Summary}}{{end}}</span>
-    {{if .External}}<span class="tag tag-warn" title="{{t "happened.external.hint"}}">{{t "happened.external"}}</span>{{end}}
   </li>
 {{end}}
 </ol>
@@ -109,7 +108,7 @@
 {{if .Rules}}<section class="approve-group" id="rules" aria-labelledby="ap-rules">
   <h3 id="ap-rules">{{t "approve.rules"}} <span class="count">{{len .Rules}}</span></h3>
   <ul class="list">{{range .Rules}}
-  <li><div class="list-main">{{template "rule-line" .}}{{if .Tainted}}<span class="small"><span class="tag tag-no" title="{{.Tainted}}">{{t "notif.tainted"}}</span></span>{{end}}</div>
+  <li><div class="list-main">{{template "rule-line" .}}</div>
     <div class="actions">
       <button class="btn btn-primary sm" hx-post="/notify/rules/{{.ID}}/approve" hx-swap="none">{{template "i-check"}}{{t "rule.approve"}}</button>
       <button class="btn btn-ghost sm" hx-post="/notify/rules/{{.ID}}/reject" hx-swap="none">{{template "i-x"}}{{t "rule.reject"}}</button>
@@ -119,7 +118,7 @@
 {{if .Settings}}<section class="approve-group" id="settings" aria-labelledby="ap-settings">
   <h3 id="ap-settings">{{t "approve.settings"}} <span class="count">{{len .Settings}}</span></h3>
   <ul class="list">{{range .Settings}}
-  <li><div class="list-main"><span>{{t (printf "setting.name.%s" .Name)}} : <b>{{.Value}}</b></span>{{if .Why}}<span class="small muted">{{.Why}}</span>{{end}}{{if .Tainted}}<span class="small"><span class="tag tag-no" title="{{.Tainted}}">{{t "notif.tainted"}}</span></span>{{end}}</div>
+  <li><div class="list-main"><span>{{t (printf "setting.name.%s" .Name)}} : <b>{{.Value}}</b></span>{{if .Why}}<span class="small muted">{{.Why}}</span>{{end}}</div>
     <div class="actions">
       <button class="btn btn-primary sm" hx-post="/settings/proposals/{{.ID}}/approve" hx-swap="none">{{template "i-check"}}{{t "rule.approve"}}</button>
       <button class="btn btn-ghost sm" hx-post="/settings/proposals/{{.ID}}/reject" hx-swap="none">{{template "i-x"}}{{t "rule.reject"}}</button>

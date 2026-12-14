@@ -109,16 +109,7 @@ export function Card({ refText, surface }: { refText: string; surface: string })
   // subtitle: beside where it comes from, under Détails on its own page.
   const aside = p.kind === "calls" ? p.why : undefined;
   const why = aside ? undefined : p.why;
-  // Its origin quotes words that may be someone else's (fromExternal):
-  // shown as eriphe-core marked them, in the external amber.
-  const said = p.fromExternal ? (
-    <span className="a2-from-ext" title={t("espace.words.external")}>
-      {p.from}
-    </span>
-  ) : (
-    p.from
-  );
-  const from = p.from && (p.node ? <a href={`/espace?open=node-${p.node}`}>{said}</a> : said);
+  const from = p.from && (p.node ? <a href={`/espace?open=node-${p.node}`}>{p.from}</a> : p.from);
   const yes = yesWord(p, left);
   const raw = (p.fields ?? []).filter((f) => f.detail && f.raw);
   const details = Boolean(p.fields?.some((f) => f.detail) || (home && (aside || p.from || (pending && p.yes))));
@@ -128,13 +119,6 @@ export function Card({ refText, surface }: { refText: string; surface: string })
       <p className="a2-proposal-kicker" role={exec ? "status" : undefined}>
         <IconView name={icon} />
         {kicker}
-        {/* Drawn from external content: a small amber sign, no word; its
-            whole sentence on hover and for a screen reader. */}
-        {p.tainted && (
-          <span className="a2-taint" role="img" title={t("espace.a2.proposal.tainted")} aria-label={t("espace.a2.proposal.tainted")}>
-            <IconView name="warning" />
-          </span>
-        )}
       </p>
       <p className="a2-proposal-text">
         {p.text}

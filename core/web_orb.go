@@ -2,7 +2,6 @@ package main
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
@@ -34,9 +33,7 @@ import (
 // already (web/espace/src/orb).
 //
 // Eriphe's words beside a subject are plain text lines, cut here
-// (fewLines): never its Markdown, but the home's answer; marked when
-// written in a turn that read external content (markBrainMessage), never
-// replaced. The first run's messages and an error's raw text are never
+// (fewLines): never its Markdown, but the home's answer . The first run's messages and an error's raw text are never
 // sent.
 //
 // The event also carries what waits above the bar: the user's messages
@@ -85,13 +82,12 @@ type orbWork struct {
 // the home, an answer to the user of more than a line, whole, as Markdown
 // (Whole).
 type orbWords struct {
-	Seq      int    `json:"seq"`
-	Node     string `json:"node,omitempty"`
-	Text     string `json:"text"`
-	More     bool   `json:"more,omitempty"`
-	Full     string `json:"full,omitempty"` // with More: the whole answer, as Markdown
-	Whole    bool   `json:"whole,omitempty"`
-	External bool   `json:"external,omitempty"` // written in a turn that read external content
+	Seq   int    `json:"seq"`
+	Node  string `json:"node,omitempty"`
+	Text  string `json:"text"`
+	More  bool   `json:"more,omitempty"`
+	Full  string `json:"full,omitempty"` // with More: the whole answer, as Markdown
+	Whole bool   `json:"whole,omitempty"`
 }
 
 // orbFailed is a turn that could not answer: its error message's seq, and
@@ -202,22 +198,12 @@ func (s *Store) isUserAct(m Message) bool { return m.Role == roleEvent && m.User
 // home): what came of the user's Oui or Non on a card (userAct: what the
 // brain says of it answers them), an exception of a work cut in steps.
 // An event of a node names it first (nodeHead), and the turn that reads
-// it is about that node (nodesDelivered); taint is what its words make
-// that turn, with the node's title when it may be someone else's words.
+// it is about that node (nodesDelivered) .
 // Written delivered, its marks set, then handed to the brain: it is never
 // delivered before its marks.
-func (c *core) nodeEvent(node, text string, userAct bool, taint ...string) {
-	taint = slices.Clone(taint)
+func (c *core) nodeEvent(node, text string, userAct bool) {
 	if node != "" {
-		head, t := c.nodeHead(node)
-		text = head + " " + text
-		taint = append(taint, t)
-	}
-	var why []string
-	for _, t := range taint {
-		if t != "" && !slices.Contains(why, t) {
-			why = append(why, t)
-		}
+		text = c.nodeHead(node) + " " + text
 	}
 	res, err := c.store.db.Exec(`INSERT INTO messages (time, role, text, delivered, node, user_act) VALUES (?, ?, ?, 1, ?, ?)`,
 		time.Now().Unix(), roleEvent, text, node, userAct)
@@ -225,9 +211,6 @@ func (c *core) nodeEvent(node, text string, userAct bool, taint ...string) {
 		return
 	}
 	seq, _ := res.LastInsertId()
-	if len(why) > 0 {
-		c.store.setMsgTaint(int(seq), strings.Join(why, ", "))
-	}
 	c.store.undeliver(int(seq), int(seq))
 	c.ping()
 }
@@ -258,7 +241,6 @@ func (s *Store) orbWordsOf(msgs []Message) *orbWords {
 		}
 		parts = append(parts, strings.TrimSpace(m.Text))
 		w.Seq = m.Seq
-		w.External = w.External || strings.HasPrefix(s.msgTaint(m.Seq), "brain:")
 	}
 	text := strings.Join(parts, "\n\n")
 	if _, cut := ackLine(text); place == "" && cut {

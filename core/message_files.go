@@ -32,10 +32,6 @@ import (
 //     for the type the browser sent; a text only under a text's name;
 //   - every file is checked before the first is kept: one refused, none
 //     is, and the message is not sent;
-//   - the user's own file is theirs, as their message: its node is not
-//     external, its title trusted. A file that came from a source the user
-//     did not vouch for (external) makes an external node: reading it, or
-//     passing it to a tool, taints as reading any external node does;
 //   - its name is kept for its title only: no folders, no invisible
 //     characters, not too long.
 
@@ -170,10 +166,9 @@ func checkMessageFiles(files []*multipart.FileHeader) ([]incomingFile, error) {
 }
 
 // keepMessageFiles makes a file node of each file of a message said in
-// node ("" for the home): a part of that node, the user's own unless
-// external. On an error, the file nodes already made are archived, as
+// node ("" for the home): a part of that node, the user's own. On an error, the file nodes already made are archived, as
 // the user's (a node is never deleted).
-func (c *core) keepMessageFiles(files []incomingFile, node string, external bool) ([]MessageFile, error) {
+func (c *core) keepMessageFiles(files []incomingFile, node string) ([]MessageFile, error) {
 	if len(files) == 0 {
 		return nil, nil
 	}
@@ -194,8 +189,7 @@ func (c *core) keepMessageFiles(files []incomingFile, node string, external bool
 		title := c.nodes.FreeTitle(fileTitle(f.name, tr(lang, "file.untitled")))
 		d, err := c.nodes.CreateFile(nodestore.New{Title: title, Parent: node,
 			Description: fmt.Sprintf(tr(lang, "file.description.sent"), c.conf().User),
-			External:    external, TitleTrusted: !external,
-			OpenedBy: &nodefile.Origin{By: nodefile.OpenedUser, Node: node}, Author: byUser}, r, f.ext)
+			OpenedBy:    &nodefile.Origin{By: nodefile.OpenedUser, Node: node}, Author: byUser}, r, f.ext)
 		r.Close()
 		if err != nil {
 			log.Printf("message file %q: %v", f.name, err)
@@ -275,15 +269,10 @@ func (s *Store) withFiles(msgs []Message) error {
 }
 
 // fileLines are what the brain is told of a message's files: each file
-// node, to read with node_read. A file of an external source is not
-// named: its name may be someone else's words.
+// node, to read with node_read.
 func (c *core) fileLines(files []MessageFile) string {
 	var b strings.Builder
 	for _, f := range files {
-		if c.fileNodeExternal(f.Node) {
-			fmt.Fprintf(&b, "\n[fichier joint : nœud %s, extérieur, %s, %s — node_read le lit]", f.Node, f.Type, humanSize(f.Size))
-			continue
-		}
 		fmt.Fprintf(&b, "\n[fichier joint : nœud %s %q, %s, %s — node_read le lit]", f.Node, f.Name, f.Type, humanSize(f.Size))
 	}
 	return b.String()

@@ -50,7 +50,6 @@ func testIntentsCore(t *testing.T) (*core, *fakeClock) {
 			"haiku": {Runtime: "claude-code", Provider: "p", Use: "cheap"}},
 		Brain: &BrainConfig{}}
 	c := newCore(cfg, s)
-	c.setServerTrust("vault", true, trustByUser)
 	// A device that has gone offline: tasks wait for it.
 	s.registerDevice("nas", hashSecret("a"))
 	s.setDeviceStatus("nas", true, []byte(`{"runtimes":["claude-code"]}`))

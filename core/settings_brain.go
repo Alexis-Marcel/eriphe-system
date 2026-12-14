@@ -18,7 +18,7 @@ import (
 // the lines turned off, the delay before the next line, the daily cap, the
 // time zone and how much a channel is told. They were only in Settings; the
 // brain changes them the way it writes a rule: at once when the user asks
-// in this clean turn, otherwise only proposed, for the user to approve in
+// in this turn, otherwise only proposed, for the user to approve in
 // the workspace (À valider). A setting is kept in one place, the store's
 // key Settings reads; a proposal waits in setting_proposals until approved
 // (then applied and gone) or rejected.
@@ -49,7 +49,6 @@ type settingProposal struct {
 	Value     string
 	Why       string
 	SourceRef string
-	Tainted   string
 	Created   time.Time
 }
 
@@ -225,7 +224,7 @@ func (c *core) brainSetting(in settingIn) (map[string]any, error) {
 		c.applySetting(name, value)
 		return map[string]any{"applied": name, "value": value, "settings": c.currentSettings()}, nil
 	}
-	p := settingProposal{Name: name, Value: value, Why: why, SourceRef: strings.TrimSpace(in.SourceRef), Tainted: strings.Join(c.turnTaint(), ", ")}
+	p := settingProposal{Name: name, Value: value, Why: why, SourceRef: strings.TrimSpace(in.SourceRef)}
 	id, err := c.proposeSetting(p)
 	if err != nil {
 		return nil, err
@@ -246,8 +245,8 @@ func (c *core) proposeSetting(p settingProposal) (int64, error) {
 	if _, err := tx.Exec(`DELETE FROM setting_proposals WHERE name = ?`, p.Name); err != nil {
 		return 0, err
 	}
-	res, err := tx.Exec(`INSERT INTO setting_proposals (name, value, why, source_ref, tainted, created) VALUES (?, ?, ?, ?, ?, ?)`,
-		p.Name, p.Value, p.Why, p.SourceRef, p.Tainted, now)
+	res, err := tx.Exec(`INSERT INTO setting_proposals (name, value, why, source_ref, created) VALUES (?, ?, ?, ?, ?)`,
+		p.Name, p.Value, p.Why, p.SourceRef, now)
 	if err != nil {
 		return 0, err
 	}
@@ -260,7 +259,7 @@ func (c *core) proposeSetting(p settingProposal) (int64, error) {
 }
 
 func (c *core) settingProposals() ([]settingProposal, error) {
-	rows, err := c.store.db.Query(`SELECT id, name, value, why, source_ref, tainted, created FROM setting_proposals ORDER BY id`)
+	rows, err := c.store.db.Query(`SELECT id, name, value, why, source_ref, created FROM setting_proposals ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +268,7 @@ func (c *core) settingProposals() ([]settingProposal, error) {
 	for rows.Next() {
 		var p settingProposal
 		var created int64
-		if err := rows.Scan(&p.ID, &p.Name, &p.Value, &p.Why, &p.SourceRef, &p.Tainted, &created); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Value, &p.Why, &p.SourceRef, &created); err != nil {
 			return nil, err
 		}
 		p.Created = time.Unix(created, 0)

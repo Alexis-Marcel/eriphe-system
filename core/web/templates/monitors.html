@@ -91,7 +91,6 @@
   {{if or (eq .State "proposed") .Change}}
   <div class="notice">
     <p>{{if eq .State "proposed"}}{{t "monitors.proposedlead"}}{{else}}{{tf "monitors.changelead" .Change}}{{end}}</p>
-    {{if .Tainted}}<p class="small">{{tf "monitors.tainted" .Tainted}}</p>{{end}}
     <div class="form-actions">
       <button class="btn btn-primary sm" hx-post="/settings/monitors/{{.Name}}/approve">{{t "monitors.approve"}}</button>
       <button class="btn btn-ghost sm" hx-post="/settings/monitors/{{.Name}}/reject">{{t "monitors.reject"}}</button>
@@ -109,7 +108,7 @@
 <section class="panel" aria-labelledby="monitor-events-title">
   <h3 id="monitor-events-title">{{t "monitors.lastevents"}}</h3>
   {{if .Data.Events}}<ul class="plain-list">
-  {{range .Data.Events}}<li><span class="muted small">{{.When}}</span> <span class="mono small">{{.Kind}}</span>{{if .External}} <span class="tag" title="{{t "monitors.externalhint"}}">{{t "monitors.external"}}</span>{{end}}
+  {{range .Data.Events}}<li><span class="muted small">{{.When}}</span> <span class="mono small">{{.Kind}}</span>
     {{with .Words}}<span class="small">{{.}}</span>{{end}}</li>
   {{end}}</ul>
   {{else}}<p class="muted">{{t "monitors.noevents"}}</p>{{end}}

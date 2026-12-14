@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -87,8 +86,8 @@ func (c *core) brainNodeArchive(in nodeArchiveIn) (map[string]any, error) {
 	}
 	rawTops, _ := json.Marshal(tops)
 	rawEvery, _ := json.Marshal(every)
-	res, err := c.store.db.Exec(`INSERT INTO archive_proposals (nodes, every, why, tainted, created) VALUES (?, ?, ?, ?, ?)`,
-		string(rawTops), string(rawEvery), why, strings.Join(c.turnTaint(), ", "), time.Now().Unix())
+	res, err := c.store.db.Exec(`INSERT INTO archive_proposals (nodes, every, why, created) VALUES (?, ?, ?, ?)`,
+		string(rawTops), string(rawEvery), why, time.Now().Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -134,17 +133,17 @@ func (c *core) archiveSet(named []string) (tops, every []string, err error) {
 
 // archiveProposal is an archive card's proposal as kept.
 type archiveProposal struct {
-	ID                  int64
-	Nodes, Every        []string
-	Why, Tainted, State string
-	Result              string
+	ID           int64
+	Nodes, Every []string
+	Why, State   string
+	Result       string
 }
 
 func (c *core) archiveProposalOf(id int64) (archiveProposal, error) {
 	p := archiveProposal{ID: id}
 	var nodes, every string
-	err := c.store.db.QueryRow(`SELECT nodes, every, why, tainted, state, result FROM archive_proposals WHERE id = ?`, id).
-		Scan(&nodes, &every, &p.Why, &p.Tainted, &p.State, &p.Result)
+	err := c.store.db.QueryRow(`SELECT nodes, every, why, state, result FROM archive_proposals WHERE id = ?`, id).
+		Scan(&nodes, &every, &p.Why, &p.State, &p.Result)
 	if err != nil {
 		return p, err
 	}
@@ -162,7 +161,7 @@ func (c *core) archiveCard(p proposal) proposal {
 	if err != nil {
 		return p
 	}
-	p.Pending, p.Tainted, p.Why = x.State == startProposed, x.Tainted, x.Why
+	p.Pending, p.Why = x.State == startProposed, x.Why
 	switch x.State {
 	case startApproved:
 		p.Outcome = cardApproved
@@ -178,8 +177,7 @@ func (c *core) archiveCard(p proposal) proposal {
 	p.summary = func(lang string) []string {
 		var out []string
 		for _, id := range x.Nodes {
-			title, ext := c.titleOfNode(id)
-			line := markedWords(cmpOr(title, id), ext, lang)
+			line := shortWords(cmpOr(c.titleOfNode(id), id))
 			switch n := c.liveBelow(id, x.Every); {
 			case n == 1:
 				line += " · " + tr(lang, "card.archive.with1")

@@ -21,7 +21,7 @@ import (
 //     22:00–08:00 holds: there is always a quiet window.
 //
 // The brain writes a rule only when the user asked for it in this very
-// turn, a clean one; otherwise the rule is only proposed, and the user
+// turn; otherwise the rule is only proposed, and the user
 // approves it in Settings, where every rule is shown, edited and deleted.
 //
 // They are rules (rule_engine.go) on the event "notification": kept in the
@@ -141,7 +141,6 @@ type notifyRule struct {
 	State     string    `json:"state"`
 	Why       string    `json:"why,omitempty"`
 	SourceRef string    `json:"source_ref,omitempty"`
-	Tainted   string    `json:"tainted,omitempty"` // proposed in a turn that read this
 	By        string    `json:"by"`
 	Created   time.Time `json:"created"`
 }
@@ -243,7 +242,7 @@ func (r *notifyRule) check() error {
 }
 
 func (c *core) notifyRules(states ...string) ([]notifyRule, error) {
-	q := `SELECT id, spec, state, why, source_ref, tainted, by, created FROM rules WHERE source = ?`
+	q := `SELECT id, spec, state, why, source_ref, by, created FROM rules WHERE source = ?`
 	args := []any{sourceNotification}
 	if len(states) > 0 {
 		q += ` AND state IN (?` + strings.Repeat(", ?", len(states)-1) + `)`
@@ -261,7 +260,7 @@ func (c *core) notifyRules(states ...string) ([]notifyRule, error) {
 		var r notifyRule
 		var spec string
 		var created int64
-		if err := rows.Scan(&r.ID, &spec, &r.State, &r.Why, &r.SourceRef, &r.Tainted, &r.By, &created); err != nil {
+		if err := rows.Scan(&r.ID, &spec, &r.State, &r.Why, &r.SourceRef, &r.By, &created); err != nil {
 			return nil, err
 		}
 		var sp notifySpec
@@ -344,9 +343,9 @@ func insertNotifyRule(tx interface {
 	Exec(string, ...any) (sql.Result, error)
 }, r notifyRule, now int64) (int64, error) {
 	spec, _ := json.Marshal(r.spec())
-	res, err := tx.Exec(`INSERT INTO rules (name, source, spec, prompt, state, why, source_ref, tainted, by, created, updated, act)
-		VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)`, r.ruleName(), sourceNotification, string(spec), r.State, r.Why, r.SourceRef,
-		r.Tainted, r.By, now, now, r.act())
+	res, err := tx.Exec(`INSERT INTO rules (name, source, spec, prompt, state, why, source_ref, by, created, updated, act)
+		VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)`, r.ruleName(), sourceNotification, string(spec), r.State, r.Why, r.SourceRef,
+		r.By, now, now, r.act())
 	if err != nil {
 		return 0, err
 	}
@@ -466,8 +465,8 @@ func quietAt(rules []notifyRule, now time.Time) (notifyRule, bool) {
 }
 
 // Who may write a rule. The brain writes it only when the user asked in
-// this clean turn, in their own words about being told or not; otherwise,
-// or on a tainted turn, it is only proposed.
+// this turn, in their own words about being told or not; otherwise it is
+// only proposed.
 
 const ruleRequestWords = `pr[ée]vien|pr[ée]venir|notif|r[ée]veill|d[ée]rang|alerte|sonne|la nuit|nuits?\b|heures? calmes?|brief|rappel|interromp|ping|tais-toi|silence|plus de messages?|notify|wake|disturb|quiet hours|alert|remind|bother|interrupt`
 
@@ -478,16 +477,13 @@ func (c *core) ruleWrite(sourceRef string, scan scanResult) (state, why string, 
 	return c.askedWrite(sourceRef, scan, ruleRequest, "does not speak of being told")
 }
 
-// askedWrite is active when the user's message of this clean turn, cited,
+// askedWrite is active when the user's message of this turn, cited,
 // asks for it in words that match re; otherwise proposed, and why.
 func (c *core) askedWrite(sourceRef string, scan scanResult, re *regexp.Regexp, notAbout string) (state, why string, err error) {
 	if scan.Reject != "" {
 		return "", "", fmt.Errorf("refused: %s", scan.Reject)
 	}
-	if tainted := c.turnTaint(); len(tainted) > 0 {
-		return ruleProposed, "this turn read external content (" + strings.Join(tainted, ", ") + ")", nil
-	}
-	from, to, _, _ := c.turn.snapshot()
+	from, to := c.turn.span()
 	msg, owner := c.ownerMessage(sourceRef)
 	switch {
 	case !owner:

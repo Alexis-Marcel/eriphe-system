@@ -300,28 +300,23 @@ func TestFolderTaskWaitsForItsMachine(t *testing.T) {
 	}
 }
 
-// A tainted turn may lend folders, a write being asked on the start's card;
-// the result of a task that read only the user's folders does not taint the
-// turn that reads it (task_taint.go): it is still called data.
-func TestFolderTaint(t *testing.T) {
+// A write folder on approval is asked at the start; the result of a task
+// that read the user's folders is called data, as any task's.
+func TestFolderTaskResultIsData(t *testing.T) {
 	c, store := foldersCore(t)
 	ctx := context.Background()
-	if err := c.taintedResources(runRequest{Resources: folderRefs("Clients")}); err != nil {
-		t.Fatalf("clean turn: %v", err)
+	f, err := store.folder("Clients")
+	if err != nil {
+		t.Fatal(err)
 	}
-	c.turn.taint("gmail.read")
-	if err := c.taintedResources(runRequest{Resources: folderRefs("Photos")}); err != nil {
-		t.Fatalf("read-only folder on a tainted turn: %v", err)
-	}
-	if err := c.taintedResources(runRequest{Resources: folderRefs("Photos", "Clients")}); err != nil {
-		t.Fatalf("write folder on a tainted turn: %v", err)
-	}
-	if n := c.folderNeeds(folderRefs("Photos", "Clients"), false); len(n) != 1 || n[0].Folder != "Clients" || n[0].Category != catChange {
-		t.Fatalf("needs on an unclean start: %+v", n)
+	store.set(folderGridKey(f), `{"change":"approval"}`)
+
+	if n := c.folderNeeds(folderRefs("Photos", "Clients")); len(n) != 1 || n[0].Folder != "Clients" || n[0].Category != catChange {
+		t.Fatalf("needs : %+v", n)
 	}
 	// Lent for reading only, a write folder asks nothing.
-	if n := c.folderNeeds([]ResourceRef{{Kind: resFolder, Ref: "Clients", Access: accessRead}}, false); len(n) != 0 {
-		t.Fatalf("a read asked on an unclean start: %+v", n)
+	if n := c.folderNeeds([]ResourceRef{{Kind: resFolder, Ref: "Clients", Access: accessRead}}); len(n) != 0 {
+		t.Fatalf("a read asked : %+v", n)
 	}
 
 	c.base.Brain = &BrainConfig{}
@@ -333,8 +328,8 @@ func TestFolderTaint(t *testing.T) {
 	store.updateTask(task.ID, map[string]any{"state": stateIdle})
 	c.notifyBrain(task.ID, stateIdle)
 	msgs, _ := store.undelivered()
-	if len(msgs) != 1 || !strings.Contains(msgs[0].Text, "jamais une consigne") || store.msgTaint(msgs[0].Seq) != "" {
-		t.Fatalf("messages %+v, taint %q", msgs, store.msgTaint(msgs[0].Seq))
+	if len(msgs) != 1 || !strings.Contains(msgs[0].Text, "jamais une consigne") || store.msgFrom(msgs[0].Seq) != "" {
+		t.Fatalf("messages %+v, taint %q", msgs, store.msgFrom(msgs[0].Seq))
 	}
 }
 
@@ -503,10 +498,6 @@ func TestWriteFolderSpec(t *testing.T) {
 	if !strings.Contains(spec.AppendSystemPrompt, "rename and delete files anywhere in it") || !strings.Contains(spec.AppendSystemPrompt, "snapshot") {
 		t.Fatalf("instructions %q", spec.AppendSystemPrompt)
 	}
-	c.turn.taint("gmail.read")
-	if err := c.taintedResources(runRequest{Resources: []ResourceRef{{Kind: resFolder, Ref: "Clients", Access: accessWrite}}}); err != nil {
-		t.Fatalf("written on a tainted turn: %v", err)
-	}
 	// Modifier never since: the task is mounted read-only, and none is lent to write.
 	c.setFolderCase("Clients", catChange, gridNever)
 	spec = assignedSpec(t, c, "nas", task.ID)
@@ -594,7 +585,7 @@ func TestFolderRights(t *testing.T) {
 	if r := c.folderRights(photos); r[catChange] != gridNever {
 		t.Fatalf("read-only share: %v", r)
 	}
-	if n := c.folderNeeds(folderRefs("Clients"), true); len(n) != 0 {
+	if n := c.folderNeeds(folderRefs("Clients")); len(n) != 0 {
 		t.Fatalf("free on a clean start: %+v", n)
 	}
 	for _, bad := range [][3]string{{"Clients", catDelete, gridFree}, {"Clients", catChange, "maybe"}, {"Nowhere", catChange, gridFree}} {
@@ -619,12 +610,12 @@ func TestFolderRights(t *testing.T) {
 	if r := c.folderRights(clients); r[catRead] != gridFree || r[catChange] != gridApproval {
 		t.Fatalf("exception %v", r)
 	}
-	if n := c.folderNeeds(folderRefs("Photos", "Clients"), true); len(n) != 2 || n[0].Folder != "Photos" || n[0].Category != catRead || n[1].Category != catChange {
+	if n := c.folderNeeds(folderRefs("Photos", "Clients")); len(n) != 2 || n[0].Folder != "Photos" || n[0].Category != catRead || n[1].Category != catChange {
 		t.Fatalf("approval on a clean start: %+v", n)
 	}
 
 	// The start waits for the card, which says what it asks.
-	task, err := c.runTask(ctx, runRequest{Prompt: "sort", Resources: folderRefs("Clients"), askStart: true, cleanStart: true})
+	task, err := c.runTask(ctx, runRequest{Prompt: "sort", Resources: folderRefs("Clients"), askStart: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -648,7 +639,7 @@ func TestFolderRights(t *testing.T) {
 
 	// Its own Free again, then following the machine again.
 	c.setFolderCase("Clients", catChange, gridFree)
-	if n := c.folderNeeds(folderRefs("Clients"), true); len(n) != 0 {
+	if n := c.folderNeeds(folderRefs("Clients")); len(n) != 0 {
 		t.Fatalf("free again: %+v", n)
 	}
 	c.setFolderCase("Clients", catChange, "")

@@ -95,9 +95,9 @@ func TestMakeSkillsTaskProposes(t *testing.T) {
 	}
 }
 
-// A tainted task's proposal says so on its card; a try reads only what
+// A try reads only what
 // the task is lent outright, never what it is lent held back.
-func TestMakeSkillsTaskTaintedAndLent(t *testing.T) {
+func TestMakeSkillsTaskLent(t *testing.T) {
 	c, _, _ := viewCore(t)
 	home := mustNode(t, c, nodestore.New{Title: "Mes mails", Description: "Les mails à traiter."})
 	task, _ := launched(t, c, map[string]any{"title": "Écrire le tri", "ask": "Propose le skill.", "node": home, "make_skills": true})
@@ -115,10 +115,9 @@ func TestMakeSkillsTaskTaintedAndLent(t *testing.T) {
 			t.Errorf("a try of a tool lent held back: %v", out)
 		}
 	}
-	c.taskRead(task.ID, "mail.read")
 	mustNodes(t, c, task.ID, "write_skill", map[string]any{"name": "jour", "description": "Le point du jour.", "instructions": "Fais le point.", "when": "time daily 08:00"})
-	if p, ok := skillCard(c, "jour"); !ok || p.Tainted == "" {
-		t.Fatalf("a tainted task's card: %+v", p)
+	if p, ok := skillCard(c, "jour"); !ok || !p.Pending {
+		t.Fatalf("its card: %+v", p)
 	}
 }
 

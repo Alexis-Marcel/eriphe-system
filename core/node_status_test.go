@@ -238,7 +238,7 @@ func TestNodeFindAgreesWithGraph(t *testing.T) {
 			t.Errorf("graph: %s is %s, want %s", id, graph[id], s)
 		}
 	}
-	out, err := c.brainNodeFind(nodeFindIn{})
+	out, err := c.nodeFindFor(nodeFindIn{})
 	if err != nil {
 		t.Fatal(err)
 	}

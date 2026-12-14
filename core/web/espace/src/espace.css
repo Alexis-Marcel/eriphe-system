@@ -450,10 +450,6 @@ button, input, select, textarea { font: inherit; }
 .a2-proposal-why { margin: 0; font-size: var(--fs-body); color: var(--fg2); }
 .a2-proposal-from, .a2-proposal-yes { margin: 0; font-size: var(--fs-small); color: var(--fg3); }
 .a2-proposal-from a { color: inherit; }
-/* A card drawn from external content: a small amber sign beside its
-   kicker, its sentence on hover. */
-.a2-taint { display: inline-grid; place-items: center; margin-left: auto; color: color-mix(in oklab, var(--warn) 80%, var(--fg3)); cursor: help; }
-.a2-taint .a2-icon { width: 13px; height: 13px; }
 .a2-proposal-fields { margin: 4px 0 0; display: grid; gap: 2px; font-size: var(--fs-small); }
 .a2-proposal-fields > div { display: grid; grid-template-columns: minmax(80px, auto) 1fr; gap: 8px; }
 .a2-proposal-fields dt { color: var(--fg3); }
@@ -684,15 +680,6 @@ button, input, select, textarea { font: inherit; }
    faint grey, AA on the ground in both themes (contrast.test.ts). */
 .gr-node.done .gr-label b { color: var(--fg3); }
 .gr-node.d1 .gr-label b, .gr-node.d2 .gr-label b { font-size: 12.5px; font-weight: 500; }
-/* A title written after an external read: shown as it is, in the external
-   amber, with a small ⚠ whose words say why (graph/Title.tsx), in a page,
-   the list, the bar; in the graph, a bubble's title is drawn as any other
-   (one sign per meaning: its page says « extérieur »). */
-.title-ext { color: var(--warn-text); }
-.ext-mark { display: inline-block; margin-left: 0.3em; font-size: 0.8em; font-weight: 600; color: var(--warn); cursor: help; text-shadow: none; }
-.title-ext { display: inline-flex; align-items: baseline; max-width: 100%; min-width: 0; vertical-align: bottom; }
-.title-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.title-ext .ext-mark { flex: none; }
 .gr-label em { font-style: normal; font-size: 12px; color: var(--fg2); }
 .gr-label em.runs { color: var(--run); }
 /* A node that waits, out of view: a mark at the screen's edge, toward it. */
@@ -736,7 +723,6 @@ button, input, select, textarea { font: inherit; }
 .pg-title h2 { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; margin: 0; font-size: var(--fs-title); font-weight: 600; letter-spacing: -0.018em; line-height: var(--lh-tight); }
 .pg-title h2 > * { flex: none; }
 .pg-title h2 > .pg-title-tx { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pg-title-tx > .title-ext { display: flex; }
 .pg-when { margin-left: auto; font-size: var(--fs-small); color: var(--fg3); white-space: nowrap; }
 /* A permanent subject: a small sign beside its title. */
 /* A node the user did not ask for (a skill or an event opened it): a
@@ -851,8 +837,6 @@ button, input, select, textarea { font: inherit; }
 .pg-prop dd { margin: 0; color: var(--fg2); overflow-wrap: anywhere; }
 .pg-doc { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
 .pg-doc .a2-markdown > :first-child { margin-top: 0; }
-/* A block someone else's words reached (.ext) looks like any other: the
-   page's head says it once, by its ⚠; nothing inside repeats it. */
 .pg-empty { margin: 0; color: var(--fg3); }
 /* The .md tab: the editor (CodeMirror's, in a shadow root: its look is
    page/Editor.tsx's, on these variables), its bar, and a conflict with the
@@ -1001,7 +985,6 @@ a.notice-text:hover { text-decoration: underline; }
 .orb-link { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; white-space: nowrap; }
 .orb-answer { max-height: min(40vh, 320px); overflow-y: auto; overflow-wrap: anywhere; }
 .orb-answer .a2-markdown { font-size: 14px; }
-.orb-ext { display: inline-block; width: 6px; height: 6px; margin-left: 6px; vertical-align: middle; border-radius: 50%; background: var(--warn-text); }
 .orb-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: -2px -4px 0 0; border: 0; border-radius: 50%; background: none; color: var(--fg3); font: inherit; font-size: 11px; cursor: pointer; }
 .orb-x:hover, .orb-x:focus-visible { color: var(--fg); background: var(--fill); }
 @media (pointer: coarse) { .orb-x { width: 32px; height: 32px; font-size: 13px; } }
@@ -1073,7 +1056,6 @@ a.notice-text:hover { text-decoration: underline; }
 .a2-read-more h5 { margin: 0; font-size: var(--fs-tiny); font-weight: 500; color: var(--fg3); }
 .a2-read-more pre { margin: 0; padding: 8px 10px; max-height: 220px; overflow: auto; border-radius: 8px; background: var(--fill); font-family: var(--mono); font-size: var(--fs-tiny); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg2); }
 .a2-openfail { color: var(--hot-text); }
-.a2-wiki.ext, .a2-from-ext { color: var(--warn-text); }
 
 /* --- A page's opening, items that propose, batches -------------------------
    A page's text opens with what matters (the prompt: « commence par ce qui
@@ -1090,9 +1072,9 @@ a.notice-text:hover { text-decoration: underline; }
 .a2-inline-no:hover { background: var(--fill); color: var(--fg); }
 li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 @media (hover: none) { .a2-inline-no { opacity: 1; } }
-.a2-inline-ext { display: inline-grid; place-items: center; color: var(--warn-text); }
+.a2-inline-ext { display: inline-grid; place-items: center; color: var(--warn-text); } /* an agenda's invitation */
 .a2-inline-ext .a2-icon { width: 13px; height: 13px; }
-.a2-ev-ext { display: inline; margin-right: var(--sp-1); vertical-align: -0.1em; } /* the page's head says it */
+.a2-ev-ext { display: inline; margin-right: var(--sp-1); vertical-align: -0.1em; }
 /* A narrow page (a phone, a page made small): the Oui alone, its words in its tooltip. */
 .pg-doc { container-type: inline-size; }
 @container (max-width: 560px) {

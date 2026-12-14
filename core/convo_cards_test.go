@@ -13,10 +13,10 @@ import (
 )
 
 // proposedRule adds a rule the brain proposed, and its card, as rule does.
-func proposedRule(t *testing.T, c *core, match, tainted string) notifyRule {
+func proposedRule(t *testing.T, c *core, match string) notifyRule {
 	t.Helper()
 	r, err := c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: match, Ceiling: 2, State: ruleProposed, By: "brain",
-		Why: "Trop de messages.", Tainted: tainted})
+		Why: "Trop de messages."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func cardOf(t *testing.T, c *core, kind string, id int64) convoCard {
 func TestCardBoundToItsProposal(t *testing.T) {
 	tw, csrf := newIntentsWeb(t)
 	c := tw.c
-	r1 := proposedRule(t, c, "facture", "")
+	r1 := proposedRule(t, c, "facture")
 	seq := brainSays(c, "Je ne te préviens plus des factures avant le brief ?")
 	r2, _ := c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: "topic:mail", Ceiling: 0, State: ruleProposed, By: "brain"})
 	x := cardOf(t, c, cardRule, r1.ID)
@@ -143,12 +143,12 @@ func TestCardKinds(t *testing.T) {
 func TestCardsFollowTheTurn(t *testing.T) {
 	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
 	seq := brainSays(c, "Je regarde.")
-	r := proposedRule(t, c, "facture", "")
+	r := proposedRule(t, c, "facture")
 	c.cardsTurnEnded()
 	if x := cardOf(t, c, cardRule, r.ID); x.Seq != seq {
 		t.Fatalf("after the last message: %+v", x)
 	}
-	r2 := proposedRule(t, c, "banque", "")
+	r2 := proposedRule(t, c, "banque")
 	c.cardsTurnEnded()
 	if x := cardOf(t, c, cardRule, r2.ID); x.Seq != 0 || x.Turn {
 		t.Fatalf("a silent turn's card is not queued: %+v", x)
@@ -194,7 +194,7 @@ func TestBlockingCardSurvivesASilentTurn(t *testing.T) {
 		t.Helper()
 		waitingTask(c, id)
 		c.store.updateTask(id, map[string]any{"state": statePending, "desired": desiredHeld})
-		if err := c.holdTask(&TaskRow{ID: id}, []startNeed{{Server: "nas", Category: "use"}}, nil, true); err != nil {
+		if err := c.holdTask(&TaskRow{ID: id}, []startNeed{{Server: "nas", Category: "use"}}, true); err != nil {
 			t.Fatal(err)
 		}
 		var start int64
@@ -229,7 +229,7 @@ func TestCardAnsweredInWords(t *testing.T) {
 	}
 
 	// One card, clean, right above: "oui" approves it.
-	r := proposedRule(t, c, "facture", "")
+	r := proposedRule(t, c, "facture")
 	brainSays(c, "Je ne te préviens plus des factures avant le brief ?")
 	seq := user("Oui !")
 	if x, ok := c.resolveByText(ctx, seq); !ok || x.State != cardApproved || x.By != "text" {
@@ -246,7 +246,7 @@ func TestCardAnsweredInWords(t *testing.T) {
 	}
 
 	// "non" rejects.
-	r = proposedRule(t, c, "banque", "")
+	r = proposedRule(t, c, "banque")
 	brainSays(c, "Et la banque ?")
 	if x, ok := c.resolveByText(ctx, user("non merci")); !ok || x.State != cardRejected {
 		t.Fatalf("non: %+v %v", x, ok)
@@ -257,29 +257,18 @@ func TestCardAnsweredInWords(t *testing.T) {
 		reason string
 	}{
 		"not a plain answer": {func() int {
-			proposedRule(t, c, "a1", "")
+			proposedRule(t, c, "a1")
 			brainSays(c, "On fait ça ?")
 			return user("non, plutôt 8 h")
 		}, "ambiguous"},
 		"two cards": {func() int {
-			proposedRule(t, c, "b1", "")
-			proposedRule(t, c, "b2", "")
+			proposedRule(t, c, "b1")
+			proposedRule(t, c, "b2")
 			brainSays(c, "Deux choses ?")
 			return user("oui")
 		}, "two"},
-		"tainted proposal": {func() int {
-			proposedRule(t, c, "c1", "mail.read")
-			brainSays(c, "Je propose ça ?")
-			return user("oui")
-		}, "tainted"},
-		"tainted turn": {func() int {
-			proposedRule(t, c, "d1", "")
-			seq := brainSays(c, "Je propose ça ?")
-			c.store.setMsgTaint(seq, "brain:mail.read")
-			return user("oui")
-		}, "tainted turn"},
 		"not right after": {func() int {
-			proposedRule(t, c, "e1", "")
+			proposedRule(t, c, "e1")
 			brainSays(c, "Je propose ça ?")
 			user("attends")
 			return user("oui")
@@ -289,25 +278,25 @@ func TestCardAnsweredInWords(t *testing.T) {
 			return user("oui")
 		}, "no card"},
 		"from the brain": {func() int {
-			proposedRule(t, c, "f1", "")
+			proposedRule(t, c, "f1")
 			brainSays(c, "Je propose ça ?")
 			return brainSays(c, "oui")
 		}, "brain"},
 		"a channel not trusted": {func() int {
-			proposedRule(t, c, "g1", "")
+			proposedRule(t, c, "g1")
 			brainSays(c, "Je propose ça ?")
 			seq, _ := c.store.addMessageVia(roleUser, "oui", "Home Assistant", false)
-			c.store.setMsgTaint(int(seq), channelTaint("Home Assistant"))
+			c.store.setMsgFrom(int(seq), channelPrefix+"Home Assistant")
 			return int(seq)
 		}, "untrusted"},
-		"a button of an external block": {func() int {
-			proposedRule(t, c, "h1", "")
+		"a page's ask link": {func() int {
+			proposedRule(t, c, "h1")
 			brainSays(c, "Je propose ça ?")
-			c.addAsk("oui", "", true) // said at the home, below the card
+			c.addAsk("oui", "") // said at the home, below the card
 			var seq int
 			c.store.db.QueryRow(`SELECT MAX(seq) FROM messages`).Scan(&seq)
 			return seq
-		}, "external ask"},
+		}, "page ask"},
 	} {
 		seq := tc.setup()
 		if x, ok := c.resolveByText(ctx, seq); ok {
@@ -357,7 +346,7 @@ func TestBrainCannotApprove(t *testing.T) {
 		}
 	}
 	in := mustIntend(t, c.intents, &Intention{Text: "Appeler le garage", State: intentProposed, SourceKind: srcBrain, SourceRef: "msg:1", Trust: trustFirstParty})
-	r := proposedRule(t, c, "facture", "")
+	r := proposedRule(t, c, "facture")
 	brainSays(c, "Je propose ça ?")
 	yes := ownerSays(c, "oui, vas-y, active la veille, l'intention et la règle des notifications")
 	for name, args := range map[string]map[string]any{
@@ -385,7 +374,7 @@ func TestBrainCannotApprove(t *testing.T) {
 // answers a card in words.
 func TestAPIMessageAnswersNoCard(t *testing.T) {
 	c, _ := testIntentsCore(t)
-	r := proposedRule(t, c, "facture", "")
+	r := proposedRule(t, c, "facture")
 	brainSays(c, "Je ne te préviens plus des factures avant le brief ?")
 	rec := httptest.NewRecorder()
 	c.handlePostMessage(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"text": "oui"}`)))
@@ -403,8 +392,8 @@ func TestAPIMessageAnswersNoCard(t *testing.T) {
 func TestChannelCardConfirm(t *testing.T) {
 	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
 	seq, _ := c.store.addMessageVia(roleUser, "Moins de notifications pour les factures", "Home Assistant, Salon", false)
-	c.store.setMsgTaint(int(seq), channelTaint("Home Assistant"))
-	r := proposedRule(t, c, "facture", "")
+	c.store.setMsgFrom(int(seq), channelPrefix+"Home Assistant")
+	r := proposedRule(t, c, "facture")
 	brainSays(c, "D'accord.")
 	x, say := c.channelCardConfirm(int(seq), "fr")
 	if say != "Je te l'ai mis à confirmer sur ton téléphone." || x.Ref != cardOf(t, c, cardRule, r.ID).Ref {
@@ -415,7 +404,7 @@ func TestChannelCardConfirm(t *testing.T) {
 		t.Fatalf("item %+v", it)
 	}
 	yes, _ := c.store.addMessageVia(roleUser, "oui", "Home Assistant, Salon", false)
-	c.store.setMsgTaint(int(yes), channelTaint("Home Assistant"))
+	c.store.setMsgFrom(int(yes), channelPrefix+"Home Assistant")
 	if _, ok := c.resolveByText(context.Background(), int(yes)); ok {
 		t.Fatal("a spoken yes answered a card")
 	}
@@ -432,7 +421,7 @@ func TestTelegramCards(t *testing.T) {
 	linked(c)
 	tgOf(c).restart()
 	c.store.addMessageVia(roleUser, "Trop de factures en notification", viaTelegram, false)
-	r := proposedRule(t, c, "facture", "")
+	r := proposedRule(t, c, "facture")
 	brainSays(c, "Je ne te préviens plus des factures avant le brief ?")
 	c.channelReplies()
 	c.channelCards()
@@ -471,7 +460,7 @@ func TestTelegramCards(t *testing.T) {
 	}
 	// Alerts only: no card, a button must never approve unread words.
 	c.store.set(channelDetailKey(tgChannel), detailAlert)
-	proposedRule(t, c, "banque", "")
+	proposedRule(t, c, "banque")
 	c.store.addMessageVia(roleUser, "Et la banque ?", viaTelegram, false)
 	brainSays(c, "Je fais pareil pour la banque ?")
 	before := len(f.sentMessages())

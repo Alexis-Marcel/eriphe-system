@@ -17,9 +17,7 @@ import (
 // Before #830, the files of a message were kept apart, in
 // <data>/attachments/ and core.db's attachments table, in no backup.
 // Each is copied once into a file node, as a message's file is made today
-// (message_files.go): a part of the message's node, its origin the user,
-// external when the message came through a channel the user did not
-// trust. The message is given its file node (message_files), so the
+// (message_files.go): a part of the message's node, its origin the user. The message is given its file node (message_files), so the
 // conversation names it. Nothing is deleted: the folder and the table are
 // left as they are, read no more; a file the nodes' files refuse stays
 // there, and the log says so. This is the only code that reads them.
@@ -113,7 +111,6 @@ func (c *core) convertAttachment(id, name, node string, seq int, messageKnown bo
 			node = "" // its node is gone or archived: the file stands alone
 		}
 	}
-	external := messageKnown && c.fromUntrusted(seq)
 	r, err := os.Open(path)
 	if err != nil {
 		return MessageFile{}, err
@@ -122,8 +119,7 @@ func (c *core) convertAttachment(id, name, node string, seq int, messageKnown bo
 	lang := c.userLang()
 	d, err := c.nodes.CreateFile(nodestore.New{Title: c.nodes.FreeTitle(fileTitle(name, tr(lang, "file.untitled"))), Parent: node,
 		Description: fmt.Sprintf(tr(lang, "file.description.sent"), c.conf().User),
-		External:    external, TitleTrusted: !external,
-		OpenedBy: &nodefile.Origin{By: nodefile.OpenedUser, Node: node, Msg: seq}, Author: byUser}, r, ext)
+		OpenedBy:    &nodefile.Origin{By: nodefile.OpenedUser, Node: node, Msg: seq}, Author: byUser}, r, ext)
 	if err != nil {
 		return MessageFile{}, err
 	}

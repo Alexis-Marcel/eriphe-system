@@ -44,7 +44,7 @@ var outcomeMakers = map[string]func(t *testing.T) (*core, string){
 		c, node := outcomeCore(t)
 		task := workIn(t, c, node, statePending)
 		c.store.updateTask(task, map[string]any{"desired": desiredHeld})
-		if err := c.holdTask(&TaskRow{ID: task}, []startNeed{{Server: "nas", Category: "use"}}, nil, false); err != nil {
+		if err := c.holdTask(&TaskRow{ID: task}, []startNeed{{Server: "nas", Category: "use"}}, false); err != nil {
 			t.Fatal(err)
 		}
 		var id int64
@@ -165,7 +165,7 @@ func TestEveryCardKindTellsItsOutcome(t *testing.T) {
 // what came of it; no event besides.
 func TestOutcomeToldWithAPlainYes(t *testing.T) {
 	c, _ := netCore(t, "Tu peux régler ça ?", "")
-	r := proposedRule(t, c, "banque", "")
+	r := proposedRule(t, c, "banque")
 	ref := proposalRef(cardRule, r.ID)
 	seq, _ := c.store.addMessage(roleBrain, "Je te propose une règle pour la banque.", true)
 	c.attachTurnCards(int(seq))

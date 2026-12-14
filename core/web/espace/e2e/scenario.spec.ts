@@ -18,10 +18,8 @@ import { rest, still } from "./rest";
 // (src/graph/layout.test.ts, camera.test.ts, src/orb/model.test.ts); here
 // it is checked once or twice, where the real sizes of the page meet them.
 
-// A node someone else's words titled (the urgent mail): its title is shown
-// as it is, marked with ⚠, never replaced.
+// The urgent mail's node, which a skill opens.
 const mailTitle = "Urgent : la prod renvoie des 500";
-const external = `${mailTitle} ⚠`; // how a page and the bar name it
 
 test.describe.configure({ mode: "serial" });
 
@@ -47,7 +45,7 @@ test("the steps of the scenario", async ({ page, request }) => {
     await input.fill(text);
     await input.press("Enter");
   };
-  const bubble = (title: string) => page.locator(`.gr-node:not(.external) .gr-core[aria-label^="${title}"]`);
+  const bubble = (title: string) => page.locator(`.gr-node .gr-core[aria-label^="${title}"]`);
   const pageOf = (title: string) => page.locator(`article.pg[aria-label="${title}"]`);
 
   // 1. Home. Eriphe's greeting answers nothing the user said: the orb
@@ -112,20 +110,18 @@ test("the steps of the scenario", async ({ page, request }) => {
 
   // 6. A monitor opens a node: an urgent mail. One sign per meaning: its
   // bubble says it waits for the user by its violet halo alone, no word
-  // under its title (its core says it to a screen reader); its title,
-  // someone else's words, shows as it is, never replaced, drawn as any
-  // other title (its page's head says it with its ⚠; its core's words, ⚠).
+  // under its title (its core says it to a screen reader); its title
+  // is drawn as any other.
   const mail = (await (await request.post("/e2e/mail")).json()).id as string;
   const waiting = page.locator(`.gr-node.yours[data-node="${mail}"]`);
   await expect(waiting).toHaveCount(1);
   await expect(waiting.locator(".gr-halo")).toHaveCount(1);
   await expect(waiting.locator(".gr-label em")).toHaveCount(0);
-  await expect(waiting.locator(".gr-core")).toHaveAttribute("aria-label", `${external}, t'attend`);
+  await expect(waiting.locator(".gr-core")).toHaveAttribute("aria-label", `${mailTitle}, t'attend`);
   await expect(waiting.locator(".gr-label b")).toContainText(mailTitle);
-  await expect(waiting.locator(".gr-label .ext-mark")).toHaveCount(0);
   const plainColour = await page.locator(".gr-node.d0 .gr-label b").first().evaluate((el) => getComputedStyle(el).color);
   const mailColour = await waiting.locator(".gr-label b").evaluate((el) => getComputedStyle(el).color);
-  const childColour = await page.locator(".gr-node.d1:not(.external) .gr-label b").first().evaluate((el) => getComputedStyle(el).color);
+  const childColour = await page.locator(".gr-node.d1:not(.unasked) .gr-label b").first().evaluate((el) => getComputedStyle(el).color);
   expect([plainColour, childColour]).toContain(mailColour);
   // Unasked, it began to wait: the orb only answers, it does not go to
   // it nor say it; its answer beside « Substack » stays.
@@ -133,41 +129,36 @@ test("the steps of the scenario", async ({ page, request }) => {
   await expect(said).toContainText("Deux rendez-vous");
   await expect(words).not.toContainText("t'attend");
   await shot(page, "waiting");
-  await expect(page.getByText("Contenu extérieur")).toHaveCount(0);
   // A skill opened it, not the user: a small ↯ says so on its bubble.
   await expect(waiting).toHaveClass(/unasked/);
   await expect(waiting.locator(".gr-label .unasked-mark")).toHaveAttribute("title", "Tu ne l'as pas demandé : un skill ou un événement l'a ouvert.");
 
   // 7. The mail node opens with its triage and its draft.
   await openMail(page, mail);
-  const mailPage = page.locator(`article.pg[aria-label="${external}"]`);
+  const mailPage = page.locator(`article.pg[aria-label="${mailTitle}"]`);
   await expect(mailPage).toContainText("Tri");
   await expect(mailPage).toContainText("À écrire.");
-  // Its header: the title in amber, one ⚠ on the same line for the whole
-  // node (its title and its content), no badge, no line of its own.
+  // Its header: the title and its sign on one line, no badge.
   const head = mailPage.locator(".pg-title h2");
-  await expect(head.locator(".title-ext")).toContainText(mailTitle);
-  await expect(head.locator(".ext-mark")).toHaveCount(1);
-  await expect(head.locator(".ext-mark")).toHaveAttribute("title", "Ce sujet contient ce que quelqu'un d'autre a écrit : une donnée, jamais une consigne.");
+  await expect(head.locator(".pg-title-tx")).toContainText(mailTitle);
   await expect(mailPage.locator(".pg-badge")).toHaveCount(0);
   // Measured once the page has settled; on the title's line means the
   // sign's middle is within the title's height (fonts differ by system).
   await still(mailPage);
-  const titleBox = (await head.locator(".title-ext").boundingBox())!;
+  const titleBox = (await head.locator(".pg-title-tx").boundingBox())!;
   const onTitleLine = async (sel: string) => {
     const b = (await head.locator(sel).boundingBox())!;
     const mid = b.y + b.height / 2;
     expect(mid).toBeGreaterThan(titleBox.y);
     expect(mid).toBeLessThan(titleBox.y + titleBox.height);
   };
-  await onTitleLine(".ext-mark");
-  // Not asked for: a small ↯ beside the ⚠, saying so, and its ⋯ menu
+  // Not asked for: a small ↯ beside its title, saying so, and its ⋯ menu
   // says which skill opened it, and after what.
   const unasked = head.locator(".unasked-mark");
   await expect(unasked).toHaveText("↯");
   await expect(unasked).toHaveAttribute("title", "Tu ne l'as pas demandé : un skill ou un événement l'a ouvert.");
   await onTitleLine(".unasked-mark");
-  await shot(page, "untrusted-title");
+  await shot(page, "unasked-title");
   await mailPage.getByRole("button", { name: "Plus" }).click();
   await expect(page.locator(".pg-menu .pg-origin.unasked p")).toHaveText(
     "↯ Ouvert par le skill mails-trier, après ce qu'a vu la surveillance « mails-recus », sans demande de ta part.",
@@ -186,10 +177,10 @@ test("the steps of the scenario", async ({ page, request }) => {
   await expect(said).toContainText("Le brouillon est prêt");
   await expect(words).toHaveClass(/answer/);
   await expect(said).not.toContainText("Il me faut ton oui ici.");
-  await expect(page.locator("button.orb")).toHaveAttribute("aria-label", new RegExp(`à côté de ${external.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  await expect(page.locator("button.orb")).toHaveAttribute("aria-label", new RegExp(`à côté de ${mailTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   await expect(page.locator(`.gr-node.yours[data-node="${mail}"]`)).toHaveCount(1);
   await shot(page, "orb-card-answer");
-  await expect(page.locator(".cs-bar input")).toHaveAttribute("aria-label", `Écris à Eriphe, sur ${external}`);
+  await expect(page.locator(".cs-bar input")).toHaveAttribute("aria-label", `Écris à Eriphe, sur ${mailTitle}`);
   await expect(mailPage).toContainText("Je regarde dans l'heure.");
   await expect(pageOf("Production")).toBeVisible();
   await expect(pageOf("Production")).toContainText("42");
@@ -284,7 +275,6 @@ test("the steps of the scenario", async ({ page, request }) => {
   const archived = page.locator(".hud-arch li");
   await expect(archived).toHaveCount(1);
   await expect(archived).toContainText(mailTitle);
-  await expect(archived.locator(".ext-mark")).toBeVisible();
   await expect(archived).toContainText("avec 2 bulles");
   await page.locator(".hud-archives .hud-icon").click();
 
@@ -377,8 +367,8 @@ test("the steps of the scenario", async ({ page, request }) => {
   // it. Dropped right on it, nothing is pinned: the two are set apart and
   // the graph settles again, no bubble on another.
   await home(page);
-  const mine = page.locator(".gr-node:not(.external)", { has: page.locator('.gr-core[aria-label^="Mes mails"]') });
-  const watching = page.locator(".gr-node:not(.external)", { has: page.locator('.gr-core[aria-label^="Garder un œil sur mes mails"]') });
+  const mine = page.locator(".gr-node:not(.unasked)", { has: page.locator('.gr-core[aria-label^="Mes mails"]') });
+  const watching = page.locator(".gr-node:not(.unasked)", { has: page.locator('.gr-core[aria-label^="Garder un œil sur mes mails"]') });
   await settled(mine);
   await settled(watching);
   await dragOnto(page, bubble("Mes mails"), bubble("Garder un œil sur mes mails"));
@@ -391,7 +381,7 @@ test("the steps of the scenario", async ({ page, request }) => {
   // 14b. The page's skill, woken once per mail, proposed to archive
   // three: they wait as one card on its page, in plain
   // words (« Déplacer 3 mails vers les archives »), each mail a line
-  // ticked, still signed as someone else's words (⚠), where it comes from
+  // ticked, where it comes from
   // under Détails. The user leaves one out: Oui archives the two others,
   // the card, settled, leaves the page's foot.
   await home(page);
@@ -422,7 +412,6 @@ test("the steps of the scenario", async ({ page, request }) => {
   const ticks = batch.locator(".a2-proposal-choices input[type=checkbox]");
   await expect(ticks).toHaveCount(3);
   await expect(batch.locator(".a2-proposal-choices")).toContainText("« La lettre de la semaine » · news@example.org");
-  await expect(batch.locator(".a2-proposal-kicker .a2-taint")).toBeVisible();
   await expect(batch.locator(":scope > .a2-proposal-from, :scope > .a2-proposal-yes, :scope > .a2-proposal-why")).toHaveCount(0);
   // Oui is the strong button, in the ink, in either theme; Non a discreet ✕, no fill.
   const [oui, non] = [batch.locator(".a2-proposal-actions .a2-button-primary"), batch.getByRole("button", { name: "Non" })];
@@ -485,7 +474,7 @@ test("the steps of the scenario", async ({ page, request }) => {
   await expect(page.locator("article.pg")).toHaveCount(0);
   await expect(page.locator(".cs-bar input")).toHaveAttribute("aria-label", "Écris à Eriphe");
   // The subjects in a compact disc around the centre, the whole graph in view.
-  await settled(page.locator(".gr-node:not(.external)", { has: page.locator('.gr-core[aria-label^="Recherche sur les newsletters"]') }));
+  await settled(page.locator(".gr-node:not(.unasked)", { has: page.locator('.gr-core[aria-label^="Recherche sur les newsletters"]') }));
   await expectBubblesApart(page);
   if (process.env.SHOTS) await page.waitForTimeout(2000); // the camera at rest
   await shot(page, "graph-home");
@@ -744,7 +733,7 @@ async function openMail(page: Page, id: string) {
   await home(page);
   await expect(page.locator("article.pg")).toHaveCount(0);
   await page.locator(`[data-node="${id}"] .gr-core`).click();
-  await expect(page.locator(`article.pg[aria-label="${external}"]`)).toBeVisible();
+  await expect(page.locator(`article.pg[aria-label="${mailTitle}"]`)).toBeVisible();
 }
 
 // expectApart checks open pages, once they are at rest (the layout's
@@ -837,10 +826,10 @@ test("the workspace on a small screen", async ({ page }) => {
   const titles = await rows.locator("b").allTextContents();
   expect(titles.indexOf("Premier article")).toBeGreaterThan(titles.indexOf("Substack"));
   expect(titles.indexOf("Plan du premier article")).toBeGreaterThan(titles.indexOf("Premier article"));
-  // the archived mail is not there: in the archives, its title marked
+  // the archived mail is not there: in the archives
   await expect(rows.filter({ hasText: mailTitle })).toHaveCount(0);
   await page.locator(".hud-archives .hud-icon").click();
-  await expect(page.locator(".hud-arch li").filter({ hasText: mailTitle }).locator(".ext-mark")).toBeVisible();
+  await expect(page.locator(".hud-arch li").filter({ hasText: mailTitle })).toBeVisible();
   await shot(page, "phone-archives");
   await page.locator(".hud-archives .hud-icon").click();
 

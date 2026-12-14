@@ -142,7 +142,7 @@
         {{if eq .State "proposed"}}<button class="btn btn-primary sm" hx-post="/settings/skills/{{$.Skill.Name}}/calls/{{.ID}}/approve" hx-target="#skill-runs" hx-swap="outerHTML">{{t "skills.call.yes"}}</button>
         <button class="btn btn-ghost sm" hx-post="/settings/skills/{{$.Skill.Name}}/calls/{{.ID}}/reject" hx-target="#skill-runs" hx-swap="outerHTML">{{t "skills.call.no"}}</button>
         {{else}}<span class="tag">{{t (printf "skills.answer.%s" .State)}}</span>{{end}}</span>{{end}}
-      <span class="small muted">{{if .Told}}{{t "skills.run.told"}}{{end}}{{if .Calls}}{{if .Told}} · {{end}}{{tf "skills.run.calls" .Calls}} : {{t (printf "skills.answer.%s" .Answer)}}{{end}}{{if .CostUSD}} · {{tf "skills.cost" .CostUSD}}{{end}}{{if .External}} · <span class="tag" title="{{t "skills.run.externalhint"}}">{{t "skills.run.external"}}</span>{{end}}</span>
+      <span class="small muted">{{if .Told}}{{t "skills.run.told"}}{{end}}{{if .Calls}}{{if .Told}} · {{end}}{{tf "skills.run.calls" .Calls}} : {{t (printf "skills.answer.%s" .Answer)}}{{end}}{{if .CostUSD}} · {{tf "skills.cost" .CostUSD}}{{end}}</span>
     </div>
   </li>{{end}}
   </ul>{{else}}<p class="muted">{{t "skills.run.none"}}</p>{{end}}

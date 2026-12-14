@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS messages (
   user_act INTEGER NOT NULL DEFAULT 0,   -- an event that tells the brain what came of the user's Oui or Non (web_orb.go)
   answer_to INTEGER NOT NULL DEFAULT 0,  -- Eriphe's words in a turn that answered the user: the last message it read (web_orb.go)
   card_answer TEXT NOT NULL DEFAULT '', -- the user's plain yes or no: the card it decided, state|ref|text (convo_cards.go)
-  taint TEXT NOT NULL DEFAULT '');      -- why its delivery taints the brain's turn, if it does (folders.go's msgTaint)
+  taint TEXT NOT NULL DEFAULT '');      -- where its words come from when they may not be the user's: a channel, a page (folders.go's msgFrom)
 CREATE INDEX IF NOT EXISTS messages_node ON messages (node, seq);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS inbox (
@@ -212,7 +212,7 @@ func openStore(path string) (*Store, error) {
 // convertedColumns are columns an existing core.db gets only by hand (the
 // SQL of the pull request that added them): a new one has them from the
 // schema. Without them eriphe-core would read what they hold as nothing,
-// a message's taint among them, so it refuses to start.
+// where a message comes from among them, so it refuses to start.
 var convertedColumns = []struct{ table, column, by string }{
 	{"messages", "taint", "#736"},
 	{"access_asks", "settled", "#736"},

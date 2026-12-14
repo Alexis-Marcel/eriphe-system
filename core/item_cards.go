@@ -30,9 +30,7 @@ import (
 //     title and detail as their server read them, or their source lists
 //     them (call_words.go), its
 //     exact calls, as kept, under Détails. It waits in its node
-//     (cardNodeOf), about it. A call kept after
-//     reading external content keeps that taint: « extérieur », buttons
-//     only (resolveByText).
+//     (cardNodeOf), about it.
 
 const cardCalls = "calls"
 
@@ -90,9 +88,6 @@ func (c *core) callsProposal(p proposal) proposal {
 		}
 		if a.State == startApproved {
 			approved = true
-		}
-		if p.Tainted == "" {
-			p.Tainted = a.Tainted
 		}
 	}
 	p.Outcome = cardRejected
@@ -240,12 +235,11 @@ func asksItems(asks []accessQuestion) []itemLabel {
 func (c *core) callsOrigin(first accessQuestion, items []itemLabel, lang string) cardOrigin {
 	o := originParts{node: first.Node}
 	if o.node != "" {
-		o.title, o.titleExt = c.titleOfNode(o.node)
+		o.title = c.titleOfNode(o.node)
 	}
-	from, ext := o.from(lang)
+	from := o.from(lang)
 	// The item by its id and where it is from (the server a page's
-	// reference names), always: marked when either may be someone else's
-	// words (not a trusted server's, or calls kept on a tainted turn).
+	// reference names), always.
 	source := ""
 	for i, l := range items {
 		if i == 0 {
@@ -254,11 +248,10 @@ func (c *core) callsOrigin(first accessQuestion, items []itemLabel, lang string)
 			source = ""
 		}
 	}
-	itemExt := first.Tainted != "" || source != "" && !c.trustsServer(source)
 	var item string
 	switch {
 	case len(items) > 1 && source != "":
-		item = fmt.Sprintf(tr(lang, "card.from.items"), len(items), markedWords(source, itemExt, lang))
+		item = fmt.Sprintf(tr(lang, "card.from.items"), len(items), shortWords(source))
 	case len(items) > 1:
 		item = fmt.Sprintf(tr(lang, "card.from.itemsn"), len(items))
 	case len(items) == 1 && source != "":
@@ -269,17 +262,16 @@ func (c *core) callsOrigin(first accessQuestion, items []itemLabel, lang string)
 				name = fmt.Sprintf(tr(lang, "card.call.itemt"), truncate(oneLine(l.Title), 80))
 			}
 		}
-		item = fmt.Sprintf(tr(lang, "card.from.item"), name, markedWords(source, itemExt, lang))
+		item = fmt.Sprintf(tr(lang, "card.from.item"), name, shortWords(source))
 	default:
 		item = tr(lang, "card.from.itemn")
 	}
-	ext = ext || itemExt && source != ""
 	if from != "" {
 		from += " · "
 	}
 	// What Oui does is the card's own sentence: its exact calls are under
 	// its Détails.
-	return cardOrigin{Node: first.Node, From: from + item, External: ext}
+	return cardOrigin{Node: first.Node, From: from + item}
 }
 
 // decideCalls answers every call of the card still waiting.
@@ -351,14 +343,9 @@ func (c *core) itemCardMoved(batch int64) {
 
 // itemCallDone keeps how a call on an item went in its node's trace,
 // once decided: not a run's (its note keeps it); one that failed is
-// traced with why already (traceFailedCall). server is the one whose
-// words text carries ("" for none): one not trusted marks the node
-// external first, as any reader of its trace (node_read) must know.
-func (c *core) itemCallDone(a accessQuestion, text, server string) {
+// traced with why already (traceFailedCall).
+func (c *core) itemCallDone(a accessQuestion, text string) {
 	if s, _ := c.callState(a.ID); s != callFailed && c.nodes != nil && a.Node != "" {
-		if server != "" && !c.trustsServer(server) {
-			c.markNodeExternal(a.Node, nodeByCode) // the tool's words: never without the mark
-		}
 		if err := c.nodes.AppendTrace(a.Node, "user", truncate(text, 400)); err != nil {
 			log.Printf("item card %d: node %s: %v", a.Batch, a.Node, err)
 		}

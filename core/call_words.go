@@ -30,10 +30,7 @@ import (
 //     (page_items.go), kept with the call when it is kept (the item may leave the page
 //     after); at most callLinesMax named, then « et N autres »; an id
 //     not read is counted, never guessed. Never the words a model wrote of them (an
-//     item's note). A title read from a server the user does not trust
-//     keeps its quiet mark (⚠): someone else's words.
-//   - A call kept after reading external content stays « extérieur »:
-//     the badge says it.
+//     item's note).
 
 // itemLabel is an item a call acts on, as its node's page references it.
 type itemLabel struct {
@@ -43,9 +40,6 @@ type itemLabel struct {
 	// Server: the catalog server whose item the node's page references
 	// (page_items.go)
 	Server string `json:"server,omitempty"`
-	// External: read from a server the user does not trust, its words
-	// someone else's: shown marked
-	External bool `json:"external,omitempty"`
 	// Account: the account its read says it is of (itemWords), for a do:
 	// (page_acts.go); not kept.
 	Account string `json:"-"`
@@ -87,9 +81,6 @@ func labelLine(l itemLabel, lang string) string {
 		s = fmt.Sprintf(tr(lang, "card.call.itemt"), title)
 	default:
 		return ""
-	}
-	if l.External {
-		s += tr(lang, "card.call.ext")
 	}
 	return s
 }

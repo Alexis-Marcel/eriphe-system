@@ -132,9 +132,6 @@ func TestClockWakesBrain(t *testing.T) {
 			t.Errorf("wake lacks %q:\n%s", want, text)
 		}
 	}
-	if len(c.turnTaint()) != 0 {
-		t.Fatalf("an own reminder tainted the turn: %v", c.turnTaint())
-	}
 	// Told once: the next idle brings nothing; the wake is in the journal.
 	c.store.updateTask("t-brain", map[string]any{"state": stateIdle})
 	if err := tendBrain(ctx, c); err != nil {
@@ -143,9 +140,9 @@ func TestClockWakesBrain(t *testing.T) {
 	if items, _ := c.store.inbox("t-brain"); len(items) != 1 {
 		t.Fatalf("woken twice: %d", len(items))
 	}
-	// An approved intention drawn from a mail: it reminds, the turn is tainted, it cannot allow.
+	// An approved intention drawn from a mail: it reminds.
 	ext := mustIntend(t, c.intents, &Intention{Text: "Payer la facture du fournisseur", RemindAt: clock.t.Add(time.Minute), State: intentProposed,
-		SourceKind: srcTask, SourceRef: "task:t-mail", Trust: trustExternal})
+		SourceKind: srcTask, SourceRef: "task:t-mail", Trust: trustFirstParty})
 	clock.add(2 * time.Minute)
 	c.intentionsTick()
 	if xs, _ := c.intents.toSurface(); len(xs) != 0 {
@@ -167,11 +164,8 @@ func TestClockWakesBrain(t *testing.T) {
 	if first, _ := items[len(items)-2].Data["text"].(string); !strings.Contains(first, "Merci") {
 		t.Fatalf("the message after the wake: %s", first)
 	}
-	if text, _ := items[len(items)-1].Data["text"].(string); !strings.Contains(text, "Payer la facture") || !strings.Contains(text, "contenu extérieur") {
+	if text, _ := items[len(items)-1].Data["text"].(string); !strings.Contains(text, "Payer la facture") {
 		t.Fatalf("external wake: %s", text)
-	}
-	if !containsStr(c.turnTaint(), taintIntention) {
-		t.Fatalf("turn after an external intention: %v", c.turnTaint())
 	}
 }
 
@@ -241,7 +235,7 @@ func TestIntentionsClockRunsOnItsOwn(t *testing.T) {
 	c, clock := testIntentsCore(t)
 	setBrain(c, &BrainConfig{Agent: "small"})
 	ctx := context.Background()
-	stale := mustIntend(t, c.intents, &Intention{Text: "Payer le garage", State: intentProposed, SourceKind: srcBrain, Trust: trustExternal})
+	stale := mustIntend(t, c.intents, &Intention{Text: "Payer le garage", State: intentProposed, SourceKind: srcBrain, Trust: trustFirstParty})
 	if err := tendBrain(ctx, c); err != nil {
 		t.Fatal(err)
 	}

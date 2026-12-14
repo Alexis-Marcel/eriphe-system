@@ -58,7 +58,7 @@ type Assistant struct {
 	Tools []string `json:"tools,omitempty"`
 	// What it is lent besides its tools, as run_task's (resources.go).
 	// TODO: lend them at start, once an assistant's resources have their
-	// approval path and taint gate; until then they are checked and kept.
+	// approval path; until then they are checked and kept.
 	Resources []ResourceRef `json:"resources,omitempty"`
 	// What it may do, from the closed list of powers (assistantPowers),
 	// within what its role allows. Empty: its role's defaults.
@@ -609,12 +609,8 @@ type AssistantStatus struct {
 	// stopped and the next starts a fresh session (refreshIfOutgrown).
 	Refresh bool `json:"refresh,omitempty"`
 
-	// The assistant role's (assistant_tools.go): when each schedule wakes
-	// it next, and why its session is tainted, read up to its task's event
-	// TaintSeq.
-	Wakes    map[string]int64 `json:"wakes,omitempty"`
-	Tainted  []string         `json:"tainted,omitempty"`
-	TaintSeq int              `json:"taint_seq,omitempty"`
+	// The assistant role's (assistant_tools.go): when each schedule wakes it next.
+	Wakes map[string]int64 `json:"wakes,omitempty"`
 
 	// The conversation's: its start answer kept quiet, the context pack
 	// owed to a session that was not resumed.

@@ -15,9 +15,8 @@ export function FileEmbed({ to, at, open }: { to: WikiTarget & { file: NonNullab
   const kind = f.kind ?? (f.image ? "image" : "text");
   const go = () => open(to.id, at);
   const name = (
-    <button type="button" className={`a2-wiki md-embed-name${to.external ? " ext" : ""}`} data-node={to.id} title={t("espace.file.open", to.title)} onClick={go}>
+    <button type="button" className="a2-wiki md-embed-name" data-node={to.id} title={t("espace.file.open", to.title)} onClick={go}>
       {to.title}
-      {to.external && <span aria-hidden="true"> ⚠</span>}
     </button>
   );
   const what = fileWhat(lang, t, f);

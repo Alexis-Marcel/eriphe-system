@@ -148,7 +148,6 @@ func TestOpenedByOutlivesWrites(t *testing.T) {
 	d, _ := c.nodes.Read(id, 0)
 	mustBrainNodes(t, c, "node_write", map[string]any{"id": id, "expect": d.Version.Hash, "body": "Le disque est plein."})
 	mustBrainNodes(t, c, "node_set", map[string]any{"id": id, "title": "Disque plein"})
-	c.markNodeExternal(id, byBrain)
 	if err := c.archiveNode(context.Background(), id, byUser); err != nil {
 		t.Fatal(err)
 	}

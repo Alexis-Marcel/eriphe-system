@@ -119,7 +119,7 @@ func TestIntentionsImportedOnce(t *testing.T) {
 	}
 	// Read as intentions: the proposed one is still proposed, the open one keeps its deadline.
 	m := &intentStore{db: s.db, now: time.Now}
-	if x, err := m.intention(7); err != nil || x.State != intentProposed || x.Trust != trustExternal || x.SourceKind != "extraction" {
+	if x, err := m.intention(7); err != nil || x.State != intentProposed || x.Trust == "" || x.SourceKind != "extraction" {
 		t.Errorf("the proposed one: %+v %v", x, err)
 	}
 	if x, err := m.intention(3); err != nil || x.About != "node:n-garage" || x.DueAt.Unix() != 1795000000 || x.State != intentOpen {

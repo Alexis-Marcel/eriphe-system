@@ -61,7 +61,7 @@ function itemsOf(v: SampleView, body: string): PageItem[] {
       const it = v.items[m[2].toLowerCase()];
       if (!it) continue;
       const row = /^\s*[-*] /.test(l) ? i + 1 : undefined;
-      const read = v.cards.some((c) => c.items?.includes(it.id) && !c.settled) ? { title: it.title, detail: it.from, external: it.external } : {};
+      const read = v.cards.some((c) => c.items?.includes(it.id) && !c.settled) ? { title: it.title, detail: it.from } : {};
       out.push({ line: i + 1, label: m[2], text: m[1], row, id: it.id, open: true, ...read });
     }
   });

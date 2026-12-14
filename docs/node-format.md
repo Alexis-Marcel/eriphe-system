@@ -78,8 +78,8 @@ Sam attend ta réponse avant vendredi.
 | `created` | timestamp | When it was created (RFC 3339). Required. |
 | `done` | timestamp | Written by code (Eriphe's `node_set` `done`, the user's gestures): when it was marked done; absent while not done. An author's write keeps it. |
 | `archived` | timestamp | When the user archived it; absent while not archived. |
-| `external` | `true` | Written by code only: the node holds someone else's words. Absent otherwise. |
-| `title_trusted` | `true` | Written by code only, on an external node: its title is not someone else's words (written before the node was external, or by a writer that vouched for it: the user approving it on a card, an author that read nothing external). Absent otherwise: the title of an external node is then shown marked, in amber with a ⚠ (« Titre écrit après une lecture extérieure »), never replaced; code never acts on a title. |
+| `external` | `true` | Code's field, kept as it is: the node was written from someone else's words. It changes nothing of what Eriphe does or shows. Absent otherwise. |
+| `title_trusted` | `true` | Code's field, kept as it is, on an `external` node: its title was not drawn from someone else's words. It changes nothing either. Absent otherwise. |
 | `opened_by` | a mapping | Written by code only, when it makes the node: who wanted it. `by` is `user` (a message of theirs, `msg` its number; or their yes on a card, `card`), `skill` (a skill's run: `skill` its name, `trigger` what started it: `monitor:<name>`, `alert:<hook>` or `schedule`) `event` (a turn of Eriphe's on events only: a wake, an intention, a monitor's event) or `eriphe` (one of Eriphe's own places, made by code: « Outils à revoir »). A node a task or a step opened says who wanted that work, with the `task` and the `node` it was opened for. Absent on a node made before it was recorded: its origin is unknown. The workspace says it in the page's ⋯ menu, and marks a node the user did not ask for (`skill`, `event`) with « ↯ ». |
 
 Any other field is a **property** of the node, as in Obsidian, kept with its value: a text, a
@@ -126,7 +126,7 @@ pages, a text's blocks are searched as the node's passages (`#page=7`).
 Files come from code only: a file the user sends with a message (a file node on arrival, a part
 of the node the message was said in), an image a task captures (a file node under the task's
 node), and the media of format 4, converted. A tool that takes a file (`eriphe/files`) is given the
-id of the node that carries it; an external node's file goes as reading that node would let it.
+id of the node that carries it.
 
 ## Format version
 
@@ -213,7 +213,7 @@ words]]` to show other words (`\|` works like `|`, which a table row needs). Ins
 a fenced block it is only text, and `\[[` is only brackets; a block's words hold no link. The page
 draws each one as a link that opens that node beside it; a name no node has is greyed, an archived
 node shows as archived and opens nothing. Whatever words it shows, its tooltip and accessible name
-say the real target's title (or that it is someone else's words, for an external one).
+say the real target's title.
 
 A name matches a title whatever its case, accents, typographic apostrophes or runs of spaces; a
 node not archived comes first, then the oldest. The index resolves a name once and keeps the node
@@ -319,8 +319,8 @@ problems as JSON). Lines are counted from 1 in the body, what follows the front 
     the page for it.
   - `[Montre la semaine](ask:)` is a probable reply: on a line of its own at the end of the page
     (or of an item), several separated by ` · `, the first the default. A click sends its words, as
-    the stored page writes them, to Eriphe as the user's message in the node (marked as not the
-    user's own words when the node is external).
+    the stored page writes them, to Eriphe as the user's message in the node (marked as the
+    page's words, never cited as the user's own).
   - `[18 385 €](on:monitor.changed/pea)` is a value an event of the journal rewrites
     ([Lines that follow events](#lines-that-follow-events)).
 
@@ -493,12 +493,9 @@ event, without a model:
   version, whoever makes it, or with one version a day, author `readings`, when nobody writes. An
   author's write made on the version read keeps the values code wrote since, unless it changed one
   itself.
-- **Someone else's events.** An event written by someone else (a monitor of a server not trusted)
-  marks the callout that holds its line `external`: `> [!figures|external]`. The option is code's:
-  an author's write that takes it off while the line stays in the page, or marks a callout code did
-  not, is refused; no event takes it off (words around a number may still be someone else's). A
-  node with a callout so marked taints whoever reads it, as an external node does. Outside a
-  callout, an event written by someone else only writes numbers.
+- **The `external` option** of a callout (`> [!figures|external]`) is code's, read and kept: an author's
+  write that takes it off while the line stays in the page, or adds it, is refused. It changes nothing
+  of what is shown or done.
 
 ### A figure at a glance
 
@@ -518,8 +515,7 @@ one, its last ones for the tile's line). The node is past its threshold once the
 it, and stays so until it falls under 0.85 of it. Opened while past it, the node is **seen**: a
 circle again, on every screen and after a reload, until the variation falls under 0.85 of the
 threshold and crosses it again. A glance is information, never a request: a node that waits for the
-user keeps its circle and its halo. In a callout marked `external`, or a node that is, the label may
-be someone else's words, and the tile says so.
+user keeps its circle and its halo.
 
 ### Opening an item
 
@@ -530,14 +526,14 @@ the title, the sender, the date, the body; the mail and calendar servers declare
 a page that references an item of that server opens it below itself on a click: code finds the
 reference in the page as stored, by its label (`POST /api/nodes/{id}/open` with `{"ref": "m1"}`),
 never an id from the click, and calls the tool with the id as the page writes it, under the tool's
-access policy: a free read that does not reach the open web runs; any other is refused, with a line
+access policy: a free read of a tool that does not go on the web runs; any other is refused, with a line
 saying to ask Eriphe, who will propose it on a card. It says when the page's words for the item are
 misleading. Only on the page's last version. The click that opens is never a yes.
 
 The page shows what the tool said as text, never as HTML, as a letter: who (a name, its address
 quieter) and when (as people say it) on one line, its title or subject, its body, the fields as the
 read tool declares them; and one « détails » with the whole item as JSON. No card comes with it:
-a card on items waits once, where its page places it. Someone else's words are marked. Nothing is written: no
+a card on items waits once, where its page places it. Nothing is written: no
 version, no trace, nothing the brain reads; the page keeps it for its session.
 
 ### Code's fields

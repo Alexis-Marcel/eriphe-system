@@ -37,8 +37,8 @@ const pageOf = (more: Partial<NodePage> = {}): NodePage => ({
   versions: [],
   body,
   items: [
-    { line: 2, label: "m1", text: "Facture de Sam", row: 2, id: "m1", open: true, title: "Facture de novembre", detail: "Sam <sam@example.org>", external: true },
-    { line: 3, label: "m2", text: "Pub Maison Lune · Gift Guide", row: 3, id: "m2", open: true, title: "Les clés pour samedi", detail: "Sam <sam@example.org>", external: true, misleading: true },
+    { line: 2, label: "m1", text: "Facture de Sam", row: 2, id: "m1", open: true, title: "Facture de novembre", detail: "Sam <sam@example.org>" },
+    { line: 3, label: "m2", text: "Pub Maison Lune · Gift Guide", row: 3, id: "m2", open: true, title: "Les clés pour samedi", detail: "Sam <sam@example.org>", misleading: true },
     { line: 4, label: "a1", text: "Le rendez-vous", row: 4, id: "m1" },
   ],
   placed: ["calls:7", "calls:20"],

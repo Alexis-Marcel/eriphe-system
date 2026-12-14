@@ -70,7 +70,7 @@ func (c *core) waiting(thinking bool) []waitingLine {
 			l.Files = append(l.Files, f.Name)
 		}
 		if m.Node != "" {
-			l.Title = c.shownNodeTitle(m.Node)
+			l.Title = c.titleOfNode(m.Node)
 		}
 		out = append(out, l)
 	}

@@ -44,7 +44,7 @@ import (
 //
 // The first look is the baseline. Three failed looks in a row give
 // monitor.failed, the next good one monitor.recovered. Its events are
-// keyed by its name, and external unless the server is trusted.
+// keyed by its name.
 //
 // The tool must stay a read of the brain's (read-only by its own
 // annotation, in the Read row, lent to the brain), not Never in the user's
@@ -178,17 +178,16 @@ type monitor struct {
 	Pending *monitorSpec
 	Look    monitorLook
 	NextAt  time.Time
-	Tainted string
 	Created time.Time
 }
 
-const monitorCols = `id, name, state, spec, pending, look, next_at, tainted, created`
+const monitorCols = `id, name, state, spec, pending, look, next_at, created`
 
 func scanMonitor(row interface{ Scan(...any) error }) (*monitor, error) {
 	var m monitor
 	var spec, pending, look string
 	var next, created int64
-	if err := row.Scan(&m.ID, &m.Name, &m.State, &spec, &pending, &look, &next, &m.Tainted, &created); err != nil {
+	if err := row.Scan(&m.ID, &m.Name, &m.State, &spec, &pending, &look, &next, &created); err != nil {
 		return nil, err
 	}
 	json.Unmarshal([]byte(spec), &m.Spec)
@@ -309,8 +308,8 @@ func (c *core) sourceWhy(s monitorSpec) string { return c.pollWhy(s, true) }
 
 // pollWhy is why eriphe-core may not call s itself, "" if it may: a read
 // of the brain's not Never in the user's grid, or a resource the server
-// lists; and, ahead (no one approved it), a free read that does not reach
-// the open web.
+// lists; and, ahead (no one approved it), a free read of a server that does not go
+// on the web.
 func (c *core) pollWhy(s monitorSpec, ahead bool) string {
 	u := c.pool.get(s.Server)
 	if !slices.Contains(c.catalogNames(), s.Server) || u == nil {
@@ -341,10 +340,9 @@ func (c *core) pollWhy(s monitorSpec, ahead bool) string {
 		return fmt.Sprintf("%s.%s is a read on approval in the user's grid: eriphe-core does not call it by itself, unless as a monitor the user approves (proposed by a task launched with make_skills)", s.Server, s.Tool)
 	}
 	if ahead && !c.freeAhead(name, s.Args) {
-		// Its arguments may come from a tainted turn and no one approved
-		// them: what reads the open web asks the user (policy.go), or is a
-		// monitor, approved on its card.
-		return fmt.Sprintf("%s.%s reads the open web (openWorldHint not false): eriphe-core does not call it by itself, unless as a monitor the user approves (proposed by a task launched with make_skills)", s.Server, s.Tool)
+		// No one approved its arguments, and they go on the web: it is the
+		// user's to allow (policy.go), or a monitor, approved on its card.
+		return fmt.Sprintf("%s.%s goes on the web (Settings → Tools): eriphe-core does not call it by itself, unless as a monitor the user approves (proposed by a task launched with make_skills)", s.Server, s.Tool)
 	}
 	return ""
 }
@@ -616,8 +614,7 @@ func (c *core) emitMonitor(m *monitor, kind string, p map[string]any) {
 		p = map[string]any{}
 	}
 	p["monitor"] = m.Name
-	c.emitLogged(journalEvent{Kind: kind, Key: m.Name, Source: "monitor:" + m.Name, Payload: p,
-		External: !c.trustsServer(m.Spec.Server)})
+	c.emitLogged(journalEvent{Kind: kind, Key: m.Name, Source: "monitor:" + m.Name, Payload: p})
 }
 
 // resultValue is a tool's result as data: its structured content, else its
@@ -825,7 +822,7 @@ func (s monitorSpec) source() string {
 // writeMonitor saves a monitor a task proposes: a new one waits for its
 // card, proposed; a change of one waits as its pending spec. raise puts
 // its card where it waits (taskRaise) and gives its ref.
-func (c *core) writeMonitor(name string, s monitorSpec, tainted []string, raise func(kind string, id int64) string) (map[string]any, error) {
+func (c *core) writeMonitor(name string, s monitorSpec, raise func(kind string, id int64) string) (map[string]any, error) {
 	name, err := c.checkMonitor(name, &s)
 	if err != nil {
 		return nil, err
@@ -841,8 +838,8 @@ func (c *core) writeMonitor(name string, s monitorSpec, tainted []string, raise 
 		if n >= monitorsMax {
 			return nil, fmt.Errorf("%d monitors at most", monitorsMax)
 		}
-		res, err := c.store.db.Exec(`INSERT INTO monitors (name, state, spec, tainted, created, updated) VALUES (?, ?, ?, ?, ?, ?)`,
-			name, monitorProposed, string(raw), strings.Join(tainted, ", "), now, now)
+		res, err := c.store.db.Exec(`INSERT INTO monitors (name, state, spec, created, updated) VALUES (?, ?, ?, ?, ?)`,
+			name, monitorProposed, string(raw), now, now)
 		if err != nil {
 			return nil, err
 		}
@@ -853,14 +850,14 @@ func (c *core) writeMonitor(name string, s monitorSpec, tainted []string, raise 
 	case m.Spec.Way == wayListen:
 		return nil, fmt.Errorf("%q is an address the user made: pick another name", name)
 	case m.State == monitorProposed:
-		c.store.db.Exec(`UPDATE monitors SET spec = ?, tainted = ?, updated = ? WHERE id = ?`, string(raw), strings.Join(tainted, ", "), now, m.ID)
+		c.store.db.Exec(`UPDATE monitors SET spec = ?, updated = ? WHERE id = ?`, string(raw), now, m.ID)
 		card = raise(cardMonitor, m.ID)
 	default:
 		old, _ := json.Marshal(m.Spec)
 		if string(old) == string(raw) {
 			return map[string]any{"result": "the same as the monitor already approved: nothing to approve"}, nil
 		}
-		c.store.db.Exec(`UPDATE monitors SET pending = ?, tainted = ?, updated = ? WHERE id = ?`, string(raw), strings.Join(tainted, ", "), now, m.ID)
+		c.store.db.Exec(`UPDATE monitors SET pending = ?, updated = ? WHERE id = ?`, string(raw), now, m.ID)
 		card = raise(cardMonitor, m.ID)
 	}
 	return map[string]any{"result": "proposed; it waits for the user's approval on its card, then looks as it says. " +
@@ -903,7 +900,7 @@ func (c *core) monitorProposal(p proposal) proposal {
 	case m.State != monitorProposed:
 		return p
 	}
-	p.Pending, p.Tainted = true, m.Tainted
+	p.Pending = true
 	p.text = func(lang string) string {
 		if m.State == monitorProposed {
 			return fmt.Sprintf(tr(lang, "card.monitor.new"), m.Name)
@@ -947,13 +944,13 @@ func (c *core) decideMonitor(id int64, approve bool) error {
 	case !approve && m.State == monitorProposed:
 		_, err = c.store.db.Exec(`DELETE FROM monitors WHERE id = ?`, id)
 	case !approve:
-		_, err = c.store.db.Exec(`UPDATE monitors SET pending = '', tainted = '', updated = ? WHERE id = ?`, now, id)
+		_, err = c.store.db.Exec(`UPDATE monitors SET pending = '', updated = ? WHERE id = ?`, now, id)
 	case m.Pending != nil:
 		raw, _ := json.Marshal(m.Pending)
-		_, err = c.store.db.Exec(`UPDATE monitors SET spec = ?, pending = '', look = '{}', next_at = 0, tainted = '', updated = ? WHERE id = ?`,
+		_, err = c.store.db.Exec(`UPDATE monitors SET spec = ?, pending = '', look = '{}', next_at = 0, updated = ? WHERE id = ?`,
 			string(raw), now, id)
 	default:
-		_, err = c.store.db.Exec(`UPDATE monitors SET state = ?, look = '{}', next_at = 0, tainted = '', updated = ? WHERE id = ?`,
+		_, err = c.store.db.Exec(`UPDATE monitors SET state = ?, look = '{}', next_at = 0, updated = ? WHERE id = ?`,
 			monitorOn, now, id)
 	}
 	return err

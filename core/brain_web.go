@@ -22,12 +22,11 @@ import (
 //     (localhost, a private or loopback IP, a name without a dot), is refused:
 //     the device's egress relay enforces it for every task, this is defence in
 //     depth;
-//   - on a clean turn, the read goes by the web's value (Settings → Tools);
-//   - on a tainted turn, it is mine to decide on a card, which never holds
-//     the brain; a yes lets it read that page once. The URL written in my own
-//     message of this turn is free: I chose it, the brain added nothing to it.
-//
-// A read is itself external content: it taints the turn (turnTaint).
+//   - the address the user wrote, or one a web research reported, is read by
+//     the web's value (Settings → Tools): the brain added nothing to it;
+//   - any other is the user's to decide on a card, which never holds the
+//     brain; a yes lets it read that page once. To look on the web, it starts
+//     a task, whose research chooses its own pages (web_research.go).
 
 // noWebSearchLine tells a brain whose harness has no web search of its own.
 const noWebSearchLine = "Ton harnais n'a pas de recherche web : si une demande en a besoin, dis-le en une ligne et propose une tâche (`run_task`) ou une adresse à lire."
@@ -46,30 +45,8 @@ func webURL(input any) string {
 	return strings.TrimSpace(u)
 }
 
-// pendingFetches counts the page reads a brain's permissions wait on, by URL.
-// A catalog call waiting is counted too, by callKey: it has not run, so it
-// has read nothing yet (eventsTaint).
-func pendingFetches(perms []map[string]any) map[string]int {
-	out := map[string]int{}
-	for _, p := range perms {
-		switch name := fmt.Sprint(p["tool_name"]); {
-		case name == webFetchTool:
-			out[webURL(p["input"])]++
-		case strings.HasPrefix(name, "mcp__"):
-			out[callKey(name, p["input"])]++
-		}
-	}
-	return out
-}
-
-// callKey names one catalog call: its tool and its input.
-func callKey(name string, input any) string {
-	raw, _ := json.Marshal(input)
-	return name + " " + string(raw)
-}
-
 // brainFetch decides a brain's page read (see above).
-func (c *core) brainFetch(ctx context.Context, t *TaskRow, pid string, input map[string]any, pending map[string]int) error {
+func (c *core) brainFetch(ctx context.Context, t *TaskRow, pid string, input map[string]any) error {
 	raw := webURL(input)
 	if why := localURL(raw); why != "" {
 		log.Printf("brain: WebFetch %s refused: %s", truncate(raw, 200), why)
@@ -81,10 +58,8 @@ func (c *core) brainFetch(ctx context.Context, t *TaskRow, pid string, input map
 	if value == gridNever {
 		return c.refuseWeb(ctx, t, pid)
 	}
-	if value == gridApproval || len(c.turnTaintBut(pending)) > 0 {
-		if !c.ownerWroteURL(raw) && !c.usePageYes(raw) {
-			return c.brainFetchAsk(ctx, t, pid, raw, input, pending)
-		}
+	if !c.ownerWroteURL(raw) && (value == gridApproval || !c.knownAddress(raw)) && !c.usePageYes(raw) {
+		return c.brainFetchAsk(ctx, t, pid, raw, input)
 	}
 	log.Printf("brain: WebFetch %s allowed", truncate(raw, 200))
 	yes := true
@@ -93,9 +68,9 @@ func (c *core) brainFetch(ctx context.Context, t *TaskRow, pid string, input map
 }
 
 // The web is a tool of the list (Settings → Tools): Free, On approval or
-// Never, for the brain. Free asks on a tainted turn, as any write: a URL is a
-// way out. A search stays free there, or web research would be a card each
-// step. A task's web is its container's: what it is lent is what it can lose.
+// Never, for the brain. Free, it still asks for an address no one vouched for:
+// a URL is a way out. A search stays free. A task has its web researches
+// (task_wall.go).
 const webValueKey = "web_access"
 
 // webValue is the web's value, Free by default.
@@ -122,14 +97,14 @@ func (c *core) refuseWeb(ctx context.Context, t *TaskRow, pid string) error {
 }
 
 // brainSearch decides a brain's web search.
-func (c *core) brainSearch(ctx context.Context, t *TaskRow, pid string, input map[string]any, pending map[string]int) error {
+func (c *core) brainSearch(ctx context.Context, t *TaskRow, pid string, input map[string]any) error {
 	query := webSearchQuery(input)
 	switch c.webValue() {
 	case gridNever:
 		return c.refuseWeb(ctx, t, pid)
 	case gridApproval:
 		if !c.usePageYes(query) {
-			return c.askBrainAccess(ctx, t, pid, webSearchTool, input, pending)
+			return c.askBrainAccess(ctx, t, pid, webSearchTool, input)
 		}
 	}
 	yes := true
@@ -144,9 +119,9 @@ func webSearchQuery(input map[string]any) string {
 }
 
 // brainFetchAsk hands a page read to me, on a card like any call.
-func (c *core) brainFetchAsk(ctx context.Context, t *TaskRow, pid, raw string, input map[string]any, pending map[string]int) error {
+func (c *core) brainFetchAsk(ctx context.Context, t *TaskRow, pid, raw string, input map[string]any) error {
 	log.Printf("brain: WebFetch %s is the user's decision", truncate(raw, 200))
-	return c.askBrainAccess(ctx, t, pid, webFetchTool, input, pending)
+	return c.askBrainAccess(ctx, t, pid, webFetchTool, input)
 }
 
 // pageYesTTL is how long a yes on a page read waits for the brain to read it.
@@ -187,7 +162,7 @@ func (c *core) allowPage(a accessQuestion) string {
 // ownerWroteURL tells whether a URL is written in one of my messages of the
 // brain's current turn (with or without its scheme or a final slash).
 func (c *core) ownerWroteURL(raw string) bool {
-	from, to, _, _ := c.turn.snapshot()
+	from, to := c.turn.span()
 	if from <= 0 || to < from || raw == "" {
 		return false
 	}
@@ -205,7 +180,7 @@ func (c *core) ownerWroteURL(raw string) bool {
 		return false
 	}
 	for _, m := range msgs {
-		if m.Seq >= from && m.Seq <= to && m.Role == roleUser && strings.Contains(m.Text, bare) {
+		if m.Seq >= from && m.Seq <= to && m.Role == roleUser && !c.fromUntrusted(m.Seq) && strings.Contains(m.Text, bare) {
 			return true
 		}
 	}

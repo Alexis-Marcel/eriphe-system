@@ -1,10 +1,8 @@
 package main
 
 import (
-	"errors"
 	"math"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -125,7 +123,7 @@ func TestNodeGlance(t *testing.T) {
 	edit := func(body string) {
 		t.Helper()
 		d, _ := c.nodes.Read(id, 0)
-		if _, err := c.authorWrite(id, d.Version.Hash, byBrain, false, func(n *nodefile.Node) error {
+		if _, err := c.authorWrite(id, d.Version.Hash, byBrain, func(n *nodefile.Node) error {
 			return n.AuthorBody(body)
 		}); err != nil {
 			t.Fatal(err)
@@ -137,7 +135,7 @@ func TestNodeGlance(t *testing.T) {
 	}
 	head, _ := c.graphHead()
 	c.noteGlance(id, now)
-	if x := row(); x == nil || x.Label != "PEA" || x.Value != 100 || x.Shown || x.LabelExternal {
+	if x := row(); x == nil || x.Label != "PEA" || x.Value != 100 || x.Shown {
 		t.Fatalf("its line's figure: %+v", x)
 	}
 	if evs, _, _, _ := c.graphAfter(head); len(evs) == 0 {
@@ -195,35 +193,5 @@ func TestNodeGlance(t *testing.T) {
 	c.noteGlance(id, now)
 	if _, ok := c.loadGlance(id); ok {
 		t.Error("the glance of a node archived is still kept")
-	}
-}
-
-// An event written by someone else marks the callout its value is in:
-// the tile says its label may be someone else's words, and no author takes
-// the mark off.
-func TestNodeGlanceExternal(t *testing.T) {
-	tw, _ := graphWeb(t)
-	c := tw.c
-	id := mustNode(t, c, nodestore.New{Title: "Investissements", Body: glancePage("|glance 2%"), Author: byBrain})
-	c.heard(journalEvent{Kind: evMonitorChanged, Key: "pea", Source: "monitor:pea", At: time.Now(), External: true, Payload: map[string]any{"value": 98.0}})
-	if x := c.nodeGlance(id); x == nil || !x.LabelExternal || x.Value != 98 {
-		t.Fatalf("a label in a callout marked external is not marked: %+v", x)
-	}
-	d, _ := c.nodes.Read(id, 0)
-	body, _ := d.Node.Body()
-	if !strings.Contains(body, "> [!figures|glance 2%|external]\n") {
-		t.Fatalf("not marked:\n%s", body)
-	}
-	// Whoever reads it is tainted, the brain or a task.
-	sum, _ := c.nodes.Get(id)
-	var tainted []string
-	if _, err := c.readNodeFor(sum, 0, "", nodeReading{taint: func(ref string) { tainted = append(tainted, ref) }}); err != nil || !slices.Contains(tainted, nodeRef(id)) {
-		t.Errorf("a read of it tainted %v (%v)", tainted, err)
-	}
-	_, err := c.authorWrite(id, d.Version.Hash, byBrain, false, func(n *nodefile.Node) error {
-		return n.AuthorBody(strings.Replace(body, "|external", "", 1))
-	})
-	if !errors.Is(err, nodefile.ErrCodeField) {
-		t.Fatalf("an author took the mark off: %v", err)
 	}
 }

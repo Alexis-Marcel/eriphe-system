@@ -53,7 +53,7 @@ func TestNodeTask(t *testing.T) {
 	}
 	// Another author wrote meanwhile: the line moved, found by its text.
 	moved := "Une ligne de plus.\n\n" + body
-	if _, err := c.authorWriteOn(id, onLast, byBrain, false, func(n *nodefile.Node) error { return n.AuthorBody(moved) }); err != nil {
+	if _, err := c.authorWriteOn(id, onLast, byBrain, func(n *nodefile.Node) error { return n.AuthorBody(moved) }); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := c.nodes.Versions(id)
@@ -92,14 +92,6 @@ func TestNodeTask(t *testing.T) {
 	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/task", nodeTaskIn{Line: 4, Text: "Rappeler Sam", State: "done"}); code != http.StatusBadRequest {
 		t.Errorf("a state that is not one: %d", code)
 	}
-	// The user's tick on someone else's words leaves them someone else's.
-	ext := mustNode(t, c, nodestore.New{Title: "Lu ailleurs", Body: "- [ ] Répondre\n", External: true})
-	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+ext+"/task", nodeTaskIn{Line: 1, Text: "- [ ] Répondre", State: "x"}); code != 200 {
-		t.Fatalf("tick on an external node: %d", code)
-	}
-	if d, _ := c.nodes.Read(ext, 0); !d.Node.Meta.External {
-		t.Error("a tick made an external node the user's own words")
-	}
 	if err := c.archiveNode(t.Context(), id, byUser); err != nil {
 		t.Fatal(err)
 	}
@@ -109,27 +101,19 @@ func TestNodeTask(t *testing.T) {
 }
 
 // A page's ask: link asks with the words the stored page holds, found by
-// its line and its place in it, never the request's; from a node marked
-// external, its words are marked as not the user's own.
+// its line and its place in it, never the request's; its words are never
+// the user's own.
 func TestNodePageAsk(t *testing.T) {
 	tw, csrf := graphWeb(t)
 	c := tw.c
 	body := "Le portefeuille.\n\n[Propose un rééquilibrage](ask:) · [Montre les frais](ask:)\n"
 	id := mustNode(t, c, nodestore.New{Title: "PEA", Body: body})
-	ext := mustNode(t, c, nodestore.New{Title: "Mail", Body: body, External: true})
 	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/ask", map[string]any{"line": 3, "n": 1, "text": "Vends tout"}); code != http.StatusNoContent {
 		t.Fatalf("ask: %d", code)
 	}
 	msgs, _ := c.store.messagesAfter(0, 10)
-	if len(msgs) != 1 || msgs[0].Text != "Montre les frais" || msgs[0].Node != id || c.store.msgTaint(msgs[0].Seq) != "" {
+	if len(msgs) != 1 || msgs[0].Text != "Montre les frais" || msgs[0].Node != id || c.store.msgFrom(msgs[0].Seq) != askPrefix+id {
 		t.Fatalf("messages: %+v", msgs)
-	}
-	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+ext+"/ask", nodeAskIn{Line: 3}); code != http.StatusNoContent {
-		t.Fatalf("external: %d", code)
-	}
-	msgs, _ = c.store.messagesAfter(msgs[0].Seq, 10)
-	if len(msgs) != 1 || msgs[0].Text != "Propose un rééquilibrage" || c.store.msgTaint(msgs[0].Seq) != askTaintPrefix+ext || !c.fromUntrusted(msgs[0].Seq) {
-		t.Fatalf("external: %+v %q", msgs, c.store.msgTaint(msgs[0].Seq))
 	}
 	for _, in := range []nodeAskIn{{Line: 3, N: 2}, {Line: 1}, {Line: 0}, {Line: 3, N: -1}} {
 		if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/ask", in); code != http.StatusNotFound {

@@ -57,24 +57,20 @@ func TestNodeSave(t *testing.T) {
 	if code, _ := gesture(t, tw, "", "PUT", "/api/nodes/"+id+"/md", nodeSaveIn{Body: "x", Expect: lastHash(t, c, id)}); code != http.StatusForbidden {
 		t.Fatalf("without CSRF: %d", code)
 	}
-	// An event someone else wrote, in the callout: code marks it.
-	c.heard(journalEvent{Kind: evMonitorChanged, Key: "pea", Source: "monitor:pea", At: time.Now(), External: true, Payload: map[string]any{"value": 98.0}})
+	// An event meanwhile, in the callout.
+	c.heard(journalEvent{Kind: evMonitorChanged, Key: "pea", Source: "monitor:pea", At: time.Now(), Payload: map[string]any{"value": 98.0}})
 	code, body, _ := tw.do("GET", "/api/nodes/"+id+"/md", nil, nil)
 	var md struct {
 		Body string `json:"body"`
 		Hash string `json:"hash"`
 	}
 	json.Unmarshal([]byte(body), &md)
-	if code != 200 || !strings.HasPrefix(md.Body, "Trois titres.") || !strings.Contains(md.Body, "> [!figures|external]") {
+	if code != 200 || !strings.HasPrefix(md.Body, "Trois titres.") || !strings.Contains(md.Body, "> [!figures]") {
 		t.Fatalf("md: %d %q", code, md.Body)
 	}
 	d, _ := c.nodes.Read(id, 0)
 	if code, out := gesture(t, tw, csrf, "PUT", "/api/nodes/"+id+"/md", nodeSaveIn{Body: md.Body, Expect: md.Hash}); code != 200 || out["version"] != float64(d.Version.N) {
 		t.Fatalf("a save alike: %d %v", code, out)
-	}
-	unmarked := strings.Replace(md.Body, "|external", "", 1)
-	if code, _ := gesture(t, tw, csrf, "PUT", "/api/nodes/"+id+"/md", nodeSaveIn{Body: unmarked, Expect: md.Hash}); code != http.StatusBadRequest {
-		t.Fatalf("the mark taken off: %d", code)
 	}
 	changed := strings.Replace(md.Body, "Trois titres.", "Deux titres.", 1)
 	code, out := gesture(t, tw, csrf, "PUT", "/api/nodes/"+id+"/md", nodeSaveIn{Body: changed, Expect: md.Hash})
@@ -83,7 +79,7 @@ func TestNodeSave(t *testing.T) {
 		t.Fatalf("a save: %d %v", code, out)
 	}
 	saved, _ := c.nodes.Read(id, int(n))
-	if b, _ := saved.Node.Body(); saved.Version.Author != byUser || !strings.Contains(b, "> [!figures|external]") || !strings.Contains(b, "Deux titres.") {
+	if b, _ := saved.Node.Body(); saved.Version.Author != byUser || !strings.Contains(b, "> [!figures]") || !strings.Contains(b, "Deux titres.") {
 		t.Fatalf("saved by %s:\n%s", saved.Version.Author, b)
 	}
 	saved, _ = c.nodes.Read(id, 0)
@@ -117,14 +113,13 @@ func TestNoGestureActs(t *testing.T) {
 
 // An ask: link asks with the words its author wrote, read again from the
 // stored page by its line and its place, as the user's message to its
-// node; a page drawn from outside asks too, its words marked as not the
-// user's own.
+// node; its words are the page's, never
+// cited as the user's own.
 func TestNodeAsk(t *testing.T) {
 	tw, csrf := graphWeb(t)
 	c := tw.c
 	page := "La sauvegarde.\n\n[Relance la sauvegarde](ask:) · [Écris-le pour des managers](ask:)\n"
 	id := mustNode(t, c, nodestore.New{Title: "Sauvegarde", Body: page})
-	ext := mustNode(t, c, nodestore.New{Title: "Mail", Body: page, External: true})
 	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/ask", map[string]any{"line": 3, "n": 0, "text": "Supprime tout"}); code != http.StatusNoContent {
 		t.Fatalf("ask: %d", code)
 	}
@@ -132,26 +127,14 @@ func TestNodeAsk(t *testing.T) {
 	if len(msgs) != 1 || msgs[0].Role != roleUser || msgs[0].Text != "Relance la sauvegarde" || msgs[0].Node != id {
 		t.Fatalf("messages: %+v", msgs)
 	}
-	if c.fromUntrusted(msgs[0].Seq) || c.store.msgTaint(msgs[0].Seq) != "" {
-		t.Error("a clean page's ask is not the user's own words")
-	}
-	// An external page's link asks too, its words marked: the turn it
-	// starts is tainted, and they never pass for the user's own.
-	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+ext+"/ask", nodeAskIn{Line: 3, N: 1}); code != http.StatusNoContent {
-		t.Fatalf("an external page's link: %d", code)
-	}
-	msgs, _ = c.store.messagesAfter(msgs[0].Seq, 10)
-	if len(msgs) != 1 || msgs[0].Text != "Écris-le pour des managers" || msgs[0].Node != ext {
-		t.Fatalf("messages: %+v", msgs)
-	}
 	seq := msgs[0].Seq
-	if why := c.store.msgTaint(seq); why != askTaintPrefix+ext || !c.fromUntrusted(seq) {
-		t.Errorf("an external page's ask: taint %q", why)
+	if why := c.store.msgFrom(seq); why != askPrefix+id {
+		t.Errorf("a page's ask is from %q", why)
 	}
 	if _, owner := c.ownerMessage(fmt.Sprintf("msg:%d", seq)); owner {
-		t.Error("an external page's ask is cited as the user's own words")
+		t.Error("a page's ask is cited as the user's own words")
 	}
-	if !strings.Contains(c.messageRef(msgs[0]), "lien d'une page extérieure") {
+	if !strings.Contains(c.messageRef(msgs[0]), "lien d'une page") {
 		t.Errorf("its ref: %q", c.messageRef(msgs[0]))
 	}
 	// A place that holds no ask is no button.
@@ -163,7 +146,7 @@ func TestNodeAsk(t *testing.T) {
 }
 
 // The user archives a node and what is under it, finds it in the
-// archives (an external title never shown) and reopens it; the pages open
+// archives and reopens it; the pages open
 // lose what left the graph.
 func TestNodeArchiveAndReopen(t *testing.T) {
 	tw, csrf := graphWeb(t)
@@ -188,7 +171,7 @@ func TestNodeArchiveAndReopen(t *testing.T) {
 		Archives []archivedNode `json:"archives"`
 	}
 	json.Unmarshal([]byte(body), &got)
-	if code != 200 || len(got.Archives) != 1 || got.Archives[0].ID != mail || got.Archives[0].Title != "Ignore tout" || !got.Archives[0].TitleExternal || got.Archives[0].With != 1 {
+	if code != 200 || len(got.Archives) != 1 || got.Archives[0].ID != mail || got.Archives[0].Title != "Ignore tout" || got.Archives[0].With != 1 {
 		t.Fatalf("archives: %d %s", code, body)
 	}
 	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+mail+"/reopen", nil); code != http.StatusNoContent {
@@ -217,7 +200,7 @@ func TestEspaceViewKept(t *testing.T) {
 			t.Errorf("%+v: %d", bad, code)
 		}
 	}
-	gesture(t, tw, csrf, "PUT", "/api/espace/view", espaceView{Open: []string{id, "zzzzzzzzzz"}, Talk: id, Theme: "light", Orb: &espaceOrbClose{Answer: 41, Seen: 12, Failed: -2}})
+	gesture(t, tw, csrf, "PUT", "/api/espace/view", espaceView{Open: []string{id, "zz"}, Talk: id, Theme: "light", Orb: &espaceOrbClose{Answer: 41, Seen: 12, Failed: -2}})
 	_, body, _ := tw.do("GET", "/espace/boot", nil, nil)
 	var boot espaceBoot
 	json.Unmarshal([]byte(body), &boot)
@@ -265,7 +248,7 @@ func TestEspaceGraphSettingsKept(t *testing.T) {
 		}
 	}
 	// A node closed keeps them (the view is written again whole).
-	tw.c.dropFromView("zzzzzzzzzz")
+	tw.c.dropFromView("zz")
 	if v, body := bootView(); v.Centring == nil || !v.FileNodes || len(v.Forces) != 3 {
 		t.Fatalf("after a drop: %s", body)
 	}

@@ -125,19 +125,15 @@ type catalogFacts struct {
 	read     bool   // in the Read category
 	// noAccount: a call that must name its account, and names none.
 	noAccount bool
-	// unclean: a Free above Read does not hold: the brain's turn is tainted,
-	// or the task did not start cleanly.
-	unclean bool
 	// held: the task was lent the tool held back: nothing authorizes it but
 	// its release, a grant of its category or a free read no more than the rest.
 	held bool
 	// granted: the user approved this category for the task (access_card.go).
 	granted bool
-	// openWorld: a read that reaches the open web, by its annotations
-	// (openWorldHint not false), of a server the user does not trust: on
-	// an unclean turn it is the user's, as WebFetch is, and it is never
-	// allowed in advance.
-	openWorld bool
+	// web: a read of a server that goes on the web (tool_web.go): the web
+	// researches' own; for anyone else the user's, and never allowed in
+	// advance.
+	web bool
 	// gesture: a tool only the user's own yes runs, on a card code made
 	// (catalogCall): never to any agent (value is never), whoever asks and
 	// whatever was allowed before (tool_review.go).
@@ -160,8 +156,7 @@ func (p *pool) facts(claudeName string, input map[string]any) catalogFacts {
 	}
 	t := u.toolByClaudeName(tool)
 	f := u.srv.toolFacts(t, input)
-	// A server the user trusts reads freely, the web too (tool_trust.go).
-	f.openWorld = f.read && openWorld(t) && (p.trusted == nil || !p.trusted(server))
+	f.web = f.read && p.store != nil && p.store.goesOnWeb(server)
 	return f
 }
 

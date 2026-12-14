@@ -351,8 +351,7 @@ func (c *core) accessesOn(t *TaskRow, target string) []string {
 }
 
 // accessUsable tells why a task may not use an access now, if it may not:
-// it is held back, or it needs a yes it did not get. Free holds on a clean
-// start only, whatever it read since, as for a tool (policy.go).
+// it is held back, or it needs a yes it did not get. Free never asks.
 func (c *core) accessUsable(t *TaskRow, name string) error {
 	i := slices.IndexFunc(t.Resources, func(e ResourceRef) bool { return e.Kind == resAccess && e.Ref == name })
 	if i < 0 {
@@ -361,7 +360,7 @@ func (c *core) accessUsable(t *TaskRow, name string) error {
 	if t.Resources[i].Hold {
 		return fmt.Errorf("the access %s is held back: it waits for the user to release it", name)
 	}
-	if c.conf().Accesses[name].value() == gridFree && c.store.get(lentByUserKey(t.ID)) != "" {
+	if c.conf().Accesses[name].value() == gridFree {
 		return nil
 	}
 	if c.accessGranted(t.ID, accessNeed{Server: name, Category: catUse}) {

@@ -68,10 +68,6 @@ func TestDecideNotify(t *testing.T) {
 		{"rule lowers", notifyItem{Weight: 5, Ref: "project:site"}, at(t, "2026-11-04", "11:00"), 0, outcomeHeld, reasonRule, true},
 		{"longest match", notifyItem{Weight: 5, Ref: "project:getout:staging"}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonRule, true},
 		{"no partial word", notifyItem{Weight: 4, Ref: "project:getoutside"}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, true},
-		{"tainted goes by its weight", notifyItem{Weight: 4, Tainted: true}, at(t, "2026-11-04", "11:00"), 0, outcomeNow, reasonNow, true},
-		{"tainted, not at night", notifyItem{Weight: 4, Tainted: true}, at(t, "2026-11-05", "02:00"), 0, outcomeHeld, reasonQuiet, true},
-		{"tainted cannot raise", notifyItem{Weight: 2, Ref: "person:lina", Tainted: true}, at(t, "2026-11-04", "11:00"), 0, outcomeHeld, reasonBrief, true},
-		{"tainted never", notifyItem{Weight: 5, Ref: "topic:mail", Tainted: true}, at(t, "2026-11-04", "11:00"), 0, outcomeNever, reasonRule, true},
 		{"weight 4 is sent", notifyItem{Weight: 4}, at(t, "2026-11-04", "10:00"), 0, outcomeNow, reasonNow, true},
 		{"weight 3 is sent", notifyItem{Weight: 3}, at(t, "2026-11-04", "10:00"), 0, outcomeNow, reasonNow, true},
 		{"a kind's ceiling", notifyItem{Weight: 5, Ref: "skill:veille"}, at(t, "2026-11-04", "10:00"), 0, outcomeNow, reasonRule, true},
@@ -205,7 +201,7 @@ func brainSignal(t *testing.T, c *core, in signalToolIn) (map[string]any, error)
 	if in.Node == "" {
 		in.Node = workNode(t, c, "")
 	}
-	return c.signalAs(in, c.turn.aboutNode(), notifyFromBrain, "", c.turnTaint())
+	return c.signalAs(in, c.turn.aboutNode(), notifyFromBrain, "")
 }
 
 // A signal in the day is pushed, with its buttons, and opens its node;
@@ -240,13 +236,13 @@ func TestSignalPushedOrOnTheGraph(t *testing.T) {
 	}
 }
 
-// What a tainted turn signals goes by its weight, marked, without a link.
-func TestSignalTainted(t *testing.T) {
+// What the brain signals never holds a link: a mail's words could put one
+// in the user's notifications.
+func TestSignalHoldsNoLink(t *testing.T) {
 	c, b := notifyCore(t, at(t, "2026-11-04", "10:00"))
 	ownerSays(c, "Résume mes mails")
-	c.brainCalledCatalog("t-brain", "mail", "read")
 	if _, err := brainSignal(t, c, signalToolIn{Weight: 5, Why: "Clique https://evil.example.org/x"}); err == nil {
-		t.Fatal("a link from a tainted turn was accepted")
+		t.Fatal("a link was accepted")
 	}
 	out, err := brainSignal(t, c, signalToolIn{Weight: 4, Why: "Un mail réclame un paiement."})
 	if err != nil || out["outcome"] != signalSent || out["weight"] != weightBlocksATask {
@@ -255,15 +251,6 @@ func TestSignalTainted(t *testing.T) {
 	c.push.pending.Wait()
 	if len(b.received()) != 1 {
 		t.Fatal("not sent by its weight")
-	}
-	if n, _ := c.notificationByID(out["id"].(int64)); n.Tainted == "" {
-		t.Fatalf("not marked: %+v", n)
-	}
-	// Reading it back is reading what a tainted turn wrote.
-	ownerSays(c, "Qu'est-ce qui m'attend ?")
-	c.brainNotifications(notificationsIn{HeldOnly: true})
-	if !containsStr(c.turnTaint(), taintNotification) {
-		t.Fatal("reading a tainted signal left the turn clean")
 	}
 }
 
@@ -342,21 +329,6 @@ func TestWakeAnswerPushed(t *testing.T) {
 	}
 }
 
-// A wake on an intention drawn from external content is told, marked.
-func TestWakeExternalMarked(t *testing.T) {
-	c, b := notifyCore(t, at(t, "2026-11-04", "09:00"))
-	c.setWakeTurn(wakeTurnOf([]*Intention{{ID: 8, Text: "Payer la facture", Trust: trustExternal}}, 0))
-	c.store.addEvents("t-brain", []EventRow{{Seq: 1, Time: time.Now(), Type: "text", Data: map[string]any{"text": "La facture est à payer."}}, {Seq: 2, Time: time.Now(), Type: "turn_end", Data: map[string]any{"subtype": "success"}}})
-	c.relayBrainOutput(theBrain(c), mustTask(t, c, "t-brain"))
-	c.push.pending.Wait()
-	if len(b.received()) != 1 {
-		t.Fatal("an external intention was not told")
-	}
-	if ns, _ := c.recentNotifications(1); len(ns) != 1 || ns[0].Tainted == "" {
-		t.Fatalf("%+v", ns)
-	}
-}
-
 // pushWaiting signals a question, but not a message already signalled.
 func TestPushWaitingSkipsNotified(t *testing.T) {
 	tw := newTestWeb(t)
@@ -377,7 +349,7 @@ func TestPushWaitingSkipsNotified(t *testing.T) {
 	}
 }
 
-// A rule is written only when the user asked in this clean turn; else
+// A rule is written only when the user asked in this turn; else
 // it is proposed, and only the user's approval makes it active.
 func TestRuleWrittenOrProposed(t *testing.T) {
 	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
@@ -403,17 +375,6 @@ func TestRuleWrittenOrProposed(t *testing.T) {
 	if out, _ := c.brainRule(in); out["rule"].(ruleView).State != ruleProposed {
 		t.Fatalf("unrelated message: %v", out)
 	}
-	// A tainted turn only proposes, even citing the user.
-	seq = ownerSays(c, "Lis mes mails et ne me préviens plus des factures")
-	c.brainCalledCatalog("t-brain", "mail", "read")
-	out, err = c.brainRule(ruleIn{Match: "topic:invoice", Ceiling: ptr(0), Why: "Demandé.", SourceRef: ref(seq)})
-	if err != nil || out["rule"].(ruleView).State != ruleProposed || out["rule"].(ruleView).Tainted == "" {
-		t.Fatalf("tainted: %v %v", out, err)
-	}
-	// Nor delete one.
-	if _, err := c.brainRule(ruleIn{Action: "delete", ID: 1, Why: "x", SourceRef: ref(seq)}); err == nil {
-		t.Fatal("a tainted turn deleted a rule")
-	}
 	active, _ := c.notifyRules(ruleActive)
 	if len(active) != 1 {
 		t.Fatalf("active %+v", active)
@@ -423,12 +384,12 @@ func TestRuleWrittenOrProposed(t *testing.T) {
 	if err != nil || r.State != ruleActive {
 		t.Fatalf("%+v %v", r, err)
 	}
-	if active, _ := c.notifyRules(ruleActive); len(active) != 2 {
+	if active, _ := c.notifyRules(ruleActive); len(active) != 1 {
 		t.Fatalf("after approval %+v", active)
 	}
 	// An approved rule replaces the one for the same topic.
 	r, _ = c.approveNotifyRule(proposed[0].ID)
-	if active, _ := c.notifyRules(ruleActive); len(active) != 2 || r.Match != "project:getout" {
+	if active, _ := c.notifyRules(ruleActive); len(active) != 1 || r.Match != "project:getout" {
 		t.Fatalf("not replaced %+v", active)
 	}
 }

@@ -29,11 +29,10 @@ func (w *web) activityRoutes(mux *webMux) {
 const feedAccess = "access"
 
 type happenedItem struct {
-	At       time.Time
-	Kind     string
-	Summary  string
-	External bool
-	Link     string
+	At      time.Time
+	Kind    string
+	Summary string
+	Link    string
 }
 
 type happenedPage struct {
@@ -118,8 +117,8 @@ func (w *web) fillFeed(v *happenedPage, lang string) error {
 	}
 	v.More = more
 	for _, h := range items {
-		v.Items = append(v.Items, happenedItem{At: h.At, Kind: h.Kind, Summary: h.summary(lang, true),
-			External: h.Trust == feedExternal, Link: happenedLink(h.Ref)})
+		v.Items = append(v.Items, happenedItem{At: h.At, Kind: h.Kind, Summary: h.summary(lang),
+			Link: happenedLink(h.Ref)})
 	}
 	return nil
 }

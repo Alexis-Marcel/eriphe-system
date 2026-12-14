@@ -13,10 +13,8 @@ import (
 //   - the node is the one a calls card's calls belong to (item_cards.go):
 //     the node whose item it acts on, else the node of the run that kept
 //     them, never one a model names;
-//   - a node's title and a task's are always shown: one that may be
-//     someone else's words (TitleExternal; a task started on a tainted
-//     turn, taskTaintKey) is marked so (card.from.ext) and the card says
-//     it (External): never replaced, never passing for a trusted one;
+//   - a node's title and a task's are always shown: never
+//     replaced;
 //   - what Oui does follows what decideAccess or decideTaskStart do.
 //
 // It is read when a card is shown, not when its proposal is read.
@@ -26,88 +24,55 @@ type cardOrigin struct {
 	Node string // the node it belongs to, "" when none
 	From string // the node and the task that ask, "" when neither
 	Yes  string // what Oui does, "" when the card does not say
-	// External: From quotes words that may be someone else's, marked so
-	External bool
 }
 
 // originParts are the facts a card's origin is said from.
 type originParts struct {
-	node     string
-	title    string // the node's title
-	titleExt bool   // it may be someone else's words
-	task     string // the task's title, when the card's text does not name it
-	taskExt  bool   // it may be someone else's words
+	node  string
+	title string // the node's title
+	task  string // the task's title, when the card's text does not name it
 }
 
-// from says the node and the task in a line, in lang; external when it
-// quotes words that may be someone else's (each marked so).
-func (o originParts) from(lang string) (line string, external bool) {
+// from says the node and the task in a line, in lang.
+func (o originParts) from(lang string) string {
 	var parts []string
 	switch {
 	case o.node != "" && o.title != "":
-		parts = append(parts, fmt.Sprintf(tr(lang, "card.from.node"), markedWords(o.title, o.titleExt, lang)))
+		parts = append(parts, fmt.Sprintf(tr(lang, "card.from.node"), shortWords(o.title)))
 	case o.node != "":
 		parts = append(parts, tr(lang, "card.from.noden"))
 	}
 	if o.task != "" {
-		parts = append(parts, fmt.Sprintf(tr(lang, "card.from.task"), markedWords(o.task, o.taskExt, lang)))
+		parts = append(parts, fmt.Sprintf(tr(lang, "card.from.task"), shortWords(o.task)))
 	}
-	return strings.Join(parts, " · "), o.node != "" && o.title != "" && o.titleExt || o.task != "" && o.taskExt
+	return strings.Join(parts, " · ")
 }
 
-// markedWords are a title in a line, followed by its mark when it may be
-// someone else's words: shown, never replaced.
-func markedWords(title string, external bool, lang string) string {
-	s := truncate(oneLine(title), 80)
-	if external {
-		s += tr(lang, "card.from.ext")
-	}
-	return s
-}
+// shortWords is a title in a line.
+func shortWords(title string) string { return truncate(oneLine(title), 80) }
 
-// markedTitle is markedWords of a title, "" for none.
-func markedTitle(title string, external bool, lang string) string {
-	if title == "" {
-		return ""
-	}
-	return markedWords(title, external, lang)
-}
-
-// titleOfNode is a node's title and whether it may be someone else's words;
-// "" when there is no such node.
-func (c *core) titleOfNode(id string) (title string, external bool) {
+// titleOfNode is a node's title, "" when there is no such node.
+func (c *core) titleOfNode(id string) string {
 	if c.nodes == nil {
-		return "", false
+		return ""
 	}
 	sum, err := c.nodes.Get(id)
 	if err != nil {
-		return "", false
+		return ""
 	}
-	return sum.Title, sum.TitleExternal()
+	return sum.Title
 }
 
-// shownNodeTitle is a node's title as a line of the bar shows it: followed
-// by ⚠ when it may be someone else's words, never replaced; "" when there
-// is no such node.
-func (c *core) shownNodeTitle(id string) string {
-	t, ext := c.titleOfNode(id)
-	if ext && t != "" {
-		return t + " ⚠"
-	}
-	return t
-}
-
-// titleOfTask is a task's title and whether it may be someone else's words
-// (started on a tainted turn); "" when there is no such task.
-func (c *core) titleOfTask(id string) (title string, external bool) {
+// titleOfTask is a task's title, "" when there is no such task.
+func (c *core) titleOfTask(id string) string {
 	if id == "" {
-		return "", false
+		return ""
 	}
 	t, err := c.store.task(id)
 	if err != nil {
-		return "", false
+		return ""
 	}
-	return t.label(), c.store.get(taskTaintKey(id)) != ""
+	return t.label()
 }
 
 // accessOrigin is an access card's origin: the task when its text does
@@ -118,10 +83,10 @@ func (c *core) accessOrigin(a accessQuestion, lang string) cardOrigin {
 	// A brain's call, whichever of its tasks asked (a session that started
 	// fresh since has another): not a task's.
 	if t, err := c.store.task(a.TaskID); a.Call != "" && (err != nil || t.Kind != assistantRoleBrain) {
-		o.task, o.taskExt = c.titleOfTask(a.TaskID) // a grant or a release names its task in its text
+		o.task = c.titleOfTask(a.TaskID) // a grant or a release names its task in its text
 	}
-	from, ext := o.from(lang)
-	return cardOrigin{From: from, Yes: c.accessYes(a, lang), External: ext}
+	from := o.from(lang)
+	return cardOrigin{From: from, Yes: c.accessYes(a, lang)}
 }
 
 // accessYes says what an access card's Oui does, as decideAccess does it.
@@ -146,7 +111,7 @@ func (c *core) accessYes(a accessQuestion, lang string) string {
 // only what it will use), what its Oui does.
 func (c *core) startOrigin(taskID, lang string) cardOrigin {
 	var o originParts
-	o.task, o.taskExt = c.titleOfTask(taskID)
-	from, ext := o.from(lang)
-	return cardOrigin{From: from, Yes: tr(lang, "card.yes.start"), External: ext}
+	o.task = c.titleOfTask(taskID)
+	from := o.from(lang)
+	return cardOrigin{From: from, Yes: tr(lang, "card.yes.start")}
 }

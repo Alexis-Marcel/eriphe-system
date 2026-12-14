@@ -13,9 +13,7 @@ import (
 // with read_skill, as text. Nothing of a skill runs in the brain's
 // container: its scripts run in tasks, which all have the skills. A tool
 // rather than a mount keeps code and the user's files out of the brain's
-// privileged, long-lived container, and works whatever its runtime. A
-// skill is the user's own, approved by them: reading it is not external
-// content.
+// privileged, long-lived container, and works whatever its runtime.
 
 // maxSkillRead is what read_skill returns of a file at most.
 const maxSkillRead = 64 << 10

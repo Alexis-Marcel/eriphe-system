@@ -36,8 +36,7 @@ import (
 // something (a message, events, a due intention: brainTurn.answer), and it
 // is looked at once: a turn's end with nothing delivered, such as a
 // restarted task's first, files nothing, and no older message ever counts.
-// The answer links to it (messages.filed). Written in a tainted turn, the
-// node is external. Code opens no other node: « Ma journée » is a node
+// The answer links to it (messages.filed).  Code opens no other node: « Ma journée » is a node
 // like any other, written by the brain and maintained by a skill. A
 // refusal (a secret, the size) never loses the answer: it stays in the
 // conversation, unfiled.
@@ -76,14 +75,12 @@ func (c *core) fileTurnAnswer() {
 	if !long && (talk == "" || home || !cut && !unasked) {
 		return
 	}
-	tainted := len(c.turnTaint()) > 0
 	id := ""
 	if !home {
-		id = c.fileInTalked(talk, answer, tainted, long || cut) // an unasked line: its trace only, never its doc
+		id = c.fileInTalked(talk, answer, long || cut) // an unasked line: its trace only, never its doc
 	}
 	if id == "" && long {
-		title, trusted := c.netTitle(from, to)
-		id = c.fileInNew(title, trusted, answer, tainted)
+		id = c.fileInNew(c.netTitle(from, to), answer)
 		if !c.moveHomeTurn(id) && home && id != "" { // from the home: the exchange goes on in it (node_turn.go)
 			c.showNode(id, byBrain, false)
 		}
@@ -99,7 +96,7 @@ func (c *core) fileTurnAnswer() {
 // trace, and its doc when it has none and doc says so (not for a line
 // said unasked). It gives the node, "" when there is none to file in or
 // it refused.
-func (c *core) fileInTalked(id, answer string, tainted, doc bool) string {
+func (c *core) fileInTalked(id, answer string, doc bool) string {
 	if id == "" {
 		return ""
 	}
@@ -107,7 +104,7 @@ func (c *core) fileInTalked(id, answer string, tainted, doc bool) string {
 	if err != nil || !sum.Archived.IsZero() {
 		return ""
 	}
-	traceErr, docErr := c.fileText(id, byBrain, answer, tainted, doc)
+	traceErr, docErr := c.fileText(id, byBrain, answer, doc)
 	if traceErr != nil {
 		log.Printf("node %s: the brain's answer not filed in its trace: %v", id, traceErr)
 		return ""
@@ -120,13 +117,9 @@ func (c *core) fileInTalked(id, answer string, tainted, doc bool) string {
 
 // fileText files an author's long text (the brain's answer, a task's
 // report) in node id, whole: in its trace, in as many entries as it
-// takes, and as its doc when doc says so and it has none. Tainted,
-// the node is marked external first: never words without the mark. It
+// takes, and as its doc when doc says so and it has none. It
 // tells why the trace, or the doc, refused it.
-func (c *core) fileText(id, author, text string, tainted, doc bool) (traceErr, docErr error) {
-	if tainted {
-		c.markNodeExternal(id, author)
-	}
+func (c *core) fileText(id, author, text string, doc bool) (traceErr, docErr error) {
 	for _, part := range traceParts(text, nodestore.MaxTrace) {
 		if err := c.nodes.AppendTrace(id, author, part); err != nil {
 			return err, nil
@@ -139,16 +132,15 @@ func (c *core) fileText(id, author, text string, tainted, doc bool) (traceErr, d
 	if err != nil || strings.TrimSpace(d.Node.Text()) != "" {
 		return nil, nil
 	}
-	_, err = c.authorWrite(id, d.Version.Hash, author, tainted, func(n *nodefile.Node) error { return n.AuthorBody(text) })
+	_, err = c.authorWrite(id, d.Version.Hash, author, func(n *nodefile.Node) error { return n.AuthorBody(text) })
 	return nil, err
 }
 
 // fileInNew files an answer into a new work node at the top: the answer
-// as its doc (in its trace when the doc refuses it); trusted, its title
-// is the user's words, never marked external. It gives the node, "" when
+// as its doc (in its trace when the doc refuses it). It gives the node, "" when
 // the store refused it.
-func (c *core) fileInNew(title string, trusted bool, answer string, tainted bool) string {
-	nw := nodestore.New{Title: title, Description: tr(c.userLang(), "net.description"), Body: answer, External: tainted, TitleTrusted: trusted, OpenedBy: c.turnOrigin(), Author: byBrain}
+func (c *core) fileInNew(title, answer string) string {
+	nw := nodestore.New{Title: title, Description: tr(c.userLang(), "net.description"), Body: answer, OpenedBy: c.turnOrigin(), Author: byBrain}
 	d, err := c.nodes.Create(nw)
 	if err != nil {
 		nw.Body = "" // a block that does not hold, the size: the answer goes in its trace
@@ -171,11 +163,11 @@ func (c *core) fileInNew(title string, trusted bool, answer string, tainted bool
 // netTitle is a filed answer's node's title: the user's request
 // (requestTitle), else a neutral one; trusted tells it is the user's
 // words.
-func (c *core) netTitle(from, to int) (title string, trusted bool) {
+func (c *core) netTitle(from, to int) string {
 	if title, ok := c.requestTitle(from, to); ok {
-		return title, true
+		return title
 	}
-	return fmt.Sprintf(tr(c.userLang(), "node.net.title"), time.Now().Format("2006-01-02 15:04")), false
+	return fmt.Sprintf(tr(c.userLang(), "node.net.title"), time.Now().Format("2006-01-02 15:04"))
 }
 
 // requestTitle is the first line of the user's request of the turn (its

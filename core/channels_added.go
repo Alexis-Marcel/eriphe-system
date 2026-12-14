@@ -23,8 +23,7 @@ import (
 //   - inbound, trusted or not. Trusted: what comes through it is the user's
 //     own words, as in the workspace. Not trusted (the default): anyone, or
 //     anything, may have written it: an automation, someone in the room, a
-//     relay. Its turn is tainted, so a write goes on a card confirmed on a
-//     trusted channel, and a yes sent through it never decides a card;
+//     relay. It is never taken for the user's word, and a yes sent through it never decides a card;
 //   - outbound, what it may carry: nothing, or a neutral sentence the code
 //     writes, said where the user is (a speaker in their room).
 //
@@ -39,9 +38,9 @@ const channelsSchema = `CREATE TABLE IF NOT EXISTS channels (
 func init() { extraSchema = append(extraSchema, channelsSchema) }
 
 const (
-	maxChannels       = 20
-	channelNameMax    = 40
-	channelTaintPrefx = "canal:" // the taint of a message from a channel not trusted
+	maxChannels    = 20
+	channelNameMax = 40
+	channelPrefix  = "canal:" // where a message from a channel not trusted comes from (msgFrom)
 )
 
 // addedChannel is a channel the user added.
@@ -233,13 +232,10 @@ func (c *core) channelOf(r *http.Request) (addedChannel, bool) {
 	return addedChannel{}, false
 }
 
-// channelTaint is the taint of a message from a channel not trusted.
-func channelTaint(name string) string { return channelTaintPrefx + name }
-
 // fromUntrusted tells whether message seq may not be the user's words: it
 // came through a channel the user did not trust, or it is the words of a
-// button of a block marked external (addAsk).
+// page's ask: link (addAsk).
 func (c *core) fromUntrusted(seq int) bool {
-	why := c.store.msgTaint(seq)
-	return strings.HasPrefix(why, channelTaintPrefx) || strings.HasPrefix(why, askTaintPrefix)
+	why := c.store.msgFrom(seq)
+	return strings.HasPrefix(why, channelPrefix) || strings.HasPrefix(why, askPrefix)
 }

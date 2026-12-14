@@ -6,7 +6,7 @@
 //
 // The node goes under the task's own node, or under --parent, one where
 // the task works. It prints {"node": "<id>", "title": "Capture · example.org/docs", …}:
-// a node of its own, external (a web page's image), which the task shows
+// a node of its own, which the task shows
 // in its page with ![[title]]; eriphe-core names it from the page's address
 // when it is short and plain, else from the node it goes under. An image
 // already made goes to the graph with eriphe-file put. The page is opened

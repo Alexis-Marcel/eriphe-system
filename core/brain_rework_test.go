@@ -7,13 +7,11 @@ import (
 	"github.com/Alexis-Marcel/eriphe-system/core/nodestore"
 )
 
-// The headline case of #770, end to end: in « Mes mails », a page that
-// shows someone else's words (external), the user asks to rework it. The
+// The headline case of #770, end to end: in « Mes mails », the user
+// asks to rework it. The
 // brain, its budget spent, still launches a task on the page; lending a
-// read tool starts it with no card, on a clean turn and on one that read
-// the external page (a free read: today's rules ask a card only for what
-// may act, TestLaunchTaintedStart), the task tainted then. The task
-// rewrites the page.
+// read tool starts it with no card, whatever the turn read. The task rewrites
+// the page.
 func TestReworkAPageEndToEnd(t *testing.T) {
 	c := launchCore(t)
 	page := mustNode(t, c, nodestore.New{Title: "Mes mails", Description: "Les mails à traiter.", Body: "Les mails qui comptent.\n\n- Mails\n", External: true, Author: byBrain})
@@ -51,17 +49,4 @@ func TestReworkAPageEndToEnd(t *testing.T) {
 		t.Fatalf("the page rewritten by %s:\n%s", d.Version.Author, d.Raw)
 	}
 
-	// The brain read the external page first: its turn is tainted. A
-	// read tool still needs no card (only what may act does), and the
-	// task is tainted: what it writes is external.
-	c.turn.start(2, 2, 0)
-	c.turnNode(page)
-	mustBrainNodes(t, c, "node_read", map[string]any{"id": page})
-	if len(c.turnTaint()) == 0 {
-		t.Fatal("reading the external page left the turn clean")
-	}
-	tainted, _ := launched(t, c, map[string]any{"ask": ask, "node": page, "resources": lend})
-	if st := c.startState(tainted); st["start"] != "started" || len(c.taskTaint(tainted.ID)) == 0 {
-		t.Fatalf("a tainted launch lending a read tool: %v, taint %v", st, c.taskTaint(tainted.ID))
-	}
 }

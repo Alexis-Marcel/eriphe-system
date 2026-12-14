@@ -107,7 +107,7 @@ func (c *core) refItemLabels(ctx context.Context, node, tool string, input map[s
 			continue
 		}
 		seen[r.ID] = true
-		out = append(out, itemLabel{ID: r.ID, Server: server, External: !c.trustsServer(server)})
+		out = append(out, itemLabel{ID: r.ID, Server: server})
 		if len(out) == callLabelsMax {
 			break
 		}
@@ -222,14 +222,13 @@ type pageItem struct {
 	// row opens it below.
 	Open bool `json:"open,omitempty"`
 	// Title and Detail are the item as its server read it when a call
-	// still waiting on it was kept (External: its words someone else's);
+	// still waiting on it was kept;
 	// Misleading when the reference's words do not say it; Unread when it
 	// could not be read (no free read, a failure): the reference's words
 	// are not checked, which the page says. None of them when no call
 	// waits on it.
 	Title      string `json:"title,omitempty"`
 	Detail     string `json:"detail,omitempty"`
-	External   bool   `json:"external,omitempty"`
 	Misleading bool   `json:"misleading,omitempty"`
 	Unread     bool   `json:"unread,omitempty"`
 }
@@ -261,7 +260,7 @@ func (c *core) pageItems(id string, p *nodefile.Page) []pageItem {
 		}
 		it := pageItem{Line: u.Line, Label: u.Label, Text: u.Text, Row: p.Row(u.Item), ID: r.ID, Open: open}
 		if l, ok := reads[r.Server+"\x00"+r.ID]; ok {
-			it.Title, it.Detail, it.External = l.Title, l.Detail, l.External
+			it.Title, it.Detail = l.Title, l.Detail
 			it.Misleading = misleading(u.Text, l)
 			it.Unread = l.Title == "" && l.Detail == ""
 		}

@@ -3,10 +3,10 @@ import { expect, test } from "./fixtures";
 import { still } from "./rest";
 
 // A page with many versions: one chip in its head, the version shown,
-// that opens their list; the title stays on one line, cut short, its
-// one ⚠ beside it, nothing past the page's edge. Played on
+// that opens their list; the title stays on one line, cut short,
+// its signs beside it, nothing past the page's edge. Played on
 // the scenario's test core (TestEspaceScenario), signed in as there, on a
-// fresh urgent mail (POST /e2e/mail: an external node a skill opened, the
+// fresh urgent mail (POST /e2e/mail: a node a skill opened, the
 // one thing this file adds to the core), and on « Mails », which a skill maintains;
 // their pages are given 17 versions here, and the view is not written.
 
@@ -69,7 +69,7 @@ async function oneLine(pg: Locator, name = title) {
   // graph's camera may scale the page)
   const [w, full] = await tx.evaluate((e) => [e.offsetWidth, e.scrollWidth]);
   expect(w).toBeGreaterThanOrEqual(Math.min(full, 60));
-  for (const sign of await pg.locator(".pg-title h2 .ext-mark, .pg-title .pg-maintained").all()) {
+  for (const sign of await pg.locator(".pg-title h2 .unasked-mark, .pg-title .pg-maintained").all()) {
     const b = (await sign.boundingBox())!;
     expect(Math.abs(b.y + b.height / 2 - (t.y + t.height / 2))).toBeLessThan(t.height / 2);
     expect(b.x).toBeGreaterThan(t.x);
@@ -162,7 +162,7 @@ test("pages with 17 versions, two open on a narrow screen", async ({ page, reque
   await expect(mail).toContainText("Le texte de la version 17.");
   // « Mails », which a skill maintains, opened beside it: its ∞ by its title.
   // Clicked as an event: on a narrow screen the bar may lie over it.
-  await page.locator('.gr-node:not(.external) .gr-core[aria-label^="Mails"]').first().dispatchEvent("click", { metaKey: true });
+  await page.locator('.gr-node:not(.unasked) .gr-core[aria-label^="Mails"]').first().dispatchEvent("click", { metaKey: true });
   const mails = page.locator("article.pg").filter({ has: page.locator(".pg-title-tx", { hasText: /^Mails$/ }) });
   await expect(mails).toContainText("Le texte de la version 17.");
   await expect(mails.locator(".pg-maintained")).toBeVisible();

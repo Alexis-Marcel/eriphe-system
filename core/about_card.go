@@ -14,10 +14,7 @@ import (
 // line itself (its state, title and the first line of its doc); the open
 // intentions, and the cards that wait for the user, in that order: the
 // budget is shared in rounds (each part's first line, then each part's
-// second…), and what does not fit is said. A line that may carry what
-// someone else wrote is named, never quoted (an external node, a tainted
-// card or intention), so the card never taints a turn. Only its ref heads
-// it: a title or a name may be someone else's words.
+// second…), and what does not fit is said. Only its ref heads it.
 //
 // The brain gets it pushed with its turn, and in a fresh session's pack.
 
@@ -169,8 +166,7 @@ func (c *core) proposalOn(p proposal, on map[string]string) string {
 }
 
 // aboutPendingCards are the cards that wait for the user about a node
-// or an entity; one that may carry what someone else wrote is named by its
-// ref.
+// or an entity.
 func (c *core) aboutPendingCards(key string) cardSection {
 	on := c.cardAbouts()
 	lang := c.userLang()
@@ -181,9 +177,6 @@ func (c *core) aboutPendingCards(key string) cardSection {
 		}
 		ref := proposalRef(p.Kind, p.ID)
 		line := truncate(fmt.Sprintf("- carte %s (%s) : %s", ref, tr(lang, "card.kind."+p.Kind), packQuote(p.Text(lang))), aboutCardLineMax)
-		if p.Tainted != "" {
-			line = fmt.Sprintf("- carte %s (%s) tirée d'un contenu extérieur, non citée", ref, tr(lang, "card.kind."+p.Kind))
-		}
 		part.lines, part.refs = append(part.lines, line), append(part.refs, ref)
 	}
 	return part

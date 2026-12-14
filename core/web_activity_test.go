@@ -58,7 +58,7 @@ func TestJournalInSettings(t *testing.T) {
 // told in the conversation, and what waits is asked there.
 func TestNavWithoutActivity(t *testing.T) {
 	tw, _ := newIntentsWeb(t)
-	mustIntend(t, tw.c.intents, &Intention{Text: "Récupérer le colis jeudi", State: intentProposed, SourceKind: srcTask, Trust: trustExternal})
+	mustIntend(t, tw.c.intents, &Intention{Text: "Récupérer le colis jeudi", State: intentProposed, SourceKind: srcTask, Trust: trustFirstParty})
 	for _, path := range []string{"/", "/settings/agents", "/settings/journal"} {
 		_, body, _ := tw.do("GET", path, nil, nil)
 		for _, gone := range []string{`id="activity-btn"`, `href="/activity`, `<b class="badge">1</b>`} {
@@ -92,7 +92,7 @@ func TestApprovals(t *testing.T) {
 	}
 
 	mustIntend(t, m, &Intention{Text: "Régler la facture du fournisseur", DueAt: m.now().Add(48 * time.Hour), State: intentProposed,
-		SourceKind: srcTask, Trust: trustExternal})
+		SourceKind: srcTask, Trust: trustFirstParty})
 	c.addNotifyRule(notifyRule{Kind: ruleTopic, Match: "topic:mail", Ceiling: 2, State: ruleProposed, By: "brain", Why: "Trop de mails."})
 	c.store.insertTask(&TaskRow{ID: "t-perm", Agent: "small", Runtime: "claude-code", Prompt: "Publish", State: stateWaitingPermission})
 	c.store.addEvents("t-perm", []EventRow{{Seq: 1, Time: time.Now(), Type: "permission", Data: map[string]any{"id": "p-1", "tool_name": "Bash",

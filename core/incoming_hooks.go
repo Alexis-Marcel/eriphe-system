@@ -38,8 +38,8 @@ import (
 // (X-Eriphe-Signature unless the sender has its own), as hex, "sha256="
 // before it or not.
 //
-// The body (64 KiB at most) is external content: the event is external,
-// its detail cut to a few thousand characters. Past 60 calls an hour an
+// The body (64 KiB at most) is someone else's words, data: its detail is
+// cut to a few thousand characters. Past 60 calls an hour an
 // address answers 429; a paused one 503. The brain never makes one: its
 // token would pass through the conversation.
 

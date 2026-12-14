@@ -132,7 +132,7 @@ func TestSSHKeyIsMadeAndStaysInTheVault(t *testing.T) {
 	if err != nil || !strings.HasPrefix(public, "ssh-ed25519 ") {
 		t.Fatalf("public = %q, %v", public, err)
 	}
-	task := lendAccess(t, c, true, box)
+	task := lendAccess(t, c, box)
 	spec := c.lentAccesses(task.ID, task.Resources)
 	raw, _ := json.Marshal(spec)
 	if secret, _ := readSecret(a.Secret); strings.Contains(string(raw), "PRIVATE") || strings.Contains(string(raw), secret) {
@@ -177,7 +177,7 @@ func TestSSHAccessChecks(t *testing.T) {
 
 func TestSSHCannotBeLentUntested(t *testing.T) {
 	c, _ := sshCore(t, gridFree, "")
-	_, err := c.runTask(context.Background(), runRequest{Prompt: "fix it", cleanStart: true, Resources: []ResourceRef{box}})
+	_, err := c.runTask(context.Background(), runRequest{Prompt: "fix it", Resources: []ResourceRef{box}})
 	if err == nil || !strings.Contains(err.Error(), "no host key") {
 		t.Fatalf("err = %v", err)
 	}
@@ -185,7 +185,7 @@ func TestSSHCannotBeLentUntested(t *testing.T) {
 
 func TestSSHSignsTheLoginOnly(t *testing.T) {
 	c, a := sshCore(t, gridFree, testHostKey)
-	task := lendAccess(t, c, true, box)
+	task := lendAccess(t, c, box)
 	s, _ := a.sshSigner()
 	key := s.PublicKey().Marshal()
 
@@ -230,7 +230,7 @@ func TestSSHSignsTheLoginOnly(t *testing.T) {
 
 func TestSSHNeedsTheUsersYes(t *testing.T) {
 	c, a := sshCore(t, gridApproval, testHostKey)
-	task := lendAccess(t, c, false, box)
+	task := lendAccess(t, c, box)
 	s, _ := a.sshSigner()
 	key := s.PublicKey().Marshal()
 	if code, ans, _ := sshAsk(c, task.Device, task.ID, sshRequest{Op: sshOpKeys}); code != 200 || len(ans.Keys) != 0 {
@@ -250,7 +250,7 @@ func TestSSHNeedsTheUsersYes(t *testing.T) {
 
 func TestSSHConnectOnlyToTheAccessTarget(t *testing.T) {
 	c, _ := sshCore(t, gridFree, testHostKey)
-	task := lendAccess(t, c, true, box)
+	task := lendAccess(t, c, box)
 	if err := c.sshConnect(task, sshHost+":22"); err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func boundLogin(user string, key, hostKey []byte) []byte {
 
 func TestSSHSignsAHostBoundLoginForThePinnedMachine(t *testing.T) {
 	c, a := sshCore(t, gridFree, testHostKey)
-	task := lendAccess(t, c, true, box)
+	task := lendAccess(t, c, box)
 	s, _ := a.sshSigner()
 	key := s.PublicKey().Marshal()
 	pin, _, _, _, _ := ssh.ParseAuthorizedKey([]byte(testHostKey))
@@ -400,7 +400,7 @@ func TestSSHSignsAHostBoundLoginForThePinnedMachine(t *testing.T) {
 // access the relay refuses port 22 anyway.
 func TestSSHCommandsAskNothing(t *testing.T) {
 	c, _ := sshCore(t, gridFree, testHostKey)
-	task := lendAccess(t, c, true, box)
+	task := lendAccess(t, c, box)
 	input := map[string]any{"command": "ssh box uptime"}
 	if d, why := c.decideTask(task, "Bash", input); d != decideNoRule {
 		t.Fatalf("%s: %s", d, why)
@@ -415,11 +415,10 @@ func TestSSHConnectWithTwoAccessesOnOneMachine(t *testing.T) {
 	if err := c.putAccess(putCreate, "admin", Access{Kind: accessSSH, Hosts: []string{sshHost}, User: "root", Value: gridApproval, HostKey: testHostKey}, ""); err != nil {
 		t.Fatal(err)
 	}
-	task, err := c.runTask(context.Background(), runRequest{Prompt: "fix it", cleanStart: true, Resources: []ResourceRef{box, {Kind: resAccess, Ref: "admin", Hold: true}}})
+	task, err := c.runTask(context.Background(), runRequest{Prompt: "fix it", Resources: []ResourceRef{box, {Kind: resAccess, Ref: "admin", Hold: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.store.set(lentByUserKey(task.ID), "1")
 	for range 20 {
 		if err := c.sshConnect(task, sshHost+":22"); err != nil {
 			t.Fatal(err)
@@ -493,7 +492,7 @@ func sshOpenSession(t *testing.T, addr, device, taskID, target, upgrade string) 
 // logged, and the bytes go both ways untouched.
 func TestSSHSessionGoesThroughCore(t *testing.T) {
 	c, _ := sshCore(t, gridFree, testHostKey)
-	task := lendAccess(t, c, true, box)
+	task := lendAccess(t, c, box)
 	var dialed []string
 	addr := sshTunnelServer(t, c, func(_ context.Context, target string) (net.Conn, error) {
 		dialed = append(dialed, target)
@@ -530,7 +529,7 @@ func TestSSHSessionGoesThroughCore(t *testing.T) {
 // device to try.
 func TestSSHSessionRefused(t *testing.T) {
 	c, _ := sshCore(t, gridFree, testHostKey)
-	task := lendAccess(t, c, true, box)
+	task := lendAccess(t, c, box)
 	dials := 0
 	addr := sshTunnelServer(t, c, func(context.Context, string) (net.Conn, error) {
 		dials++

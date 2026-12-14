@@ -76,7 +76,7 @@ test.describe("a long page with its cards", () => {
     await signIn(page);
     await page.goto("/espace");
 
-    await page.locator('.gr-node:not(.external) .gr-core[aria-label^="Ma journée"]').click();
+    await page.locator('.gr-node:not(.unasked) .gr-core[aria-label^="Ma journée"]').click();
     const pg = page.locator('article.pg[aria-label="Ma journée"]');
     await expect(pg.locator(".pg-foot .a2-proposal")).toHaveCount(2);
     await expect(pg).toContainText("Message 40");

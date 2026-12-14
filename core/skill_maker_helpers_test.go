@@ -69,14 +69,14 @@ func tryMonitor(t *testing.T, c *core, args map[string]any) (map[string]any, boo
 	return callMaker(t, c, makerTask, makerGrant, "try_monitor", args)
 }
 
-// proposeMonitor is makerTask's write_monitor, tainted as given.
-func (c *core) proposeMonitor(name string, s monitorSpec, tainted []string) (map[string]any, error) {
-	return c.writeMonitor(name, s, tainted, c.taskRaise(makerTask))
+// proposeMonitor is makerTask's write_monitor.
+func (c *core) proposeMonitor(name string, s monitorSpec) (map[string]any, error) {
+	return c.writeMonitor(name, s, c.taskRaise(makerTask))
 }
 
-// proposeSkill is makerTask's write_skill, tainted as given.
-func (c *core) proposeSkill(in writeSkillIn, tainted []string) (map[string]any, error) {
-	return c.writeSkill(in, tainted, c.taskRaise(makerTask))
+// proposeSkill is makerTask's write_skill.
+func (c *core) proposeSkill(in writeSkillIn) (map[string]any, error) {
+	return c.writeSkill(in, c.taskRaise(makerTask))
 }
 
 // makerFor launches, as the brain does, a task that makes skills for node,
@@ -93,5 +93,5 @@ func makerFor(t *testing.T, c *core, node string) string {
 // task that would propose it: for tests of how a card waits in the turn's
 // node, where a task's card waits too (taskRaise: the node it works for).
 func (c *core) turnSkill(in writeSkillIn) (map[string]any, error) {
-	return c.writeSkill(in, nil, c.cardProposed)
+	return c.writeSkill(in, c.cardProposed)
 }

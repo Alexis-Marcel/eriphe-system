@@ -76,12 +76,12 @@ func TestReadGitCall(t *testing.T) {
 }
 
 // gitCore is a core with the GitHub App, and a task lent the repository.
-func gitCore(t *testing.T, clean bool, e ResourceRef) (*core, *TaskRow, *fakeService) {
+func gitCore(t *testing.T, e ResourceRef) (*core, *TaskRow, *fakeService) {
 	t.Helper()
 	c := startCore(t)
 	f := newFakeGitHub(t)
 	withApp(t, c, f)
-	task := lendAccess(t, c, clean, e)
+	task := lendAccess(t, c, e)
 	return c, task, startService(t)
 }
 
@@ -119,7 +119,7 @@ func TestGitReachesTheDeviceWithoutAToken(t *testing.T) {
 }
 
 func TestGitTokenGoesInOnTheWayOut(t *testing.T) {
-	c, task, svc := gitCore(t, true, lentRepo)
+	c, task, svc := gitCore(t, lentRepo)
 	rec := viaRelayBody(c, "nas", task.ID, "GET", "/owner/repo.git/info/refs?service=git-upload-pack", gitAuth(task.ID), "", nil)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -141,7 +141,7 @@ func TestGitTokenGoesInOnTheWayOut(t *testing.T) {
 }
 
 func TestGitPushOfItsBranchGoesOnWhole(t *testing.T) {
-	c, task, svc := gitCore(t, true, lentRepo)
+	c, task, svc := gitCore(t, lentRepo)
 	body := pushBody
 	rec := viaRelayBody(c, "nas", task.ID, "POST", "/owner/repo.git/git-receive-pack", gitAuth(task.ID), body, nil)
 	if rec.Code != 200 {
@@ -153,7 +153,7 @@ func TestGitPushOfItsBranchGoesOnWhole(t *testing.T) {
 }
 
 func TestGitDecidesEachRequest(t *testing.T) {
-	c, task, svc := gitCore(t, false, ResourceRef{Kind: resRepo, Ref: "owner/repo", Access: accessRead})
+	c, task, svc := gitCore(t, ResourceRef{Kind: resRepo, Ref: "owner/repo", Access: accessRead})
 	auth := gitAuth(task.ID)
 	if rec := viaRelayBody(c, "nas", task.ID, "GET", "/owner/repo.git/info/refs?service=git-upload-pack", auth, "", nil); rec.Code != 200 {
 		t.Fatalf("read: %d %s", rec.Code, rec.Body)
@@ -179,10 +179,11 @@ func TestGitDecidesEachRequest(t *testing.T) {
 	}
 }
 
-// A write lent on a start that is not the user's own waits for their yes on
-// the card; once lent, it goes, whatever the task reads next.
+// A write on approval waits for the user's yes on the card; once given, it
+// goes, whatever the task reads next.
 func TestGitWriteIsDecidedAtLaunch(t *testing.T) {
-	c, task, _ := gitCore(t, false, lentRepo)
+	c, task, _ := gitCore(t, lentRepo)
+	repoTool(t, c, "owner", accessGrid{Read: gridFree, Change: gridApproval, Delete: gridApproval, Send: gridApproval})
 	auth := gitAuth(task.ID)
 	const push = "/owner/repo.git/git-receive-pack"
 	if rec := viaRelayBody(c, "nas", task.ID, "POST", push, auth, pushBody, nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "user's approval") {
@@ -202,7 +203,7 @@ func TestGitWriteIsDecidedAtLaunch(t *testing.T) {
 // needs Envoyer, a deletion Supprimer, any other branch Modifier; one ref
 // refused refuses the push, before GitHub sees it.
 func TestGitPushHeldToItsCases(t *testing.T) {
-	c, task, svc := gitCore(t, true, lentRepo)
+	c, task, svc := gitCore(t, lentRepo)
 	auth := gitAuth(task.ID)
 	const push = "/owner/repo.git/git-receive-pack"
 	for _, k := range []struct {
@@ -244,7 +245,7 @@ func TestGitPushHeldToItsCases(t *testing.T) {
 // Elsewhere on github.com, the placeholder is of no use, and a request that
 // carries none goes as it is.
 func TestGitOtherRequestsGoAsTheyAre(t *testing.T) {
-	c, task, svc := gitCore(t, true, lentRepo)
+	c, task, svc := gitCore(t, lentRepo)
 	auth := gitAuth(task.ID)
 	if rec := viaRelayBody(c, "nas", task.ID, "GET", "/owner/repo/archive/main.zip", auth, "", nil); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -263,7 +264,7 @@ func TestGitOtherRequestsGoAsTheyAre(t *testing.T) {
 // Another task's placeholder, and github.com for a task with no repository,
 // get nothing.
 func TestGitStaysWithItsTask(t *testing.T) {
-	c, task, svc := gitCore(t, true, lentRepo)
+	c, task, svc := gitCore(t, lentRepo)
 	rec := viaRelayBody(c, "nas", task.ID, "GET", "/owner/repo.git/info/refs", gitAuth("t-other"), "", nil)
 	if rec.Code != 200 || svc.last(t).Header.Get("Authorization") != gitAuth("t-other") {
 		t.Fatalf("%d %q", rec.Code, svc.last(t).Header.Get("Authorization"))
@@ -271,7 +272,7 @@ func TestGitStaysWithItsTask(t *testing.T) {
 	if err := c.putAccess(putCreate, "npm", Access{Hosts: []string{accessHost}, Env: "NPM_TOKEN", Value: gridFree}, accessSecret); err != nil {
 		t.Fatal(err)
 	}
-	other := lendAccess(t, c, true, npm)
+	other := lendAccess(t, c, npm)
 	if rec := viaRelayBody(c, "nas", other.ID, "GET", "/owner/repo.git/info/refs", gitAuth(other.ID), "", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("no repository: %d %s", rec.Code, rec.Body)
 	}
@@ -369,7 +370,7 @@ func (s *gitServer) refs(t *testing.T) string {
 // A client that asked for no side band, or no report at all, is answered in
 // its own terms.
 func TestGitWithARealClient(t *testing.T) {
-	c, task, _ := gitCore(t, true, lentRepo)
+	c, task, _ := gitCore(t, lentRepo)
 	s := startGitServer(t, c, task.ID)
 	work := t.TempDir()
 	repo := filepath.Join(work, "repo")
@@ -421,7 +422,7 @@ func TestGitWithARealClient(t *testing.T) {
 }
 
 func TestGitLFSWritesWhereTheTaskMayWrite(t *testing.T) {
-	c, task, _ := gitCore(t, true, lentRepo)
+	c, task, _ := gitCore(t, lentRepo)
 	rec := viaRelayBody(c, "nas", task.ID, "POST", "/owner/repo.git/info/lfs/objects/batch", gitAuth(task.ID), "{}", nil)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -434,7 +435,7 @@ func TestGitLFSWritesWhereTheTaskMayWrite(t *testing.T) {
 
 // Without the App, git gets no token at all: nothing leaves.
 func TestGitWithoutTheApp(t *testing.T) {
-	c, task, svc := gitCore(t, false, ResourceRef{Kind: resRepo, Ref: "owner/repo", Access: accessRead})
+	c, task, svc := gitCore(t, ResourceRef{Kind: resRepo, Ref: "owner/repo", Access: accessRead})
 	currentVault().remove(githubAppVault)
 	calls := svc.calls()
 	rec := viaRelayBody(c, "nas", task.ID, "POST", "/owner/repo.git/info/lfs/objects/batch", gitAuth(task.ID), "{}", nil)
@@ -444,7 +445,7 @@ func TestGitWithoutTheApp(t *testing.T) {
 }
 
 func TestGitBranchIsToldToTheTask(t *testing.T) {
-	c, _, _ := gitCore(t, true, lentRepo)
+	c, _, _ := gitCore(t, lentRepo)
 	if text := c.accessInstructions([]ResourceRef{lentRepo}); !strings.Contains(text, "the branch eriphe/fix") {
 		t.Fatalf("instructions: %q", text)
 	}
@@ -453,7 +454,7 @@ func TestGitBranchIsToldToTheTask(t *testing.T) {
 // A placeholder looks like no authentication: a task is told gh works, where
 // it does.
 func TestGhIsToldToTheTask(t *testing.T) {
-	c, _, _ := gitCore(t, true, lentRepo)
+	c, _, _ := gitCore(t, lentRepo)
 	if text := c.accessInstructions([]ResourceRef{lentRepo}); !strings.Contains(text, "gh is installed and already signed in for "+lentRepo.Ref) || !strings.Contains(text, "not as drafts") {
 		t.Fatalf("write: %q", text)
 	}
@@ -478,7 +479,7 @@ func TestGhTokenGoesInOnTheWayOut(t *testing.T) {
 	c := startCore(t)
 	f := newFakeGitHub(t)
 	withApp(t, c, f)
-	task := lendAccess(t, c, true, lentRepo)
+	task := lendAccess(t, c, lentRepo)
 	svc := startService(t)
 	rec := viaRelayGh(c, task.ID, "POST", "/graphql")
 	if rec.Code != 200 {
@@ -503,7 +504,7 @@ func TestGhTokenGoesInOnTheWayOut(t *testing.T) {
 // A repository not lent is refused when the request names it, and nothing
 // goes out; a request with no placeholder goes as it is, with no token.
 func TestGhStaysOnItsRepository(t *testing.T) {
-	c, task, svc := gitCore(t, true, lentRepo)
+	c, task, svc := gitCore(t, lentRepo)
 	if rec := viaRelayGh(c, task.ID, "GET", "/repos/owner/elsewhere/pulls"); rec.Code != http.StatusForbidden {
 		t.Fatalf("another repository: %d %s", rec.Code, rec.Body)
 	}
@@ -518,7 +519,7 @@ func TestGhStaysOnItsRepository(t *testing.T) {
 
 // Without the App, gh is told why, and nothing leaves.
 func TestGhNeedsTheApp(t *testing.T) {
-	c, task, svc := gitCore(t, true, lentRepo)
+	c, task, svc := gitCore(t, lentRepo)
 	if err := currentVault().remove(githubAppVault); err != nil {
 		t.Fatal(err)
 	}
@@ -547,7 +548,7 @@ func TestGhRepoOf(t *testing.T) {
 // The path to GitHub is no way out for a token that is not the task's: a
 // request without the placeholder fetches, or does not go.
 func TestGitWithoutPlaceholderFetchesOnly(t *testing.T) {
-	c, task, _ := gitCore(t, true, lentRepo)
+	c, task, _ := gitCore(t, lentRepo)
 	for _, x := range []struct {
 		method, host, target, auth string
 		code                       int

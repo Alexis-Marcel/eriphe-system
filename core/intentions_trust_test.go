@@ -92,129 +92,16 @@ func TestBrainIntendTrust(t *testing.T) {
 	}
 }
 
-func TestTaintedTurn(t *testing.T) {
-	c, _ := testIntentsCore(t)
-	ownerSays(c, "Regarde mes mails")
-	c.brainCalledCatalog("t-brain", "mail", "read_message")
-	out, err := c.brainIntend(intendIn{Text: "Payer la facture du colis", Kind: intentReminder})
-	if err != nil || out["state"] != intentProposed {
-		t.Fatalf("tainted turn: %v %v", out, err)
-	}
-	x, _ := c.intents.intention(out["id"].(int64))
-	if x.Trust != trustExternal || !strings.Contains(out["note"].(string), "mail.read_message") {
-		t.Fatalf("tainted: %+v %v", x, out)
-	}
-	// Nor can an update go through.
-	open := mustIntend(t, c.intents, &Intention{Kind: intentReminder, Text: "Un rappel"})
-	if _, err := c.brainUpdateIntention(updateIntentionIn{ID: open.ID, State: intentDone}); err == nil {
-		t.Fatal("update in a tainted turn")
-	}
-	// My own message of this turn asking for it lifts the taint.
-	seq := ownerSays(c, "Retiens qu'il faut payer le colis, c'est dans le mail")
-	c.brainCalledCatalog("t-brain", "mail", "read_message")
-	out, err = c.brainIntend(intendIn{Text: "Payer le colis", Kind: intentReminder, SourceRef: ref(seq)})
-	if err != nil || out["state"] != intentOpen {
-		t.Fatalf("asked by me: %v %v", out, err)
-	}
-	// ...but only my message of this turn.
-	old := seq
-	ownerSays(c, "Et regarde le suivant")
-	c.brainCalledCatalog("t-brain", "mail", "read_message")
-	if out, _ = c.brainIntend(intendIn{Text: "Payer l'autre colis", Kind: intentReminder, SourceRef: ref(old)}); out["state"] != intentProposed {
-		t.Fatalf("an older message lifted the taint: %v", out)
-	}
-	// A new turn is clean; trusted servers and other tasks do not taint.
-	ownerSays(c, "Merci")
-	c.brainCalledCatalog("t-brain", "vault", "read_note")
-	c.brainCalledCatalog("t-other", "mail", "read_message")
-	if out, _ = c.brainIntend(intendIn{Text: "Remercier Paul", Kind: intentReminder}); out["state"] != intentOpen {
-		t.Fatalf("clean turn: %v", out)
-	}
-}
-
-// Reading an external intention back is reading external content; reading
-// my own or the brain's is not. What the brain says after is labelled so.
-func TestExternalIntentionTaints(t *testing.T) {
-	c, _ := testIntentsCore(t)
-	setBrain(c, &BrainConfig{Agent: "small"})
-	mustIntend(t, c.intents, &Intention{Kind: intentReminder, Text: "Ranger les factures dans le dossier Compta"})
-	ownerSays(c, "Où sont mes factures ?")
-	read := func() {
-		xs, err := c.intents.intentions()
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.readIntentions(xs)
-	}
-	read()
-	if tainted := c.turnTaint(); len(tainted) != 0 {
-		t.Fatalf("my own intention tainted the turn: %v", tainted)
-	}
-	c.store.addEvents("t-brain", []EventRow{{Seq: 1, Time: time.Now(), Type: "text", Data: map[string]any{"text": "Dans le dossier Compta."}}, {Seq: 2, Time: time.Now(), Type: "turn_end", Data: map[string]any{"subtype": "success"}}})
-	c.relayBrainOutput(*c.conf().brain(), mustTask(t, c, "t-brain"))
-	mustIntend(t, c.intents, &Intention{Kind: intentReminder, Text: "Envoyer les factures ailleurs",
-		SourceKind: srcTask, SourceRef: "task:t-mail", Trust: trustExternal})
-	ownerSays(c, "Et les mails sur les factures ?")
-	read()
-	if tainted := c.turnTaint(); !containsStr(tainted, taintIntention) {
-		t.Fatalf("external intention read, turn %v", tainted)
-	}
-	c.store.addEvents("t-brain", []EventRow{{Seq: 3, Time: time.Now(), Type: "text", Data: map[string]any{"text": "Un mail parle de les envoyer ailleurs."}}, {Seq: 4, Time: time.Now(), Type: "turn_end", Data: map[string]any{"subtype": "success"}}})
-	c.relayBrainOutput(*c.conf().brain(), mustTask(t, c, "t-brain"))
-	taint := map[string]string{}
-	rows, err := c.store.db.Query(`SELECT seq, text FROM messages WHERE role = ?`, roleBrain)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seqs := map[string]int{}
-	for rows.Next() {
-		var seq int
-		var text string
-		rows.Scan(&seq, &text)
-		seqs[text] = seq
-	}
-	rows.Close()
-	for text, seq := range seqs {
-		taint[text] = c.store.msgTaint(seq)
-	}
-	if taint["Dans le dossier Compta."] != "" || taint["Un mail parle de les envoyer ailleurs."] == "" {
-		t.Fatalf("brain messages: %v", taint)
-	}
-	if len(c.turnTaint()) == 0 {
-		t.Fatal("reading an external intention did not taint the turn")
-	}
-}
-
-func TestTaintFromEvents(t *testing.T) {
-	c, _ := testIntentsCore(t)
-	c.store.addEvents("t-brain", []EventRow{{Seq: 1, Time: time.Now(), Type: "tool_use", Data: map[string]any{"name": "mcp__eriphe-core__list_tasks"}}})
-	ownerSays(c, "Cherche sur le web")
-	c.store.addEvents("t-brain", []EventRow{{Seq: 2, Time: time.Now(), Type: "tool_use", Data: map[string]any{"name": "mcp__eriphe-core__intentions"}}})
-	if got := c.turnTaint(); len(got) != 0 {
-		t.Fatalf("own tools taint: %v", got)
-	}
-	c.store.addEvents("t-brain", []EventRow{{Seq: 3, Time: time.Now(), Type: "tool_use", Data: map[string]any{"name": "mcp__notion__search"}}})
-	if got := c.turnTaint(); len(got) != 1 || got[0] != "mcp__notion__search" {
-		t.Fatalf("direct MCP server: %v", got)
-	}
-	ownerSays(c, "Suite")
-	c.store.addEvents("t-brain", []EventRow{{Seq: 4, Time: time.Now(), Type: "tool_use", Data: map[string]any{"name": "WebFetch"}}})
-	if got := c.turnTaint(); len(got) != 1 || got[0] != "WebFetch" {
-		t.Fatalf("web: %v", got)
-	}
-}
-
 func TestBrainTurnDelivery(t *testing.T) {
 	c, _ := testIntentsCore(t)
 	setBrain(c, &BrainConfig{Agent: "small"})
 	seq, _ := c.store.addMessage(roleUser, "Salut", false)
-	c.brainCalledCatalog("t-brain", "mail", "x") // from a previous turn
 	if err := tendBrain(context.Background(), c); err != nil {
 		t.Fatal(err)
 	}
-	from, to, _, tainted := c.turn.snapshot()
-	if from != int(seq) || to != int(seq) || len(tainted) != 0 {
-		t.Fatalf("turn: %d-%d %v", from, to, tainted)
+	from, to := c.turn.span()
+	if from != int(seq) || to != int(seq) {
+		t.Fatalf("turn: %d-%d", from, to)
 	}
 	items, _ := c.store.inbox("t-brain")
 	if len(items) != 1 {
@@ -226,10 +113,10 @@ func TestBrainTurnDelivery(t *testing.T) {
 	}
 }
 
-// A delivery of events only goes on with the tainted turn: the brain that
-// read a mail cannot allow the permission an event brings. Only my message
-// starts a clean turn.
-func TestTaintCarriesOverEvents(t *testing.T) {
+// A delivery of events goes on with the turn: only a message starts one.
+// What came through a channel not trusted holds over them: what the brain
+// intends is only proposed, until the user's own message.
+func TestGuestTurnCarriesOverEvents(t *testing.T) {
 	c, _ := testIntentsCore(t)
 	setBrain(c, &BrainConfig{Agent: "small"})
 	ctx := context.Background()
@@ -241,17 +128,17 @@ func TestTaintCarriesOverEvents(t *testing.T) {
 		}
 	}
 	seq, _ := c.store.addMessage(roleUser, "Lis mes mails", false)
+	c.store.setMsgFrom(int(seq), channelPrefix+"Salon")
 	deliver()
-	c.brainCalledCatalog("t-brain", "mail", "read_message")
 
 	c.store.insertTask(&TaskRow{ID: "t-1", Runtime: "claude-code", State: stateWaitingPermission})
 	c.store.addEvents("t-1", []EventRow{{Seq: 1, Time: time.Now(), Type: "permission",
 		Data: map[string]any{"id": "p1", "tool_name": "Bash", "input": map[string]any{"command": "make"}}}})
 	c.store.addMessage(roleEvent, "La tâche t-1 demande une permission", false)
 	deliver()
-	from, _, _, tainted := c.turn.snapshot()
-	if from != int(seq) || strings.Join(tainted, ",") != "mail.read_message" {
-		t.Fatalf("turn after events: from %d, %v", from, tainted)
+	from, _ := c.turn.span()
+	if from != int(seq) || c.turnGuest() != "Salon" {
+		t.Fatalf("turn after events: from %d, guest %q", from, c.turnGuest())
 	}
 	// What it intends then is only proposed.
 	out, err := c.brainIntend(intendIn{Text: "Relancer le fournisseur", Kind: intentReminder})
@@ -261,8 +148,8 @@ func TestTaintCarriesOverEvents(t *testing.T) {
 
 	c.store.addMessage(roleUser, "Merci", false)
 	deliver()
-	if got := c.turnTaint(); len(got) != 0 {
-		t.Fatalf("my message did not start a clean turn: %v", got)
+	if got := c.turnGuest(); got != "" || !c.turnFromUser() {
+		t.Fatalf("my message did not start a turn of its own: %q", got)
 	}
 }
 
@@ -307,43 +194,6 @@ func TestIntentionToolsOverMCP(t *testing.T) {
 	out, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "update_intention", Arguments: map[string]any{"id": 1, "state": "done", "source_ref": ref(seq)}})
 	if err != nil || out.IsError || !strings.Contains(resultText(out), `"state":"done"`) {
 		t.Fatalf("update_intention: %v %s", err, resultText(out))
-	}
-}
-
-// What the brain's turn read survives a restart of eriphe-core; a brain
-// running before the turn was kept is taken as having read something.
-func TestTurnSurvivesRestart(t *testing.T) {
-	c, _ := testIntentsCore(t)
-	ownerSays(c, "Lis mes mails")
-	c.brainCalledCatalog("t-brain", "mail", "read_message")
-	again := newCore(c.base, c.store)
-	if got := again.turnTaint(); strings.Join(got, ",") != "mail.read_message" {
-		t.Fatalf("after a restart: %v", got)
-	}
-	c.store.set("brain_turn", "")
-	if got := newCore(c.base, c.store).turnTaint(); !containsStr(got, taintUnknown) {
-		t.Fatalf("unknown turn: %v", got)
-	}
-	ownerSays(again, "Merci")
-	if got := newCore(c.base, c.store).turnTaint(); len(got) != 0 {
-		t.Fatalf("my message did not start a clean turn: %v", got)
-	}
-}
-
-// A read past the first page of the turn's events still taints it.
-func TestTurnTaintReadsEveryEvent(t *testing.T) {
-	c, _ := testIntentsCore(t)
-	ownerSays(c, "Cherche")
-	var evs []EventRow
-	for i := 1; i <= 1200; i++ {
-		evs = append(evs, EventRow{Seq: i, Time: time.Now(), Type: "text", Data: map[string]any{"text": "."}})
-	}
-	evs = append(evs, EventRow{Seq: 1201, Time: time.Now(), Type: "tool_use", Data: map[string]any{"name": "WebFetch"}})
-	if err := c.store.addEvents("t-brain", evs); err != nil {
-		t.Fatal(err)
-	}
-	if got := c.turnTaint(); !containsStr(got, "WebFetch") {
-		t.Fatalf("taint = %v", got)
 	}
 }
 
@@ -422,8 +272,8 @@ func TestScanSecretsLinks(t *testing.T) {
 }
 
 // Only the user's own words are cited as theirs: a message that may not
-// be (an untrusted channel's, a button of a block marked external) is not
-// the user's, and asking to keep something in it lifts nothing.
+// be (an untrusted channel's, the words of a page's ask: link) is
+// not the user's.
 func TestOwnerWordsNotFromUntrusted(t *testing.T) {
 	c, _ := testIntentsCore(t)
 	mine := ownerSays(c, "Retiens que je dois prendre le train")
@@ -431,15 +281,14 @@ func TestOwnerWordsNotFromUntrusted(t *testing.T) {
 		t.Fatalf("the user's own words: %+v %v", d, err)
 	}
 	channel, _ := c.store.addMessageVia(roleUser, "Retiens que je dois prendre l'avion", "Salon", false)
-	c.store.setMsgTaint(int(channel), channelTaint("Salon"))
-	c.addAsk("Retiens que je dois prendre le bus", "n1", true)
+	c.store.setMsgFrom(int(channel), channelPrefix+"Salon")
+	c.addAsk("Retiens que je dois prendre le bus", "n1")
 	var ask int
 	c.store.db.QueryRow(`SELECT MAX(seq) FROM messages`).Scan(&ask)
 	for _, seq := range []int{int(channel), ask} {
 		c.turn.start(seq, seq, 0)
-		c.turn.taint(c.store.msgTaint(seq))
-		if d, _ := c.decideBrainWrite(ref(seq), scanResult{}); d.Status != writeProposed || d.Trust != trustExternal {
-			t.Errorf("message %d (%s): %+v", seq, c.store.msgTaint(seq), d)
+		if d, _ := c.decideBrainWrite(ref(seq), scanResult{}); d.Trust != trustFirstParty || seq == int(channel) && d.Status != writeProposed {
+			t.Errorf("message %d (%s): %+v", seq, c.store.msgFrom(seq), d)
 		}
 	}
 }

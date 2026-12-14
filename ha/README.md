@@ -54,7 +54,7 @@ it sends on. Empty fields are left out.
 
 `eriphe-core` takes every sentence of this channel the same way, as you set the channel up: not
 trusted, what is said joins the conversation but Eriphe takes it as maybe not yours. It reads and
-answers freely, but anything it would change goes on a card that you confirm on your phone or in the
+answers freely, but anything it would change or start goes on a card that you confirm on your phone or in the
 workspace; a « oui » said aloud never confirms it. With each request for what to say, the integration also tells the areas
 where someone is now (an occupancy, presence or motion sensor on): eriphe-core's voice line
 speaks only there. What the house has to tell Eriphe (you came home, you went to bed) goes from

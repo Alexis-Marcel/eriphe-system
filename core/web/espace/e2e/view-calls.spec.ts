@@ -65,7 +65,7 @@ test("a call to approve says what it does to which items, once at the page's foo
   const view = await (await page.request.get(`/api/proposals/${ref}`)).json();
   expect(view.text).toBe("Mettre 2 mails à la corbeille");
   expect(view.context).toBe("compte perso");
-  expect(view.summary).toEqual(["« Votre colis est arrivé » · Relais <relais@example.org> ⚠", "« Colis en point relais » · Relais <relais@example.org> ⚠"]);
+  expect(view.summary).toEqual(["« Votre colis est arrivé » · Relais <relais@example.org>", "« Colis en point relais » · Relais <relais@example.org>"]);
   // Its Détails say no id nor account (its words and the quiet account
   // say them): only its exact call, one click further.
   expect(view.fields).toEqual([{ name: "mail/trash", value: 'account : perso\nids : ["c2","c4"]', detail: true, raw: true }]);

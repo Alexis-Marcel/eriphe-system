@@ -20,9 +20,8 @@ import (
 // to a skill's run, which works unattended on what arrives, nor to a step.
 // What they write changes nothing before the user's yes: each proposal
 // waits on its card, as a version the user uploads would, in the node the
-// task works for, and the brain is told by an event of the task's node. A tainted
-// task's proposal is marked so (tainted). A try reads only what the task
-// is lent, and taints the task as the read itself would.
+// task works for, and the brain is told by an event of the task's node.  A try reads only what the task
+// is lent.
 
 // skillMakerInstruction is what a task that makes skills is told.
 const skillMakerInstruction = "You may write the user's skills and monitors, with the tools of " + nodesServer + ": list_skills, read_skill, skill_runs and monitors read what exists and what it did; write_skill proposes a skill, or a new version of one (its whole instructions), with the monitor its when keys on if it is new; write_monitor proposes a monitor alone, or a change of one; try_monitor tries one first. Read the skill and its runs before changing it, try a monitor before proposing it (not a read on approval: propose it directly), and propose once. Nothing runs before the user's yes on its card: say in your node what you proposed and why, and never call it in force."
@@ -67,7 +66,7 @@ func registerSkillMakerTools(s *mcp.Server, c *core, task string, grant []string
 	raise := c.taskRaise(task)
 	tool(s, "write_skill", "Propose one of the user's skills, or a new version of one: know-how followed when asked, or, with when, run by itself as a task in the background, on events or at times, in a node of its own or in its home node, which it maintains. Nothing runs before the user's yes on its card; a version you propose replaces one still waiting. Its runs never talk to the user: a run's last message notifies only when its receipt weighs it (attention, 1 to 5). A skill that keeps a page proposes its actions as do: lines written where the user should see them (page_format), so its tools include those they name; a call kept for a yes is a permission question, not a way to propose.",
 		func(ctx context.Context, in writeSkillIn) (map[string]any, error) {
-			return c.writeSkill(in, c.taskTaint(task), raise)
+			return c.writeSkill(in, raise)
 		})
 	tool(s, "write_monitor", "Propose a monitor, or a change of one: eriphe-core calls one read-only tool (or reads a resource) at an interval, without a model, and writes an event keyed by its name: monitor.changed, monitor.new (a new item of a list), monitor.crossed (a number past a limit, and back), monitor.failed then monitor.recovered. It only detects: a skill reacts (write_skill's when). For a tool that does not tell by itself, never a timed skill that calls it. Mail arrived and gone: resource mail://events, cond new, path events, id id, one event per message arrived in or gone from the inbox, a skill tells which by its kind (added, gone); invitations: calendar://invitations, path invitations. Nothing looks before the user's yes on its card, which also approves a read on approval for its arguments, at every look.",
 		func(ctx context.Context, in writeMonitorIn) (map[string]any, error) {
@@ -75,7 +74,7 @@ func registerSkillMakerTools(s *mcp.Server, c *core, task string, grant []string
 			if err != nil {
 				return nil, err
 			}
-			return c.writeMonitor(in.Name, spec, c.taskTaint(task), raise)
+			return c.writeMonitor(in.Name, spec, raise)
 		})
 	tool(s, "try_monitor", "Try a monitor once, writing nothing: one of the user's by name, or a draft as write_monitor's, of a tool or a server you are lent. It says what its path extracts, or why not; a read on approval is not tried before the user's yes (propose it); for changed, moves_by_itself says the value moves on its own (a time in the path).",
 		func(ctx context.Context, in tryMonitorIn) (map[string]any, error) {
