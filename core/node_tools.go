@@ -534,6 +534,7 @@ func (c *core) setNodeDone(sum nodestore.Summary, done bool, by string) (bool, e
 	if err != nil || !changed || !done {
 		return changed, err
 	}
+	c.closeNodeRests(sum.ID) // the user is done with it: so are its tasks (task_rest.go)
 	c.emitLogged(journalEvent{Kind: evNodeDone, Key: sum.ID, Source: "node", Payload: map[string]any{"node": sum.ID}})
 	return true, nil
 }

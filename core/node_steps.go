@@ -30,7 +30,7 @@ import (
 //     The decision goes into the parent's trace.
 //   - The brain is woken only for an exception, once: a failed proof, a
 //     blocked step (its task could not start, failed, stopped or was
-//     lost), the budget spent, the final check not holding. It decides
+//     lost), a budget the user set spent, the final check not holding. It decides
 //     with node_settle: accept, retry, drop or replan.
 //   - Once every step is accepted, a fresh agent checks the work against
 //     the parent's goal; its verdict goes into the parent's trace.
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS node_works (
 	parent  TEXT PRIMARY KEY,           -- the work's node
 	state   TEXT NOT NULL,              -- running, held, checking, failed, done, stopped
 	held    TEXT NOT NULL DEFAULT '',   -- why it is held: budget
-	budget  INTEGER NOT NULL,           -- minutes of running time
+	budget  INTEGER NOT NULL,           -- minutes of running time, 0 for no limit
 	spent   INTEGER NOT NULL DEFAULT 0, -- seconds it ran, until since
 	since   INTEGER NOT NULL DEFAULT 0, -- when it last started running
 	final   TEXT NOT NULL DEFAULT '',   -- the final check's task, the last one
@@ -116,13 +116,10 @@ const (
 
 // Limits held by code.
 const (
-	stepRetries      = 2  // retries of one step
-	finalChecks      = 2  // final checks of one work
-	defaultBudget    = 60 // minutes of a work, when its opener names none
 	maxBudget        = 24 * 60
-	maxSteps         = 20  // unfinished steps of a work at once
-	maxStepsEver     = 200 // steps of a work over its life
-	stepOutputMax    = 2000
+	maxSteps         = 20   // unfinished steps of a work at once
+	maxStepsEver     = 200  // steps of a work over its life
+	stepOutputMax    = 6000 // of a step's result given to the next ones, its node named beside
 	stepNoteMax      = 300
 	stepKeyMaxLength = 24
 )
@@ -623,7 +620,7 @@ func (c *core) checkSteps(specs []stepSpec, budget int, tainted []string) error 
 
 // openSteps opens steps under a work's node (parent): one child node a
 // step, in an order where each comes after those it needs, and starts
-// those that may. budget is the work's minutes, 0 for the default (or
+// those that may. budget is the work's minutes, 0 for none (or
 // what it has). It gives the steps' nodes by key.
 func (c *core) openSteps(ctx context.Context, parent string, specs []stepSpec, budget int, by stepOpener) (map[string]string, error) {
 	stepMu.Lock()
@@ -739,9 +736,6 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 	w, ok := c.work(parent)
 	switch {
 	case !ok:
-		if budget == 0 {
-			budget = defaultBudget
-		}
 		c.store.db.Exec(`INSERT INTO node_works (parent, state, budget, since) VALUES (?, ?, ?, ?)`, parent, workRunning, budget, now)
 	case w.State != workRunning && w.State != workHeld:
 		// New steps for a work that ended, or whose goal did not hold: it runs again.
@@ -852,7 +846,7 @@ func (c *core) startStep(st Step, steps []Step, again string) error {
 			continue
 		}
 		if steps[i].Output != "" {
-			fmt.Fprintf(&b, "\n\n### Result of the step « %s »\n%s", steps[i].Spec.Title, truncate(steps[i].Output, stepOutputMax))
+			fmt.Fprintf(&b, "\n\n### Result of the step « %s » (its page: node %s, node_read)\n%s", steps[i].Spec.Title, k, truncate(steps[i].Output, stepOutputMax))
 		}
 		handed = appendNew(handed, c.stepTaint(steps[i])...)
 	}
@@ -997,8 +991,8 @@ func (c *core) stepTaskChanged(id, state string, outcome turnOutcome) bool {
 		if failed {
 			accept = "pas accept : ses contrôles échouent"
 		}
-		c.wakeForWork(st.Parent, fmt.Sprintf("L'étape « %s » (nœud %s, tâche %s) n'a pas fait sa preuve : %s\nPremière ligne : %s\nDécide avec node_settle : retry (en disant quoi corriger ; %d essai(s) restant(s)), %s, drop ou replan.",
-			st.Spec.Title, st.Node, id, why, firstLine(output), max(0, stepRetries-st.Tries), accept), taint)
+		c.wakeForWork(st.Parent, fmt.Sprintf("L'étape « %s » (nœud %s, tâche %s) n'a pas fait sa preuve : %s\nPremière ligne : %s\nDécide avec node_settle : retry (en disant quoi corriger), %s, drop ou replan.",
+			st.Spec.Title, st.Node, id, why, firstLine(output), accept), taint)
 	case stateStopped, stateFailed, stateLost:
 		if c.store.get("brain_stopped:"+id) != "" {
 			return true // stopped by the engine or the brain
@@ -1006,8 +1000,8 @@ func (c *core) stepTaskChanged(id, state string, outcome turnOutcome) bool {
 		note := truncate(state+c.endedNote(tst.Task), stepNoteMax)
 		c.setStep(st.Node, map[string]any{"status": stepBlocked, "note": note, "ended": now})
 		c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » s'est arrêtée (%s).", st.Spec.Title, state), "")
-		c.wakeForWork(st.Parent, fmt.Sprintf("L'étape « %s » (nœud %s, tâche %s) s'est arrêtée : %s.\nDécide avec node_settle : retry (%d essai(s) restant(s)), drop ou replan.",
-			st.Spec.Title, st.Node, id, note, max(0, stepRetries-st.Tries)), taint)
+		c.wakeForWork(st.Parent, fmt.Sprintf("L'étape « %s » (nœud %s, tâche %s) s'est arrêtée : %s.\nDécide avec node_settle : retry, drop ou replan.",
+			st.Spec.Title, st.Node, id, note), taint)
 		c.advanceLocked(ctx, st.Parent) // what waited for its turn to write
 	}
 	return true
@@ -1091,7 +1085,7 @@ func (c *core) startFinal(w work, goal string, steps []Step) error {
 		if st.Status != stepAccepted {
 			continue
 		}
-		fmt.Fprintf(&b, "\n### Step « %s »\n%s\n", st.Spec.Title, truncate(st.Output, 1500))
+		fmt.Fprintf(&b, "\n### Step « %s » (its page: node %s, node_read)\n%s\n", st.Spec.Title, st.Node, truncate(st.Output, 1500))
 		taint = appendNew(taint, c.stepTaint(st)...)
 		for _, r := range st.Spec.Resources {
 			if r.Kind != resRepo && r.Kind != resFolder && r.Kind != resPlace {
@@ -1193,8 +1187,8 @@ func (c *core) finalChanged(w work, id, state string, outcome turnOutcome) {
 	}
 	c.setWork(w.Parent, map[string]any{"state": workFailed})
 	c.traceWork(w.Parent, "Le contrôle final dit que l'objectif n'est pas atteint : "+why, strings.Join(taint, ", "))
-	c.wakeForWork(w.Parent, fmt.Sprintf("Le contrôle final dit que l'objectif n'est pas atteint : %s\nnode_settle sur le nœud, sans étape : retry le relance (%d restant(s)), accept tient le travail pour fait, drop l'arrête ; ou ouvre d'autres étapes.",
-		why, max(0, finalChecks-w.Checks)), taint)
+	c.wakeForWork(w.Parent, fmt.Sprintf("Le contrôle final dit que l'objectif n'est pas atteint : %s\nnode_settle sur le nœud, sans étape : retry le relance, accept tient le travail pour fait, drop l'arrête ; ou ouvre d'autres étapes.",
+		why), taint)
 }
 
 // The brain's decisions.
@@ -1236,8 +1230,6 @@ func (c *core) settleStep(ctx context.Context, parent, step, outcome, note strin
 			return "", errors.New("a retry says what to fix, in note")
 		case st.Status != stepFailed && st.Status != stepBlocked:
 			return "", fmt.Errorf("step %s is %s: nothing to retry", step, st.Status)
-		case st.Tries >= stepRetries:
-			return "", fmt.Errorf("step %s was retried %d times, the limit: drop it, replan, or ask %s", step, st.Tries, c.conf().User)
 		case w.State == workHeld:
 			return "", errors.New("the work's budget is spent: give it more time first (node_settle on the node, no step, accept)")
 		}
@@ -1340,9 +1332,6 @@ func (c *core) settleWork(ctx context.Context, w work, outcome, note string) (st
 		c.traceWork(w.Parent, "Travail tenu pour fait par Eriphe."+withNote(note), "")
 		return "The work is done.", nil
 	case outcome == settleRetry && w.State == workFailed:
-		if w.Checks >= finalChecks {
-			return "", fmt.Errorf("the goal was checked %d times and does not hold: replan with other steps, accept it as it is, or drop it", w.Checks)
-		}
 		c.setWork(w.Parent, map[string]any{"state": workRunning, "since": now})
 		c.traceWork(w.Parent, "Contrôle final relancé."+withNote(note), "")
 		c.advanceLocked(ctx, w.Parent)

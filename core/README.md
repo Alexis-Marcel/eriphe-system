@@ -756,7 +756,7 @@ whatever address it dials) and one client certificate per device.
 | `list_agents` | agents, when to use each, and whether a device can run them now |
 | `list_tools` | the tool catalog: servers, status, `use`, tools, which need the user to connect them |
 | `list_devices` | machines, online or not, what each reports (CPUs, memory, labels, runtimes, volumes, images), active tasks |
-| `run_task` | start a task with a node, a skill and a short ask (`task_launch.go`): `ask` (one or two sentences, 1,000 characters at most: the user's request as said, or « move this node forward »; the brain never copies the node into it), `skill` (optional: one of the user's active skills, its method given to the task, its tools, repository and model the defaults; [skills](#skills)), title (what the user reads; else its contract's objective, else the ask's first line), [resources](#resources) (a repository, the user's folders, catalog tools; given, they replace the skill's), agent (or the skill's model, or the default), device (or let the scheduler choose), an optional [contract](#contracts-contractgo), `make_skills` (a task that creates or changes the user's skills and monitors gets their tools, [Making skills](#making-skills-skill_makergo)), `node` (the task works **in** that node, else in the turn's node, else at the home in a node of its own at the top: [A task's node](#a-tasks-node-task_nodego-task_nodesgo)). Code builds the task's first prompt: the ask, the skill's method, [its surroundings](#a-tasks-node-task_nodego-task_nodesgo), then the start card of its node; the standing worker instructions are its system prompt. The task's kept prompt is the ask; with a skill, the result says what is lent (`lent`) |
+| `run_task` | start a task with a node, a skill and an ask (`task_launch.go`): `ask` (the user's request in their own words, whole, 12,000 characters at most, or « move this node forward »; the brain never copies the node into it), `skill` (optional: one of the user's active skills, its method given to the task, its tools, repository and model the defaults; [skills](#skills)), title (what the user reads; else its contract's objective, else the ask's first line), [resources](#resources) (a repository, the user's folders, catalog tools; given, they replace the skill's), agent (or the skill's model, or the default), device (or let the scheduler choose), an optional [contract](#contracts-contractgo), `make_skills` (a task that creates or changes the user's skills and monitors gets their tools, [Making skills](#making-skills-skill_makergo)), `node` (the task works **in** that node, else in the turn's node, else at the home in a node of its own at the top: [A task's node](#a-tasks-node-task_nodego-task_nodesgo)). Code builds the task's first prompt: the ask, the skill's method, [its surroundings](#a-tasks-node-task_nodego-task_nodesgo), then the start card of its node; the standing worker instructions are its system prompt. The task's kept prompt is the ask; with a skill, the result says what is lent (`lent`) |
 | `list_repos` | the GitHub repositories the app's connections reach: `repo`, its `cases` (`read`, `change`, `delete`, `send`: `free`, `approval` or `never`) and `own_rules` when it has cases of its own (listed first); a task is lent only one of these |
 | `list_folders` | the user's folders: name, machine (online or not), access (`read` or `write`, as shared on its machine), `rights` (`read`, `change`: free, approval or never), `copyable`, where a task finds it, and `machines`: every machine holding it (its own, then its copies), each `online` and `up_to_date` or not; a task may run on any up to date |
 | `list_skills` | the user's [skills](#skills), approved and on: name, description, files, whether it has scripts |
@@ -764,8 +764,8 @@ whatever address it dials) and one client certificate per device.
 | `task_status` | state, the agent's last message (without its receipt), its checked [receipt](#receipts-receiptgo), the pending permission; `wait` blocks until the task needs you |
 | `list_tasks` | recent tasks |
 | `answer_task` | reply to the agent's question (a permission is never the brain's: it is refused); `release` asks the user on a card to release the tools it was lent [held back](#resources). For a task with a node, the reply goes to its node's trace (« Eriphe a répondu : … »), so the user can see and contradict it; display only |
-| `tell_task` | give a task at work a new direction (`task_id`, `text`), the user adding or changing something on the work it does: its agent reads it at its next step and goes on with it, without a stop nor a new task ([Telling a task at work](#telling-a-task-at-work-task_tellgo)); an idle task takes it as its next turn. The line goes to its node's trace (« Nouvelle consigne en cours de route : … ») |
-| `stop_task` | stop the agent |
+| `tell_task` | tell a task what comes next (`task_id`, `text`), at work or at rest, the user adding or changing something on the work it does: its agent reads it at its next step and goes on with it, without a stop nor a new task ([Telling a task at work](#telling-a-task-at-work-task_tellgo)); an idle task takes it as its next turn. The line goes to its node's trace (« Nouvelle consigne en cours de route : … ») |
+| `stop_task` | stop the agent: work to abandon. A task that is done is not stopped, it rests ([A task at rest](#a-task-at-rest-task_restgo)) |
 | `withdraw_proposal` | withdraw a card the brain made that still waits and the work made obsolete (`ref`): nothing of it runs, nothing is decided for the user; never a task's own ask or start ([The brain on nodes](#the-brain-on-nodes-node_toolsgo-node_turngo-node_netgo)) |
 | `node_settle` | decide on an exception of a work cut in steps that no living task opened (a task settles its own), when woken by `[nœud <id> « title »]`: on a step `accept`, `retry` (with what to fix), `drop` or `replan` (with the `steps` that replace it); on the work, no step, `accept` (more time, or done after a final check that fails), `retry` (the final check again), `replan` (with `steps` to add) or `drop` ([Work in steps](#work-in-steps-node_stepsgo)) |
 | `page_format` | how a node's page is written, in French: the Markdown page and its conventions ([The page format tool](#the-page-format-tool-page_formatgo)) |
@@ -888,25 +888,48 @@ causes of `problems.go`), before the brain hears of it:
 
 | Class | Example | What eriphe-core does |
 |---|---|---|
-| passing (`transient`) | network, the provider's 5xx, overloaded, a rate limit | retries it after 30 s, then 1, 2, 4 minutes (5 at most), within the contract's `attempts` (2 by default): the agent is told to carry on |
+| passing (`transient`) | network, the provider's 5xx, overloaded, a rate limit | retries it after 30 s, then 1, 2, 4 minutes (5 at most), within the contract's `attempts` (5 by default), counted again from zero once a turn went through: the agent is told to carry on |
 | account | key refused, quota or credit spent, model missing | no retry: the brain is told to warn the user |
 | invalid | a request refused (400), a turn cut by its limits | no blind retry: the brain changes the instructions or warns the user |
 | permission | the policy refused an action | never retried: the brain hears it as before |
 | check | a check of the contract failed | sent back to the agent by its device (see eriphe-device's README) |
 | config | a check of the contract could not run (its folder missing, its command not found) | never sent back, never counted, never stopped: the brain is told to fix the contract (above) |
-| same failure twice | the same class and words (numbers aside) twice in a row, or a check the device stopped sending back | **stops** the task, even with attempts left |
+| same failure twice | the same class and words (numbers aside) twice in a row, a passing one aside, or a check the device stopped sending back | not stopped: the task rests with what it learnt, and whoever launched it is told to find another way |
 
-The budget of a contract is kept by eriphe-core: `minutes` (checked every 15 seconds), `turns`
+A task has no limit of its own: a contract's budget is for a limit the user asked for. It is kept by
+eriphe-core: `minutes` (checked every 15 seconds; the time the agent worked, from the task's `state`
+events: its waits and its rests do not count, `workedTime`), `turns`
 and `tokens` (input, output and cache writes from the turns' `usage`, where the harness reports
-it) at the end of a turn; a turn whose receipt says `done` is not stopped (the brain closes the
-task), and `answer_task` refuses a new turn once the turns are spent. A task eriphe-core stops
+it) at the end of a turn; a turn whose receipt says `done` is not stopped (it rests), and `answer_task` refuses a new turn once the turns are spent. A task eriphe-core stops
 keeps why (`stop_reason`): the brain hears it with the last receipt when the device reports it
 stopped, and the task's page says so; a retry on its way shows its time. A task whose agent or container
 failed is told to the brain with its class: worth starting again once, or not. Each failure's class
 is kept in `task_harness` for the measures. The brain's prompt no longer counts retries itself.
 
+A task at work for 3 hours (or a work in steps, its steps' tasks together) is **told, not cut**: its node is lit and the user notified (`tellLongWork`), then
+again at each doubling (6 h, 12 h…).
+
+### A task at rest (`task_rest.go`)
+
+A task whose turn is over is not stopped: it **rests**, idle, without a token, its container and its
+agent's session kept, so that what comes next (« plus court », a question on what it did) goes to an agent
+that knows what it read and tried. The node's page stays the reference: the session is a cache of
+it, and the task is told to read its node again when it is taken up.
+
+- **What comes next goes to it.** The brain uses `tell_task`. `run_task` in a node where a task it
+  launched is at work, or rests on a machine that answers, is refused with that task's name
+  (`taskHere`), unless the launch names another agent, another skill or `make_skills`, or says
+  `fresh` (another subject, or resources that task is not lent).
+- **Code closes it** (`restTick`, every 15 seconds), the brain not told: one hour after its last turn when its
+  receipt is proven (`done`, no check failed; the provider keeps the session's cache an hour: past it, going on costs about what a new
+  task reading the page does); 72 hours when it waits for an answer, has work left or holds tools lent held back, and never by time if it was
+  lent a repository to write (what it did not commit would be lost).
+  Five done tasks at most rest on a machine, the oldest closes first. Its node set done closes it at once.
+- **Never closed**: a task with a message on its way or a retry due, an opener whose steps run. A step
+  and a skill's run are stopped by their own engine, as before.
+
 **No work lost on stop.** Before a task's container is removed (stopped by the brain, a budget or
-"the same failure twice"), its device pushes the commits no remote has on the branch the task was
+the end of its rest), its device pushes the commits no remote has on the branch the task was
 lent, with the task's own git (the same decision applies), or keeps
 the repository on the device (see eriphe-device's README). Its `work` event says which: the brain hears
 it with the stop, even a stop of its own when the work was kept.
@@ -1521,7 +1544,7 @@ A piece of work cut in steps is a node whose children are the steps (#630). A ta
 (the brain never cuts work, #864): with `node_steps`, right under the node it works in, or with
 `node_open`'s `steps` under a child it opens, each with `steps` (each a `key`, a `title`, the `after` keys it needs, a `prompt`, and,
 as `run_task`'s, an `agent`, `resources`, a `contract`, a `device`), with the work's
-`budget_minutes` (60 by default, a day at most). The plan is checked before any node is made:
+`budget_minutes` (none by default: only a limit the user set, a day at most). The plan is checked before any node is made:
 keys unique, what each comes `after` a step of the plan or of the work, no cycle, 20 unfinished
 steps at once and 200 over the work's life, and each step's task as `run_task` would refuse it.
 Each step is a child node of the work's node; what it comes `after` is the engine's, in
@@ -1535,7 +1558,7 @@ The **engine** is code, without a model:
 - It starts every step whose predecessors are accepted, in parallel when they may: never two that
   write the same repository branch or folder (the second waits). Each step's task works in the
   step's node (`runRequest.inNode`), given the work's goal and the results of the steps it comes
-  after (2000 characters each); what those may carry of someone else's words taints it. The engine moves one change at a time (`stepMu`), but never starts a task under it: it claims the step (in memory: a claim a restart loses leaves the step waiting, a final check's work goes back to running), lets go of the lock, starts the task, then records it; a step dropped meanwhile stops the task started for it.
+  after (6000 characters each, with the id of its node, where the whole is); what those may carry of someone else's words taints it. The engine moves one change at a time (`stepMu`), but never starts a task under it: it claims the step (in memory: a claim a restart loses leaves the step waiting, a final check's work goes back to running), lets go of the lock, starts the task, then records it; a step dropped meanwhile stops the task started for it.
 - It **accepts a proven step on its own** (`proven`): its receipt says done, no check of its
   contract failed, nothing it claims is denied by what the device saw. The step's node is done
   (but the work's result, below), its result kept, the decision a line of the work's trace, and the next steps start. No brain turn.
@@ -1549,11 +1572,11 @@ The **engine** is code, without a model:
   stopped or was lost), the budget spent (the work is `held`: nothing new starts, the running steps
   finish), the final check not holding. It decides with **`node_settle`** `{id, step?, outcome,
   note}`: on a step, `accept` (a failed proof whose work holds; never failed checks), `retry`
-  with what to fix (2 at most: it answers the idle task, or starts a new one), `drop` (with the
+  with what to fix (it answers the idle task, or starts a new one), `drop` (with the
   steps that come after it), `replan` with `steps` (drop them and open those in their place, by
   whoever settles, tainted as it is; a plan refused changes nothing); on the work, no step, `accept`
   gives it half its budget more (30 minutes at least) or holds it done after a final check that
-  fails, `retry` runs the final check again (2 at most), `replan` with `steps` adds them, `drop`
+  fails, `retry` runs the final check again, `replan` with `steps` adds them, `drop`
   stops it.
 - Once every step is accepted or dropped, a **final check**: a fresh agent in a child node of the
   work (« Contrôle de l'objectif »), lent read-only what the steps wrote, given the goal and each

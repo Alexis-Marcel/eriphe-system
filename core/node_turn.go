@@ -496,6 +496,9 @@ func (c *core) brainRunTask(ctx context.Context, launch launchRequest) (map[stri
 		in.about = nodeRef(in.Node)
 		in.inNode = in.Node
 	}
+	if t := c.taskHere(in.Node); t != nil && !launch.Fresh && c.takenUp(launch, t) {
+		return nil, c.errTaskHere(t) // task_rest.go
+	}
 	in.askStart, in.byBrain, in.taint = true, true, c.turnTaint()
 	t, err := c.runTask(ctx, in)
 	if err != nil {

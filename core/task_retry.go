@@ -13,10 +13,11 @@ import (
 // What follows a worker's turn that failed is decided in code, by the
 // failure's class (the causes of problems.go), not left to the brain's
 // judgement: a passing failure is retried after a growing wait, an
-// account's or an invalid request's is not, and the same failure twice
-// stops the task. A task's budget (contract.go: minutes, turns, tokens) is
-// kept here too: past it, eriphe-core stops the task and tells the brain
-// why, with its last receipt.
+// account's or an invalid request's is not. The same failure twice is told
+// as such to whoever launched the task, which rests with its session: what
+// it learnt is what finds another way. A budget the user set (contract.go:
+// minutes, turns, tokens) is kept here too: past it, eriphe-core stops the
+// task and tells the brain why, with its last receipt.
 
 // The classes of a failure.
 const (
@@ -31,10 +32,9 @@ const (
 
 // Why eriphe-core stopped a task (stop_reason).
 const (
-	stopSameFailure = "same_failure"
-	stopMinutes     = "budget_minutes"
-	stopTurns       = "budget_turns"
-	stopTokens      = "budget_tokens"
+	stopMinutes = "budget_minutes"
+	stopTurns   = "budget_turns"
+	stopTokens  = "budget_tokens"
 )
 
 var rateLimitRe = regexp.MustCompile(`(?i)\b429\b|rate[ _-]?limit|too many requests|overloaded|try again`)
@@ -88,17 +88,17 @@ func (c *core) decideTurn(t *TaskRow, events []EventRow, cr *checkedReceipt) (tu
 		class := failureClass(raw)
 		sig := failureSig(class, raw)
 		c.noteFailure(t.ID, h, class, sig)
-		if sig == h.LastFailure {
-			c.autoStop(t, stopSameFailure)
-			return turnOutcome{receipt: cr, hold: true}, true
-		}
 		if class == classTransient && h.Retries < attemptsOf(k) {
 			at := time.Now().Add(retryDelay(h.Retries))
 			c.store.setHarness(t.ID, map[string]any{"retry_at": at.Unix()})
 			log.Printf("task %s: passing failure, retried at %s: %s", t.ID, at.Format(time.TimeOnly), truncate(raw, 200))
 			return turnOutcome{receipt: cr, hold: true}, true
 		}
-		return turnOutcome{receipt: cr, note: c.failureNote(class, raw, h.Retries)}, true
+		note := c.failureNote(class, raw, h.Retries)
+		if class != classTransient && sig == h.LastFailure {
+			note += " " + sameFailureNote
+		}
+		return turnOutcome{receipt: cr, note: note}, true
 	}
 	if denials, _ := end.Data["denials"].([]any); len(denials) > 0 {
 		c.noteFailure(t.ID, h, classPermission, "") // told to the brain as it is
@@ -114,19 +114,23 @@ func (c *core) decideTurn(t *TaskRow, events []EventRow, cr *checkedReceipt) (tu
 	}
 	if failed := cr.failedChecks(); len(failed) > 0 && failed[0].Seq > end.Seq {
 		// A check of this turn failed: the same way as the last failure, or
-		// twice in a row on the device, it stops the task.
+		// twice in a row on the device, going on the same way is no use.
 		ch := failed[0]
 		sig := failureSig(classCheck, fmt.Sprintf("%s %d %s", ch.Name, ch.ExitCode, ch.Output))
 		c.noteFailure(t.ID, h, classCheck, sig)
 		if sig == h.LastFailure || checkStoppedSame(events, end.Seq) {
-			c.autoStop(t, stopSameFailure)
-			return turnOutcome{receipt: cr, hold: true}, true
+			return turnOutcome{receipt: cr, note: sameFailureNote}, true
 		}
-	} else if h.LastFailure != "" {
-		c.store.setHarness(t.ID, map[string]any{"last_failure": ""}) // a turn went through
+	} else if h.LastFailure != "" || h.Retries > 0 {
+		c.store.setHarness(t.ID, map[string]any{"last_failure": "", "retries": 0}) // a turn went through: the next failure is a new one
 	}
 	return turnOutcome{}, false
 }
+
+// sameFailureNote tells whoever launched a task that it failed twice the
+// same way: it rests, its session kept.
+const sameFailureNote = "(Elle a échoué deux fois de la même façon : eriphe-core ne la relance pas. Elle est au repos, avec tout ce qu'elle a appris. " +
+	"Donne-lui une autre piste (tell_task), ou dis ce qui bloque ; ne lui redemande pas la même chose.)"
 
 // lastTurnEnd is the last turn_end event.
 func lastTurnEnd(events []EventRow) (EventRow, bool) {
@@ -199,7 +203,7 @@ func (c *core) overBudget(t *TaskRow, k *taskContract, now time.Time) string {
 	}
 	b := k.Budget
 	switch {
-	case b.Minutes > 0 && now.Sub(t.Created) > time.Duration(b.Minutes)*time.Minute:
+	case b.Minutes > 0 && c.workedTime(t, now) > time.Duration(b.Minutes)*time.Minute:
 		return stopMinutes
 	case b.Turns > 0 && c.store.turnCount(t.ID) >= b.Turns:
 		return stopTurns
@@ -214,9 +218,7 @@ func (c *core) overBudget(t *TaskRow, k *taskContract, now time.Time) string {
 func (c *core) autoStop(t *TaskRow, reason string) {
 	log.Printf("task %s stopped by eriphe-core: %s", t.ID, reason)
 	h := c.store.harness(t.ID)
-	if reason != stopSameFailure {
-		c.noteFailure(t.ID, h, classBudget, "")
-	}
+	c.noteFailure(t.ID, h, classBudget, "")
 	c.store.setHarness(t.ID, map[string]any{"stop_reason": reason, "retry_at": 0})
 	if err := c.stop(context.Background(), t.ID); err != nil {
 		log.Printf("task %s: %v", t.ID, err)
@@ -291,8 +293,6 @@ func (c *core) stopReasonNote(t *TaskRow) string {
 			return c.failedNote(t, h)
 		}
 		return ""
-	case stopSameFailure:
-		note = " Arrêtée par eriphe-core : elle a échoué deux fois de la même façon. Ne la relance pas telle quelle."
 	case stopMinutes, stopTurns, stopTokens:
 		what := map[string]string{stopMinutes: "de temps", stopTurns: "de tours", stopTokens: "de jetons"}[h.StopReason]
 		note = fmt.Sprintf(" Arrêtée par eriphe-core : son budget %s est épuisé.", what)

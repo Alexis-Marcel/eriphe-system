@@ -25,7 +25,7 @@ type taskContract struct {
 	Checks      []taskCheck `json:"checks,omitempty" jsonschema:"deterministic checks run when a turn ends, cheapest first: only what passes counts as verified"`
 	Evidence    []string    `json:"evidence,omitempty" jsonschema:"what the receipt must show"`
 	Verify      string      `json:"verify,omitempty" jsonschema:"none, auto or always (recorded)"`
-	Budget      *taskBudget `json:"budget,omitempty" jsonschema:"limits enforced: the task is stopped beyond them"`
+	Budget      *taskBudget `json:"budget,omitempty" jsonschema:"only a limit the user asked for: the task is stopped beyond it. None otherwise"`
 }
 
 type taskCheck struct {
@@ -37,8 +37,8 @@ type taskCheck struct {
 }
 
 type taskBudget struct {
-	Minutes  int `json:"minutes,omitempty" jsonschema:"wall-clock minutes"`
-	Attempts int `json:"attempts,omitempty" jsonschema:"automatic retries, 2 by default"`
+	Minutes  int `json:"minutes,omitempty" jsonschema:"minutes of work, waits and rests not counted"`
+	Attempts int `json:"attempts,omitempty" jsonschema:"automatic retries, 5 by default"`
 	Turns    int `json:"turns,omitempty" jsonschema:"agent turns"`
 	Tokens   int `json:"tokens,omitempty" jsonschema:"tokens, where the harness reports them"`
 }
@@ -96,7 +96,7 @@ func (k *taskContract) normalize() error {
 }
 
 // defaultAttempts is a contract's automatic retries when its budget gives none.
-const defaultAttempts = 2
+const defaultAttempts = 5
 
 // attempts is how many automatic retries the contract allows.
 func (k *taskContract) attempts() int {

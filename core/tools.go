@@ -84,7 +84,7 @@ func newMCPServer(c *core) *mcp.Server {
 			return out, nil
 		})
 
-	tool(s, "run_task", "Start a task: an agent works on ask, with the skill's method if given, in a fresh container on a device, with what it is lent. It works in node, else in this turn's node (at the home, in a node of its own it opens, its subject's): it writes its result in that node's page, and opens a child itself when its result is a thing of its own (a research), linked from the page. It starts with its surroundings: never copy the node into ask. Its end wakes you with an event. Without an online device that can run it, it waits (pending_reason) until one comes online; stop_task cancels it.",
+	tool(s, "run_task", "Start a task: an agent works on ask, with the skill's method if given, in a fresh container on a device, with what it is lent. It works in node, else in this turn's node (at the home, in a node of its own it opens, its subject's): it writes its result in that node's page, and opens a child itself when its result is a thing of its own (a research), linked from the page. What comes next on a work goes to the task that did it (tell_task), not to a new one. It starts with its surroundings: never copy the node into ask. Its end wakes you with an event. Without an online device that can run it, it waits (pending_reason) until one comes online; stop_task cancels it.",
 		func(ctx context.Context, in launchRequest) (map[string]any, error) {
 			return c.brainRunTask(ctx, in) // node_turn.go
 		})
@@ -170,7 +170,7 @@ func newMCPServer(c *core) *mcp.Server {
 		TaskID string `json:"task_id"`
 		Text   string `json:"text" jsonschema:"what changes, in the user's words where they are clear: the agent reads it at its next step and goes on with it"`
 	}
-	tool(s, "tell_task", "Give a task at work a new direction: the user adds or changes something on the work it is doing. Its agent reads it at its next step, without stopping, and goes on with it; an idle task takes it as its next turn. Rather than stopping it and launching another, or waiting for its end.",
+	tool(s, "tell_task", "Tell a task what comes next: the user adds, changes or corrects something on its work, in their words. At work, its agent reads it at its next step, without stopping; at rest (idle, its turn over), it takes it as its next turn, knowing all it did. Rather than stopping it or launching another.",
 		func(ctx context.Context, in tellIn) (map[string]string, error) {
 			res, err := c.tellTask(ctx, in.TaskID, tellFromEriphe, in.Text)
 			if err != nil {
@@ -183,7 +183,7 @@ func newMCPServer(c *core) *mcp.Server {
 			return map[string]string{"result": res}, nil
 		})
 
-	tool(s, "stop_task", "Stop a task's agent, when its work is done or must be abandoned.",
+	tool(s, "stop_task", "Abandon a task: its agent stops, its session is lost. Never because it is done: it rests, and eriphe-core closes it.",
 		func(ctx context.Context, in idIn) (map[string]string, error) {
 			return map[string]string{"result": "stopping"}, c.stopByBrain(ctx, in.TaskID)
 		})

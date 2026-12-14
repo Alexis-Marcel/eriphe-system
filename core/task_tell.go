@@ -18,11 +18,14 @@ import (
 // idle task takes it as its next turn, as an answer.
 
 // tellMax is a told message's length at most.
-const tellMax = 4000
+const tellMax = launchAskMax
 
 // The lines the agent reads before the words it is told.
 const (
 	tellFromEriphe = "[New direction while you work, from Eriphe] "
+	// tellAfterRest opens what comes to a task at rest: its node may have
+	// been written since its last turn.
+	tellAfterRest  = "[From Eriphe, on the work you did. Read your node again first: it may have changed since] "
 	tellFromOpener = "[New direction while you work, from the task that opened your step] "
 )
 
@@ -45,6 +48,9 @@ func (c *core) tellTask(ctx context.Context, id, head, text string) (string, err
 		return "", fmt.Errorf("the task is %s: launch a new one for this", t.State)
 	case t.State == stateIdle:
 		// Its turn is over: the words are its next turn.
+		if head == tellFromEriphe {
+			head = tellAfterRest
+		}
 		return c.answer(ctx, id, "", head+text, nil, byBrain)
 	case !harnessOf(t.Runtime).Steer:
 		return "", fmt.Errorf("its agent (%s) reads a message only at the end of its turn: wait for it, or stop it and launch a new task", t.Runtime)

@@ -370,6 +370,9 @@ func (c *core) packTasks() (perms, tasks []string) {
 		if t.Dir != "" {
 			where = ", " + t.Dir
 		}
+		if node := c.taskNode(t.ID); node != "" {
+			where += ", nœud " + node
+		}
 		tasks = append(tasks, truncate(fmt.Sprintf("- %s [%s] appareil %s, agent %s%s, depuis le %s : %s",
 			t.ID, t.State, device, t.Agent, where, t.Created.Local().Format("01-02 15:04"), packQuote(t.Prompt)), packLineMax))
 		if t.State != stateWaitingPermission {
