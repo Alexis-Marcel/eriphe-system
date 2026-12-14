@@ -32,6 +32,8 @@ type core struct {
 	pool  *pool       // the catalog's upstream sessions
 	cimd  cimdCache   // which servers take Eriphe's published client only (cimd.go)
 
+	researchWaits sync.Map // the web researches a call waits for (web_research.go)
+
 	started time.Time // when this eriphe-core started (the brain waits for the catalog, brain.go)
 
 	remote *remoteAccess // remote access over the tailnet (remote.go); nil in tests
@@ -193,6 +195,7 @@ func (c *core) checkDevices(ctx context.Context) {
 	c.autoUpdates(time.Now())
 	c.replaceStranded()               // placement.go
 	c.harnessTick(time.Now())         // retries due, time budgets (task_retry.go)
+	c.researchTick(time.Now())        // the web researches that run for too long (web_research.go)
 	c.restTick(time.Now())            // the tasks at rest (task_rest.go)
 	c.tellLongWork(time.Now())        // the tasks at work for hours (task_rest.go)
 	c.stepsTick()                     // the steps of the graph's works (node_steps.go)
@@ -324,6 +327,8 @@ type runRequest struct {
 	// on a card, and the task waits for the answer (task_start.go); taint
 	// is why its start may have been talked into it, if it may.
 	askStart bool
+	// web: a web research: the Internet and its prompt, no node (task_wall.go).
+	web bool
 	// cleanStart: started in a clean turn of the user's, or by a watch they
 	// authorised: its Free writes hold (lend.go).
 	cleanStart bool
@@ -484,7 +489,9 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 	if len(needs) > 0 {
 		t.Desired, t.PendingReason = desiredHeld, "waits for "+c.conf().User+"'s approval to start, asked on a card in the conversation"
 	}
-	if kind == "worker" {
+	if r.web {
+		c.store.set(taskWebKey(t.ID), "1") // before its device may fetch it
+	} else if kind == "worker" {
 		if err := c.openTaskNode(t, r); err != nil { // task_node.go
 			return nil, err
 		}
@@ -534,6 +541,9 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		}
 		if c.taskNode(t.ID) != "" {
 			spec.AppendSystemPrompt += "\n\n" + nodesInstruction // task_nodes.go
+			if c.taskWall(t) == wallInside {
+				spec.AppendSystemPrompt += "\n\n" + insideInstruction // task_wall.go
+			}
 			if r.skill != "" {
 				spec.AppendSystemPrompt += "\n\n" + skillProposeInstruction
 			}
@@ -552,7 +562,7 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		spec.AppendSystemPrompt = strings.TrimSpace(spec.AppendSystemPrompt + "\n\n" + r.Contract.instruction())
 		spec.Checks, spec.CheckRounds = r.Contract.Checks, r.Contract.attempts()
 	}
-	if kind == "worker" {
+	if kind == "worker" && !r.web {
 		c.lendSkills(&spec) // skills_tasks.go
 		// Its node's place in the graph, after what it is asked
 		// (task_surroundings.go); in a node of its own, beside the node it
@@ -744,6 +754,7 @@ func (c *core) stop(ctx context.Context, id string) error {
 	if err := c.store.updateTask(id, fields); err != nil {
 		return err
 	}
+	c.stopResearches(ctx, id) // web_research.go
 	if t.State == statePending {
 		c.taskNodeMoved(id, stateStopped) // a held start's card goes with it (node_status.go)
 	}

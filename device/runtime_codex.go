@@ -260,6 +260,9 @@ const codexToolTimeout = 3600
 // access) and, for the brain, no AGENTS.md of the repository's.
 func codexThreadConfig(spec TaskSpec, servers []mcpServer) map[string]any {
 	cfg := map[string]any{"web_search": "cached"}
+	if spec.Egress != nil && spec.Egress.Closed {
+		cfg["web_search"] = "disabled" // a task with no Internet: its search asks no one before it runs
+	}
 	if spec.NoAgentMemory {
 		cfg["project_doc_max_bytes"] = 0
 	}

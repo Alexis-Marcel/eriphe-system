@@ -438,13 +438,18 @@ otherwise). The relay:
   metadata included), multicast and unspecified addresses, and dials the very address it checked
   (checked again on the socket). Another port of the same machine, or another machine of the LAN,
   is refused as before;
+- holds a task whose rule is `closed` to no Internet: it reaches the rule's `hosts`, exactly, on 443
+  only (its model's provider), its `endpoints`, its accesses and the device. Anything else is refused
+  before its name is looked up. eriphe-core decides which tasks (core/README.md, Walls between
+  tasks);
 - lets a task reach the device's own listener through it (for a client that ignores `NO_PROXY`);
 - logs the first connection of a task to each host, allowed or refused:
   `task t-1: egress to github.com`.
 
 What honors the variables (checked through the relay): curl, git, npm, Node's `fetch` (with
 `NODE_USE_ENV_PROXY`), Claude Code, Codex, OpenCode (Bun), apt (Debian's mirrors over plain HTTP,
-forwarded), uv and pip. A task's installs go out the same way: every public mirror is reachable.
+forwarded), uv and pip. The installs of a task that has the Internet go out the same way: every
+public mirror is reachable.
 A program that ignores them fails closed: no route, no DNS for outside names. The brain (`system_network`) gets no proxy:
 it is also on the services' network, which has egress, and calls its MCP servers directly.
 `-egress-listen ""` turns the relay off (tasks then reach only the device).
@@ -702,8 +707,10 @@ Codex's own. Each asks for every tool (`default_tools_approval_mode: "prompt"`) 
 `allowed_tools` (`approve`, for the server or under `tools.<tool>.approval_mode`). Codex sends
 those approvals as MCP elicitations (`features.tool_call_mcp_elicitation=true`, its default, is
 set anyway). With `no_agent_memory`, `project_doc_max_bytes` 0: no `AGENTS.md` of the workspace.
-`web_search` is always `cached` (OpenAI's index, never `live`, which full access would default to:
-live pages would be opened from OpenAI's servers, out of eriphe-core's sight).
+`web_search` is `cached` (OpenAI's index, never `live`, which full access would default to:
+live pages would be opened from OpenAI's servers, out of eriphe-core's sight), and `disabled` in a
+task with no Internet (a `closed` egress rule): the search runs at OpenAI, past the relay, and asks
+no one.
 
 Codex runs every command as `/bin/bash -lc '<command>'`: the policy is given the command inside,
 so its rules (which look for the start of a command) read it as they read Claude Code's. Denial

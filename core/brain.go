@@ -57,6 +57,9 @@ func (c *core) notifyBrain(id, state string) {
 			}
 		}
 	}
+	if c.researchChanged(id, state, outcome.note != "") {
+		return // a web research: its report goes to the task that asked (web_research.go)
+	}
 	c.logTask(id, state, outcome.receipt) // for since (since.go)
 	// Its node first, whoever hears of it next (task_node.go): the report
 	// filed whole, the graph told (node_status.go).

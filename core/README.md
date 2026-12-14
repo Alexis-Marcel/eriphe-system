@@ -1517,6 +1517,34 @@ decided), and a run or a step that ends, or the node archived, drops its progres
   while a work it opened runs: it sleeps until its steps wake it. What Eriphe or the user
   settles for a task (`answer_task`, a release's card) is a line of its node's trace.
 
+## Walls between tasks (`task_wall.go`, `web_research.go`)
+
+What a task reads may be a trap. Rather than guess which text is one, no task is freely given both
+the user's data and a way out to the Internet. What it is lent says its side (`taskWall`), never a
+model:
+
+| Side | Which | Has | Has not |
+|---|---|---|---|
+| inside | any worker, the default | its node, the graph, what it is lent | the Internet |
+| web | a research a task asked for | the Internet, the question | a node, the graph, tools, folders, skills |
+| code | a task lent a repository | its repository, the graph, what it is lent, the Internet for now | |
+
+- **Inside**, the egress rule is `closed` (`deviceEgress`, device/README.md, Egress): its model's
+  provider (`providerKind.Hosts`), its model server, its accesses. The harness's own `WebFetch` and
+  `WebSearch`, which may run at the provider, are refused by the policy; Codex's search is turned off
+  by the device. Catalog tools are as the grid says: they run elsewhere. An agent whose provider's
+  hosts are not known (an ACP agent's own) keeps the Internet, as a task with no node does.
+- **`web_research`** (a tool of `eriphe-nodes`) asks the web: a question of 1,000 characters at most.
+  A task of its own searches, told its question and nothing else; its last message is its report,
+  given to the asker and kept in the asker's node's trace (which it marks external), and it is closed.
+  The call waits 4 minutes, then gives the research's id to wait again with; a report no call waits
+  for is told to the asker as a message. Five at once for a task, 30 minutes each, stopped with their
+  asker; the brain hears of none. An asker that waits does not count as resting.
+- **An address in a question** goes to whoever wrote it, with what it carries: it must be in a message
+  of the user's or in a research's report, else a card asks the user, whose yes is good for once.
+- **What is left**: a question can carry a few words out, and an agent can be told something false.
+  A bare domain name is not taken for an address. An eriphe-device from before `closed` ignores it.
+
 ## Telling a task at work (`task_tell.go`)
 
 A new direction of the user's on work a task is already doing goes to that task: it takes it at its
@@ -1750,8 +1778,9 @@ of it, so that a prompt injection (a mail, a web page) cannot talk the brain int
    task](#tools-that-run-in-the-task)): allowed, as the container's own; any other MCP tool out of
    the catalog: refused at once, it is not lent. There is no built-in ask on a command: what a task reaches
    with a secret is what it was lent, decided at launch, and Free asks nothing;
-6. anything else that stays in the task's container (its shell, files and web tools: `Bash`,
-   `Write`, `Edit`, `WebFetch`…) is allowed (`inContainer`). The container
+6. the harness's own web tools are refused to a task with no Internet
+   ([Walls between tasks](#walls-between-tasks-task_wallgo-web_researchgo)). Anything else that stays
+   in the task's container (its shell and files: `Bash`, `Write`, `Edit`…) is allowed (`inContainer`). The container
    is the boundary: what leaves it goes through the device's mounts (a folder's level), its egress
    filter and the credentials eriphe-core lends, which the shell rules above cannot replace (they
    read a command line, and only stop mistakes);

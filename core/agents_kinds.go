@@ -85,6 +85,9 @@ type providerKind struct {
 	// checked for its shape: that start, and MinLen at least.
 	Untested string
 	MinLen   int
+	// Hosts are where its models answer, all a task without the Internet
+	// reaches (task_wall.go).
+	Hosts []string
 }
 
 // Runtime is the runtime its agents run unless told otherwise.
@@ -123,10 +126,10 @@ var claudePresets = []agentPreset{
 // providerKinds in the order the workspace offers them: subscriptions
 // first, then pay-per-use keys.
 var providerKinds = []providerKind{
-	{ID: "claude-subscription", Billing: billSubscription, Name: "claude", Runtimes: []string{"claude-code"},
+	{ID: "claude-subscription", Hosts: []string{"api.anthropic.com"}, Billing: billSubscription, Name: "claude", Runtimes: []string{"claude-code"},
 		Env: "CLAUDE_CODE_OAUTH_TOKEN", Prefix: "sk-ant-oat", MinLen: 40, Untested: "ptest.subscription", Unlisted: claudeCaps,
 		Models: map[string][]modelChoice{"claude-code": claudeModels}, Presets: claudePresets},
-	{ID: "chatgpt-subscription", Billing: billSubscription, Name: "chatgpt", Runtimes: []string{"codex"},
+	{ID: "chatgpt-subscription", Hosts: []string{"chatgpt.com", "api.openai.com"}, Billing: billSubscription, Name: "chatgpt", Runtimes: []string{"codex"},
 		Env: codexAuthEnv, SignIn: true, Untested: "ptest.chatgpt", Unlisted: codexCaps, // chatgpt.go
 		Models: map[string][]modelChoice{"codex": {
 			{"gpt-6.1-sol", "GPT-6.1 Sol", "model.gpt", codexCaps},
@@ -138,20 +141,20 @@ var providerKinds = []providerKind{
 	// Mistral's plans (Pro, Team) include a monthly usage shared by Vibe,
 	// Studio and the API: its key is a Mistral API key, made in Vibe's
 	// settings. Vibe is Mistral's own program; OpenCode takes the same key.
-	{ID: "mistral-subscription", Billing: billSubscription, Name: "mistral", Runtimes: []string{"vibe", "opencode"},
+	{ID: "mistral-subscription", Hosts: []string{"api.mistral.ai"}, Billing: billSubscription, Name: "mistral", Runtimes: []string{"vibe", "opencode"},
 		Env: "MISTRAL_API_KEY", ModelNS: "mistral", Unlisted: toolsOnlyCaps,
 		Models: map[string][]modelChoice{"vibe": vibeModels, "opencode": mistralModels},
 		Presets: []agentPreset{
 			{"mistral", "mistral-medium-3.5", "preset.agent.mistralvibe", true},
 		}},
-	{ID: "anthropic-api", Billing: billUsage, Name: "anthropic", Runtimes: []string{"claude-code", "opencode"},
+	{ID: "anthropic-api", Hosts: []string{"api.anthropic.com"}, Billing: billUsage, Name: "anthropic", Runtimes: []string{"claude-code", "opencode"},
 		Env: "ANTHROPIC_API_KEY", ModelNS: "anthropic", Prefix: "sk-ant-api", Unlisted: claudeCaps,
 		Models: map[string][]modelChoice{"claude-code": claudeModels, "opencode": {
 			{"anthropic/claude-opus-5-5", "Claude Opus 5.5", "model.opus", claudeCaps},
 			{"anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5", "model.sonnet", claudeCaps},
 			{"anthropic/claude-haiku-5-5", "Claude Haiku 5.5", "model.haiku", claudeCaps},
 		}}, Presets: claudePresets},
-	{ID: "openai-api", Billing: billUsage, Name: "openai", Runtimes: []string{"opencode"},
+	{ID: "openai-api", Hosts: []string{"api.openai.com"}, Billing: billUsage, Name: "openai", Runtimes: []string{"opencode"},
 		Env: "OPENAI_API_KEY", ModelNS: "openai", Prefix: "sk-", Unlisted: gptCaps,
 		Models: map[string][]modelChoice{"opencode": {
 			{"openai/gpt-6.1-sol", "GPT-6.1 Sol", "model.gpt", gptCaps},
@@ -160,7 +163,7 @@ var providerKinds = []providerKind{
 			{"gpt", "openai/gpt-6.1-sol", "preset.agent.second", true},
 			{"gpt-luna", "openai/gpt-6-luna", "preset.agent.small", false},
 		}},
-	{ID: "google-api", Billing: billUsage, Name: "gemini", Runtimes: []string{"opencode"},
+	{ID: "google-api", Hosts: []string{"generativelanguage.googleapis.com"}, Billing: billUsage, Name: "gemini", Runtimes: []string{"opencode"},
 		Env: "GOOGLE_GENERATIVE_AI_API_KEY", ModelNS: "google", Prefix: "AIza", Unlisted: geminiCaps,
 		Models: map[string][]modelChoice{"opencode": {
 			{"google/gemini-4-argon", "Gemini 4 Argon", "model.gemini", geminiCaps},
@@ -169,13 +172,13 @@ var providerKinds = []providerKind{
 			{"gemini", "google/gemini-4-argon", "preset.agent.gemini", true},
 			{"gemini-flash", "google/gemini-flash-latest", "preset.agent.small", false},
 		}},
-	{ID: "mistral-api", Billing: billUsage, Name: "mistral", Runtimes: []string{"opencode", "vibe"},
+	{ID: "mistral-api", Hosts: []string{"api.mistral.ai"}, Billing: billUsage, Name: "mistral", Runtimes: []string{"opencode", "vibe"},
 		Env: "MISTRAL_API_KEY", ModelNS: "mistral", Unlisted: toolsOnlyCaps,
 		Models: map[string][]modelChoice{"opencode": mistralModels, "vibe": vibeModels}, Presets: []agentPreset{
 			{"mistral", "mistral/mistral-large-latest", "preset.agent.mistral", true},
 			{"devstral", "mistral/devstral-latest", "preset.agent.devstral", false},
 		}},
-	{ID: "openrouter-api", Billing: billUsage, Name: "openrouter", Runtimes: []string{"opencode"},
+	{ID: "openrouter-api", Hosts: []string{"openrouter.ai"}, Billing: billUsage, Name: "openrouter", Runtimes: []string{"opencode"},
 		Env: "OPENROUTER_API_KEY", ModelNS: "openrouter", Prefix: "sk-or-", Unlisted: toolsOnlyCaps,
 		Models: map[string][]modelChoice{"opencode": {
 			{"openrouter/moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro", "model.kimi", modelCaps{Vision: true, Tools: true, Context: 1_048_576}},

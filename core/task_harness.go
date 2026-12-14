@@ -109,7 +109,7 @@ func (c *core) settleTurn(t *TaskRow) turnOutcome {
 	if out, decided := c.decideTurn(t, events, cr); decided {
 		return out
 	}
-	if !cr.missing() {
+	if !cr.missing() || c.store.get(taskWebKey(t.ID)) != "" { // a web research gives a report, no receipt
 		return turnOutcome{receipt: cr}
 	}
 	h := c.store.harness(t.ID)

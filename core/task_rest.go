@@ -50,7 +50,7 @@ func (c *core) resting(t *TaskRow) bool {
 	if _, ok := c.workOfFinal(t.ID); ok {
 		return false
 	}
-	return !c.waitsForSteps(t.ID)
+	return !c.waitsForSteps(t.ID) && !c.researching(t.ID)
 }
 
 // restFor is how long a resting task is kept, 0 for as long as it takes:

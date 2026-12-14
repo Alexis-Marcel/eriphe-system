@@ -351,6 +351,33 @@ func TestEgressModelServer(t *testing.T) {
 	}
 }
 
+// A task with no Internet reaches its model's provider over HTTPS, its model
+// server and the device, and nothing else: a name refused is not looked up.
+func TestEgressClosed(t *testing.T) {
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer origin.Close()
+	r := newTestRelay(t, origin.Listener.Addr().String(), func(int, string) []string { return []string{"140.82.121.4"} })
+	r.rule = EgressRule{Closed: true, Hosts: []string{"api.model.example"}, Endpoints: []string{"192.168.1.20:11434"}}
+	auth := basic("t-1", "s")
+	for _, target := range []string{"api.model.example:443", "API.model.example.:443", "192.168.1.20:11434", "eriphe-device:8790"} {
+		if code, _, _ := r.connect(t, target, auth); code != http.StatusOK {
+			t.Errorf("CONNECT %s: %d", target, code)
+		}
+	}
+	lookups := r.lookups
+	for _, target := range []string{"example.org:443", "api.model.example:80", "x.api.model.example:443", "api.model.example.evil.example:443", "140.82.121.4:443"} {
+		if code, _, _ := r.connect(t, target, auth); code != http.StatusForbidden {
+			t.Errorf("CONNECT %s: %d", target, code)
+		}
+	}
+	if resp := proxyGet(t, r, "http://example.org/?q=secret", auth); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("plain HTTP: %d", resp.StatusCode)
+	}
+	if r.lookups != lookups {
+		t.Errorf("%d names looked up for refused hosts", r.lookups-lookups)
+	}
+}
+
 func TestEndpointControl(t *testing.T) {
 	for addr, ok := range map[string]bool{"192.168.1.20:11434": true, "10.0.0.5:8000": true, "140.82.121.4:443": true, "[fd00::5]:8000": true,
 		"127.0.0.1:11434": false, "[::1]:11434": false, "169.254.169.254:80": false, "[fe80::1]:80": false, "0.0.0.0:80": false,
