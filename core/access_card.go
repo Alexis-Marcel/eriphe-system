@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -17,17 +18,22 @@ import (
 // only (convo_cards.go, kind access): a click, or a plain yes or no read by
 // eriphe-core, never the brain.
 //
-//   - A task's yes grants it the category, in the account, until it ends:
-//     asked at launch on its start's card (task_start.go), on the release of
-//     a tool lent held back, or at the first call not granted yet.
-//   - The brain's yes allows that one call: a one-off action.
+//   - One exact call, shown whole, its yes good for that call alone: the
+//     brain's, a run's (demand.go), or a task's, which waits for it
+//     (askTaskCall).
+//   - A permission (permissions.go): one tool of one account, free for the
+//     task until it ends. Asked at launch on its start's card
+//     (task_start.go), by the task itself (ask_permission), or with the
+//     release of a tool lent held back.
 //
 // Each answer is kept in the decisions, and a grant shows in the task's
 // drawer.
 
 const accessCardSchema = `CREATE TABLE IF NOT EXISTS access_grants (
-	task_id TEXT NOT NULL, server TEXT NOT NULL, category TEXT NOT NULL, account TEXT NOT NULL, time INTEGER NOT NULL,
-	PRIMARY KEY (task_id, server, category, account));
+	task_id TEXT NOT NULL, server TEXT NOT NULL, category TEXT NOT NULL, account TEXT NOT NULL,
+	tool TEXT NOT NULL DEFAULT '', -- the one tool it frees; '' for what has none: an access, a download host
+	time INTEGER NOT NULL,
+	PRIMARY KEY (task_id, server, category, account, tool));
 CREATE TABLE IF NOT EXISTS access_asks (
 	id            INTEGER PRIMARY KEY AUTOINCREMENT,
 	task_id       TEXT NOT NULL,
@@ -35,6 +41,7 @@ CREATE TABLE IF NOT EXISTS access_asks (
 	server        TEXT NOT NULL DEFAULT '',
 	category      TEXT NOT NULL DEFAULT '',
 	account       TEXT NOT NULL DEFAULT '',
+	tool          TEXT NOT NULL DEFAULT '', -- a permission's one tool
 	call          TEXT NOT NULL DEFAULT '', -- the brain's: the tool and what the card shows
 	input         TEXT NOT NULL DEFAULT '', -- the brain's: the exact input run on a yes
 	refs          TEXT NOT NULL DEFAULT '', -- a release: the held tools, as JSON
@@ -54,8 +61,17 @@ func init() {
 	// A table made before the item cards lacks their columns.
 	schemaFixes = append(schemaFixes, func(db *sql.DB) error {
 		for _, col := range []struct{ name, def string }{{"node", "TEXT NOT NULL DEFAULT ''"},
-			{"item", "TEXT NOT NULL DEFAULT ''"}, {"batch", "INTEGER NOT NULL DEFAULT 0"}, {"labels", "TEXT NOT NULL DEFAULT ''"}} {
+			{"item", "TEXT NOT NULL DEFAULT ''"}, {"batch", "INTEGER NOT NULL DEFAULT 0"}, {"labels", "TEXT NOT NULL DEFAULT ''"}, {"tool", "TEXT NOT NULL DEFAULT ''"}} {
 			if err := addColumn(db, "access_asks", col.name, col.def); err != nil {
+				return err
+			}
+		}
+		// Grants were a whole category: none frees a tool now, each is
+		// asked again.
+		var old int
+		db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('access_grants') WHERE name = 'tool'`).Scan(&old)
+		if old == 0 {
+			if _, err := db.Exec(`DROP TABLE access_grants; ` + accessCardSchema); err != nil {
 				return err
 			}
 		}
@@ -75,22 +91,46 @@ func accessReason(reason string) bool {
 	return reason == approvalReason || reason == webToolReason || reason == guestReason
 }
 
-// accessNeed is one category of one account a task needs the user's yes for.
-type accessNeed struct{ Server, Category, Account string }
+// accessNeed is what a task needs the user's yes for: one tool of one
+// account, with its category. Tool is empty for what has none: an access, a
+// download host.
+type accessNeed struct{ Server, Category, Account, Tool string }
 
-func (s *Store) grantAccess(taskID string, n accessNeed) {
-	s.db.Exec(`INSERT OR IGNORE INTO access_grants (task_id, server, category, account, time) VALUES (?, ?, ?, ?, ?)`,
-		taskID, n.Server, n.Category, n.Account, time.Now().Unix())
-	s.logDecision(taskID, "", "access "+n.Server+"."+n.Category, map[string]any{"account": n.Account}, decideAllow, byUser, grantedReason)
+// Where is it for the drawer: the one tool, and the account.
+func (n accessNeed) Where() string {
+	if n.Tool == "" {
+		return n.Target()
+	}
+	return strings.TrimSpace(n.Ref() + " " + n.Account)
 }
 
-// accessGranted tells whether a task holds a category: for the account a
+// Ref names it in the log and the drawer: server.tool, else its server.
+func (n accessNeed) Ref() string {
+	if n.Tool == "" {
+		return n.Server + "." + n.Category
+	}
+	return n.Server + "." + n.Tool
+}
+
+// grantAccess keeps the user's yes.
+func (s *Store) grantAccess(taskID string, n accessNeed) {
+	s.keepGrant(taskID, n, byUser, grantedReason)
+}
+
+// keepGrant gives a task a permission until it ends, saying whose it is.
+func (s *Store) keepGrant(taskID string, n accessNeed, by, why string) {
+	s.db.Exec(`INSERT OR IGNORE INTO access_grants (task_id, server, category, account, tool, time) VALUES (?, ?, ?, ?, ?, ?)`,
+		taskID, n.Server, n.Category, n.Account, n.Tool, time.Now().Unix())
+	s.logDecision(taskID, "", "access "+n.Ref(), map[string]any{"account": n.Account, "category": n.Category}, decideAllow, by, why)
+}
+
+// accessGranted tells whether a task holds a permission: for the account a
 // call names, or, for a call that names none, for every account.
 func (c *core) accessGranted(taskID string, n accessNeed) bool {
 	held := func(account string) bool {
 		var k int
-		c.store.db.QueryRow(`SELECT COUNT(*) FROM access_grants WHERE task_id = ? AND server = ? AND category = ? AND account = ? COLLATE NOCASE`,
-			taskID, n.Server, n.Category, account).Scan(&k)
+		c.store.db.QueryRow(`SELECT COUNT(*) FROM access_grants WHERE task_id = ? AND server = ? AND category = ? AND tool = ? AND account = ? COLLATE NOCASE`,
+			taskID, n.Server, n.Category, n.Tool, account).Scan(&k)
 		return k > 0
 	}
 	if held("") {
@@ -110,7 +150,7 @@ func (c *core) accessGranted(taskID string, n accessNeed) bool {
 
 // accessGrants are what a task was granted, for its page.
 func (s *Store) accessGrants(taskID string) []accessNeed {
-	rows, err := s.db.Query(`SELECT server, category, account FROM access_grants WHERE task_id = ? ORDER BY time, server, category, account`, taskID)
+	rows, err := s.db.Query(`SELECT server, category, account, tool FROM access_grants WHERE task_id = ? ORDER BY time, server, category, account, tool`, taskID)
 	if err != nil {
 		return nil
 	}
@@ -118,7 +158,7 @@ func (s *Store) accessGrants(taskID string) []accessNeed {
 	var out []accessNeed
 	for rows.Next() {
 		var n accessNeed
-		if rows.Scan(&n.Server, &n.Category, &n.Account) == nil {
+		if rows.Scan(&n.Server, &n.Category, &n.Account, &n.Tool) == nil {
 			out = append(out, n)
 		}
 	}
@@ -130,12 +170,17 @@ func (c *core) callNeed(tool string, input map[string]any, f catalogFacts) acces
 	if tool == webFetchTool || tool == webSearchTool {
 		return accessNeed{Server: "web", Category: catRead}
 	}
-	server, _, _ := splitToolName(tool)
-	return accessNeed{server, f.category, c.callAccount(server, input)}
+	server, name, _ := splitToolName(tool)
+	if u := c.pool.get(server); u != nil {
+		if t := u.toolByClaudeName(name); t != nil {
+			name = t.Name // a permission names the tool as its server does
+		}
+	}
+	return accessNeed{Server: server, Category: f.category, Account: c.callAccount(server, input), Tool: name}
 }
 
-// refNeeds is what lending one tool entry needs of the user: each category
-// it covers, in each account, that is On approval.
+// refNeeds are the permissions releasing one tool entry gives: each tool it
+// covers, in each account where it is On approval.
 func (c *core) refNeeds(ref string) []accessNeed {
 	server, _, _ := strings.Cut(strings.TrimSpace(ref), ".")
 	if server == foldersServer {
@@ -158,7 +203,7 @@ func (c *core) refNeeds(ref string) []accessNeed {
 		for account, a := range accesses {
 			category, value := a.of(t)
 			if value == gridApproval {
-				seen[accessNeed{server, category, account}] = true
+				seen[accessNeed{server, category, account, t.Name}] = true
 			}
 		}
 	}
@@ -170,13 +215,13 @@ func sortNeeds(needs []accessNeed) []accessNeed {
 		if d := strings.Compare(a.Server+"\x00"+a.Account, b.Server+"\x00"+b.Account); d != 0 {
 			return d
 		}
-		return slices.Index(categories, a.Category) - slices.Index(categories, b.Category)
+		return cmp.Or(slices.Index(categories, a.Category)-slices.Index(categories, b.Category), strings.Compare(a.Tool, b.Tool))
 	})
 	return needs
 }
 
-// entryNeeds is what lending one entry outright needs of the user: a tool's
-// categories, or the use of an access, On approval.
+// entryNeeds is what one entry needs of the user to be used freely: its
+// tools, or the use of an access, On approval.
 func (c *core) entryNeeds(e ResourceRef) []accessNeed {
 	switch e.Kind {
 	case resTool:
@@ -189,12 +234,14 @@ func (c *core) entryNeeds(e ResourceRef) []accessNeed {
 	return nil
 }
 
-// accessStartNeeds is what a task's lend needs of the user at launch: what
-// it is lent outright, a held tool waiting for its release.
+// accessStartNeeds is what a task's lend needs of the user at launch: the
+// accesses it is lent outright. Lending a tool asks nothing: each of its
+// calls On approval is asked, but those of the permissions named
+// (permissions.go).
 func (c *core) accessStartNeeds(list []ResourceRef) []startNeed {
 	seen := map[accessNeed]bool{}
 	for _, e := range list {
-		if e.Hold {
+		if e.Hold || e.Kind != resAccess {
 			continue
 		}
 		for _, n := range c.entryNeeds(e) {
@@ -206,21 +253,6 @@ func (c *core) accessStartNeeds(list []ResourceRef) []startNeed {
 		out = append(out, startNeed{Server: n.Server, Category: n.Category, Account: n.Account, Reason: "lent " + n.Category + " on approval"})
 	}
 	return out
-}
-
-// grantLent grants a task what it is lent outright: the user approved it in
-// advance, for a watch.
-func (c *core) grantLent(t *TaskRow) {
-	for _, n := range c.startNeeds(t.Resources) {
-		c.store.grantRepo(t.ID, n.Repo, n.Category)
-	}
-	for _, e := range t.Resources {
-		if !e.Hold {
-			for _, n := range c.entryNeeds(e) {
-				c.store.grantAccess(t.ID, n)
-			}
-		}
-	}
 }
 
 // accessQuestion is one card's question, as the store keeps it.
@@ -245,8 +277,8 @@ type accessQuestion struct {
 func (c *core) accessAskOf(id int64) (accessQuestion, error) {
 	var a accessQuestion
 	var refs, labels string
-	err := c.store.db.QueryRow(`SELECT id, task_id, permission_id, server, category, account, call, input, refs, state, run, node, item, batch, labels FROM access_asks WHERE id = ?`, id).
-		Scan(&a.ID, &a.TaskID, &a.Permission, &a.Need.Server, &a.Need.Category, &a.Need.Account, &a.Call, &a.Input, &refs, &a.State, &a.Run,
+	err := c.store.db.QueryRow(`SELECT id, task_id, permission_id, server, category, account, tool, call, input, refs, state, run, node, item, batch, labels FROM access_asks WHERE id = ?`, id).
+		Scan(&a.ID, &a.TaskID, &a.Permission, &a.Need.Server, &a.Need.Category, &a.Need.Account, &a.Need.Tool, &a.Call, &a.Input, &refs, &a.State, &a.Run,
 			&a.Node, &a.Item, &a.Batch, &labels)
 	json.Unmarshal([]byte(refs), &a.Refs)
 	json.Unmarshal([]byte(labels), &a.Labels)
@@ -283,18 +315,60 @@ func (c *core) accessAsked(taskID, pid string) bool {
 // accessWaitKey holds the card a task's request waits on.
 func accessWaitKey(taskID, pid string) string { return "access_wait:" + taskID + ":" + pid }
 
-// askTaskAccess asks a task's category at its first call: one card, however
-// many calls wait on it. The requests are the user's meanwhile.
-func (c *core) askTaskAccess(t *TaskRow, pid, tool string, input map[string]any, reason string) {
+// askTaskCall asks the user one call of a task, On approval: its card shows
+// exactly that call, and the task waits. Its yes lets that call go, once
+// (settleCall): the task runs it, never eriphe-core; the same call made
+// again asks again. A task that has many to make asks for a permission
+// (ask_permission).
+func (c *core) askTaskCall(t *TaskRow, pid, tool string, input map[string]any, reason string) {
 	c.store.markUserOnly(t.ID, pid, reason)
-	n := c.callNeed(tool, input, c.pool.facts(tool, input))
-	var id int64
-	err := c.store.db.QueryRow(`SELECT id FROM access_asks WHERE task_id = ? AND server = ? AND category = ? AND account = ? AND refs = '' AND state = ?`,
-		t.ID, n.Server, n.Category, n.Account, startProposed).Scan(&id)
-	if err != nil {
-		id = c.newAccessAsk(accessQuestion{TaskID: t.ID, Permission: pid, Need: n})
+	if c.accessAsked(t.ID, pid) {
+		return
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	raw, _ := json.Marshal(input)
+	fields, _ := json.Marshal(cardFields(c.callContext(ctx, tool, input), input))
+	_, labels := c.callRows(ctx, c.taskNode(t.ID), tool, input)
+	id := c.newAccessAsk(accessQuestion{TaskID: t.ID, Permission: pid, Need: c.callNeed(tool, input, c.pool.facts(tool, input)),
+		Call: tool + " " + string(fields), Input: string(raw), Labels: labels})
 	c.store.set(accessWaitKey(t.ID, pid), fmt.Sprint(id))
+}
+
+// taskWaits tells a call a task waits on: the task makes it on a yes. Any
+// other kept call is run by eriphe-core.
+func (c *core) taskWaits(a accessQuestion) bool {
+	if !catalogAsk(a) || a.Batch != 0 || a.Run != 0 || a.Permission == "" {
+		return false
+	}
+	t, err := c.store.task(a.TaskID)
+	return err == nil && t.Kind == "worker"
+}
+
+func (c *core) taskAlive(id string) bool {
+	t, err := c.store.task(id)
+	return err == nil && !finished(t.State)
+}
+
+// settleCall gives the user's answer to the one call that waits on a card,
+// and to nothing else. What became Never meanwhile, or was held back, stays
+// refused.
+func (c *core) settleCall(ctx context.Context, a accessQuestion, approve bool) {
+	c.store.set(accessWaitKey(a.TaskID, a.Permission), "")
+	msg := ""
+	if !approve {
+		msg = "Refusé par " + c.conf().User + " : fais autrement ou explique pourquoi c'est nécessaire."
+	} else if t, err := c.store.task(a.TaskID); err == nil {
+		var input map[string]any
+		json.Unmarshal([]byte(a.Input), &input)
+		name, _, _ := strings.Cut(a.Call, " ")
+		if d, why := c.decideTask(t, name, input); d == decideDeny || why == heldReason {
+			approve, msg = false, "Refusé par la politique d'Eriphe : "+why+"."
+		}
+	}
+	if _, err := c.answer(ctx, a.TaskID, a.Permission, msg, &approve, byUser); err != nil {
+		log.Printf("access: task %s, permission %s: %v", a.TaskID, a.Permission, err)
+	}
 }
 
 // askHeldCall asks the release of the held tools a task's call needs, on
@@ -531,8 +605,8 @@ func (c *core) newAccessAsk(a accessQuestion) int64 {
 		raw, _ := json.Marshal(a.Refs)
 		refs = string(raw)
 	}
-	res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, permission_id, server, category, account, call, input, refs, created)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.TaskID, a.Permission, a.Need.Server, a.Need.Category, a.Need.Account, a.Call, a.Input, refs, time.Now().Unix())
+	res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, permission_id, server, category, account, tool, call, input, refs, created)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.TaskID, a.Permission, a.Need.Server, a.Need.Category, a.Need.Account, a.Need.Tool, a.Call, a.Input, refs, time.Now().Unix())
 	if err != nil {
 		log.Printf("access: %v", err)
 		return 0
@@ -542,6 +616,10 @@ func (c *core) newAccessAsk(a accessQuestion) int64 {
 	// the brain in its turn, it goes with the brain's message of the turn,
 	// as any proposal of its; asked by a task, the queue shows it at once.
 	source := cmpOr(a.source, "task:"+a.TaskID)
+	if len(a.Labels) > 0 {
+		raw, _ := json.Marshal(a.Labels)
+		c.store.db.Exec(`UPDATE access_asks SET labels = ? WHERE id = ?`, string(raw), id)
+	}
 	raiser := c.taskAuthor(a.TaskID)
 	if a.inTurn {
 		raiser = byBrain
@@ -572,6 +650,10 @@ func (c *core) accessProposal(p proposal) proposal {
 	case startRejected:
 		p.Outcome = cardRejected
 	case startProposed:
+		if c.taskWaits(a) {
+			p.Pending = c.taskAlive(a.TaskID) && !c.store.answered(a.TaskID, a.Permission)
+			break
+		}
 		if a.Call != "" {
 			p.Pending = true // it waits by itself, the brain may have restarted
 			break
@@ -665,6 +747,8 @@ func (c *core) accessText(a accessQuestion, lang string) string {
 		return fmt.Sprintf(tr(lang, "access.ask.search"), c.conf().assistantName())
 	case strings.HasPrefix(a.Call, webFetchTool+" "):
 		return fmt.Sprintf(tr(lang, "access.ask.page"), c.conf().assistantName())
+	case c.taskWaits(a):
+		return fmt.Sprintf(tr(lang, "access.ask.call"), title, c.callText(a, lang))
 	case a.Call != "":
 		// What it does to what (call_words.go).
 		return c.callText(a, lang)
@@ -672,7 +756,7 @@ func (c *core) accessText(a accessQuestion, lang string) string {
 	if a.Need.Category == catDownload {
 		return fmt.Sprintf(tr(lang, "access.ask.source"), title, a.Need.Account)
 	}
-	return fmt.Sprintf(tr(lang, "access.ask.task"), title, verbs([]string{a.Need.Category}, lang), a.Need.TargetIn(lang))
+	return fmt.Sprintf(tr(lang, "access.ask.task"), title, c.permissionWords(a.Need, lang))
 }
 
 // taskTitle is how a card names a task: the start of what it was asked.
@@ -684,27 +768,21 @@ func (c *core) taskTitle(id string) string {
 	return t.label()
 }
 
-// accessStartText says what a start's card asks of the grid: a sentence per
-// account, its categories together.
+// accessStartText says what a start's card asks of the grid: a sentence for
+// each access, one for the permissions together.
 func accessStartText(needs []startNeed, lang string) []string {
-	var order, out []string
-	byTarget := map[string][]string{}
+	var out, tools []string
 	for _, n := range needs {
-		if n.Server == "" {
-			continue
-		}
-		if n.Category == catUse {
+		switch {
+		case n.Server == "":
+		case n.Category == catUse:
 			out = append(out, fmt.Sprintf(tr(lang, "access.ask.use"), n.Server))
-			continue
+		default:
+			tools = append(tools, permitWords(n.need(), n.Title, lang))
 		}
-		target := accessNeed{n.Server, n.Category, n.Account}.TargetIn(lang)
-		if byTarget[target] == nil {
-			order = append(order, target)
-		}
-		byTarget[target] = append(byTarget[target], n.Category)
 	}
-	for _, target := range order {
-		out = append(out, fmt.Sprintf(tr(lang, "access.ask.start"), verbs(byTarget[target], lang), target))
+	if len(tools) > 0 {
+		out = append(out, fmt.Sprintf(tr(lang, "access.ask.start"), strings.Join(tools, ", ")))
 	}
 	return out
 }
@@ -740,6 +818,9 @@ func (c *core) decideAccess(ctx context.Context, id int64, approve bool) error {
 		c.traceTask(a.TaskID, byUser, fmt.Sprintf(tr(c.userLang(), "tasknode.kept"), strings.Join(a.Refs, ", ")))
 		c.settleWaiting(ctx, a, false) // the calls that waited on it: refused
 		return nil
+	case c.taskWaits(a):
+		c.settleCall(ctx, a, approve)
+		return nil
 	case a.Call != "":
 		if approve {
 			c.yeses.Add(1)
@@ -769,11 +850,16 @@ func (c *core) decideAccess(ctx context.Context, id int64, approve bool) error {
 	if approve {
 		c.store.grantAccess(a.TaskID, a.Need)
 	} else {
-		c.store.logDecision(a.TaskID, "", "access "+a.Need.Server+"."+a.Need.Category, map[string]any{"account": a.Need.Account}, decideDeny, byUser, "refusé sur la carte")
+		c.store.logDecision(a.TaskID, "", "access "+a.Need.Ref(), map[string]any{"account": a.Need.Account}, decideDeny, byUser, "refusé sur la carte")
 	}
 	if c.sourceDecided(a, approve) { // task_sources.go
 		return nil
 	}
+	text := fmt.Sprintf("The user said no to using %s freely: call it when you need it, each call is then asked, or do otherwise.", a.Need.Ref())
+	if approve {
+		text = fmt.Sprintf("The user said yes: you may use %s freely until you end.", strings.TrimSpace(a.Need.Ref()+" "+a.Need.Account))
+	}
+	defer c.tellAsker(a.TaskID, text) // once the calls that waited are answered
 	c.settleWaiting(ctx, a, approve)
 	return nil
 }
@@ -816,6 +902,11 @@ func (c *core) settleWaiting(ctx context.Context, a accessQuestion, approve bool
 		c.store.set(accessWaitKey(a.TaskID, pid), "")
 		if _, err := c.answer(ctx, a.TaskID, pid, msg, &allow, byUser); err != nil {
 			log.Printf("access: task %s, permission %s: %v", a.TaskID, pid, err)
+			continue
+		}
+		if allow { // a card of its own asked this very call: answered with it
+			c.store.db.Exec(`UPDATE access_asks SET state = ?, decided = ? WHERE task_id = ? AND permission_id = ? AND state = ?`,
+				startApproved, time.Now().Unix(), a.TaskID, pid, startProposed)
 		}
 	}
 }

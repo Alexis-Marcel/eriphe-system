@@ -49,7 +49,7 @@ const (
 // skill_propose is only a task's that follows a skill (skill_propose.go),
 // since only a skill's run's (since.go), the skills' and monitors' tools
 // only a task's that makes skills (skill_maker.go).
-var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "node_settle", "node_tell", "progress", "draw_attention", "web_research", "ask_source", "page_format", "skill_propose", "since",
+var nodesTools = []string{"node_read", "node_find", "node_write", "node_edit", "node_append", "node_open", "node_steps", "node_settle", "node_tell", "progress", "draw_attention", "web_research", "ask_source", "ask_permission", "page_format", "skill_propose", "since",
 	"list_skills", "read_skill", "skill_runs", "monitors", "write_skill", "write_monitor", "try_monitor"}
 
 // taskNodesTools are its tools as the task's agent names them: allowed in
@@ -63,7 +63,7 @@ func taskNodesTools() []string {
 }
 
 // nodesInstruction is what a worker with a node is told of it.
-const nodesInstruction = "You work in a node of Eriphe's graph, with the tools of " + nodesServer + ": your node is the user's page of what you work on; the graph is your context: read what you need (node_read, node_find). Write your result in your node as you go (node_write, node_edit, node_append), so that its page says where things stand: keep what is there and still true, it is the user's note. A result that is a thing of its own (a research, a study, a part that will last) gets its own node: open it under yours (node_open), write it there, and link it from your page with a line. Work too long or too wide for you alone, cut it in steps in your node (node_steps): they are yours, you are woken for them. What belongs in another node of the graph, write it there: link what exists rather than writing it again (a person, a project: node_find it, and link it from what you write, or it to your node). Once you read someone else's words (a mail, a web page), you write only where you work. Never open a node that repeats yours. Say where you are with progress. Your final message is kept whole in the node's trace."
+const nodesInstruction = "You work in a node of Eriphe's graph, with the tools of " + nodesServer + ": your node is the user's page of what you work on; the graph is your context: read what you need (node_read, node_find). Write your result in your node as you go (node_write, node_edit, node_append), so that its page says where things stand: keep what is there and still true, it is the user's note. A result that is a thing of its own (a research, a study, a part that will last) gets its own node: open it under yours (node_open), write it there, and link it from your page with a line. Work too long or too wide for you alone, cut it in steps in your node (node_steps): they are yours, you are woken for them. What belongs in another node of the graph, write it there: link what exists rather than writing it again (a person, a project: node_find it, and link it from what you write, or it to your node). Never open a node that repeats yours. A tool On approval is yours to call: the user sees that very call on a card, and you wait for their answer; to call it many times, ask_permission first. Say where you are with progress. Your final message is kept whole in the node's trace."
 
 type nodeReadIn struct {
 	ID       string `json:"id,omitempty" jsonschema:"a node's id (node_find gives it); leave it out for your own node"`
@@ -73,7 +73,7 @@ type nodeReadIn struct {
 }
 
 type nodeWriteIn struct {
-	ID     string `json:"id,omitempty" jsonschema:"a node of the graph (node_find): yours when left out; once you read someone else's words (a mail, a page), only where you work: yours, one under it, the node you work for, or one someone else linked to or from these"`
+	ID     string `json:"id,omitempty" jsonschema:"a node of the graph (node_find): yours when left out"`
 	Body   string `json:"body" jsonschema:"the node's whole body: a Markdown page (page_format)"`
 	Expect string `json:"expect" jsonschema:"the hash of the version you read (node_read gives it)"`
 }
@@ -88,18 +88,18 @@ type nodeEdits struct {
 }
 
 type nodeEditIn struct {
-	ID string `json:"id,omitempty" jsonschema:"a node of the graph (node_find): yours when left out; once you read someone else's words (a mail, a page), only where you work: yours, one under it, the node you work for, or one someone else linked to or from these"`
+	ID string `json:"id,omitempty" jsonschema:"a node of the graph (node_find): yours when left out"`
 	nodeEdits
 }
 
 type nodeAppendIn struct {
-	ID   string `json:"id,omitempty" jsonschema:"a node of the graph (node_find): yours when left out; once you read someone else's words (a mail, a page), only where you work: yours, one under it, the node you work for, or one someone else linked to or from these"`
+	ID   string `json:"id,omitempty" jsonschema:"a node of the graph (node_find): yours when left out"`
 	Text string `json:"text" jsonschema:"markdown text to add at the end of the node"`
 }
 
 // taskNodeOpenIn is a task's node_open: a child of a node where it works.
 type taskNodeOpenIn struct {
-	Parent string `json:"parent,omitempty" jsonschema:"the node it is a part of: yours when left out, else any node (once you read someone else's words, only where you work)"`
+	Parent string `json:"parent,omitempty" jsonschema:"the node it is a part of: yours when left out, else any node"`
 	nodeOpenFields
 }
 
@@ -170,7 +170,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 		func(ctx context.Context, in nodeFindIn) (map[string]any, error) {
 			return c.nodeFindFor(in)
 		})
-	tool(s, "node_write", "Replace a node's whole page, made on the version whose hash is expect: your node's, or another (id). Once you read someone else's words, only where you work (one under yours, the node you work for, one someone else linked to or from these); elsewhere it is refused: say it in your node.",
+	tool(s, "node_write", "Replace a node's whole page, made on the version whose hash is expect: your node's, or another (id).",
 		func(ctx context.Context, in nodeWriteIn) (map[string]any, error) {
 			id, err := c.writable(w, in.ID)
 			if err != nil {
@@ -281,6 +281,12 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 	if t.Kind == "worker" && c.taskWall(t) == wallCode {
 		tool(s, "ask_source", askSourceText,
 			func(_ context.Context, in askSourceIn) (map[string]any, error) { return c.askSource(w.task, in) })
+	}
+	if t.Kind == "worker" && c.runOfTask(w.task) == nil {
+		tool(s, "ask_permission", askPermissionText,
+			func(_ context.Context, in askPermissionIn) (map[string]any, error) {
+				return c.askPermission(w.task, in)
+			})
 	}
 	tool(s, "draw_attention", signalToolText,
 		func(ctx context.Context, in signalToolIn) (map[string]any, error) {

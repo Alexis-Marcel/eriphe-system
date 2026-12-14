@@ -46,8 +46,8 @@ func (c *core) notifyBrain(id, state string) {
 		c.taskNodeMoved(id, state)
 		return
 	}
-	if state == stateIdle && c.researchHolds(id) {
-		c.taskNodeMoved(id, state) // the same: its web research wakes it (web_research.go)
+	if state == stateIdle && (c.researchHolds(id) || c.asksPending(id)) {
+		c.taskNodeMoved(id, state) // the same: its web research (web_research.go), or the answer it asked for (permissions.go), wakes it
 		return
 	}
 	var outcome turnOutcome

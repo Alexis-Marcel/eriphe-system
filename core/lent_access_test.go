@@ -297,19 +297,6 @@ func TestAccessOnApprovalAsksAtLaunch(t *testing.T) {
 	}
 }
 
-// A watch's task was approved in advance.
-func TestAccessApprovedInAdvance(t *testing.T) {
-	c, _ := accessCore(t, Access{Value: gridApproval})
-	task, err := c.runTask(context.Background(), runRequest{Prompt: "x", askStart: true, approvedInAdvance: true, Resources: []ResourceRef{npm}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.grantLent(task)
-	if rec := viaRelay(c, "nas", task.ID, accessHost+":443", "GET", "/", placeholderAuth(task.ID), nil); rec.Code != 200 {
-		t.Errorf("%d %s", rec.Code, rec.Body)
-	}
-}
-
 // Held back, it does nothing until the user's yes on its release.
 func TestAccessHeldUntilReleased(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridApproval})

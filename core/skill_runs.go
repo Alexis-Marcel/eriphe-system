@@ -387,7 +387,7 @@ func (c *core) startSkillRun(ctx context.Context, sk triggeredSkill, key string,
 		home = title
 	}
 	r := runRequest{Title: "Skill " + sk.Name, Prompt: skillRunPrompt(sk, home, events, now), Agent: sk.Manifest.Uses.Model, about: alias,
-		askStart: false, approvedInAdvance: true, inNode: sk.Trigger.Node, origin: skillOrigin(sk.Name, events), skill: sk.Name}
+		inNode: sk.Trigger.Node, origin: skillOrigin(sk.Name, events), skill: sk.Name}
 	for _, t := range sk.Manifest.Uses.Tools {
 		r.Resources = append(r.Resources, ResourceRef{Kind: "tool", Ref: t})
 	}

@@ -264,7 +264,7 @@ func (c *core) applyPolicy(id string, events []EventRow) bool {
 					c.askRunCall(t, r, pid, tool, input) // kept for the run's card, the task goes on (skill_cards.go)
 					continue
 				}
-				c.askTaskAccess(t, pid, tool, input, reason) // a card, once per category (access_card.go)
+				c.askTaskCall(t, pid, tool, input, reason) // this call, on its card (access_card.go)
 				left = true
 				continue
 			}

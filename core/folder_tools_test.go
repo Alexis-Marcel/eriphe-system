@@ -218,8 +218,12 @@ func TestFoldersToolWriteOnApproval(t *testing.T) {
 	if fr, en := p.ContextIn("fr"), p.ContextIn("en"); fr != "le dossier Clients" || en != "the folder Clients" {
 		t.Errorf("card: %q / %q", fr, en)
 	}
-	if s := startText(c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: foldersServer}}), "fr"); !strings.Contains(s, "le dossier Clients") {
-		t.Errorf("start: %q", s)
+	named, err := c.permissionNeeds([]string{foldersServer + ".update_file clients"})
+	if err != nil || len(named) != 1 {
+		t.Fatalf("named: %+v, %v", named, err)
+	}
+	if s := c.permissionWords(named[0], "fr"); !strings.Contains(s, "update_file") || !strings.Contains(s, "le dossier Clients") {
+		t.Errorf("permission: %q", s)
 	}
 	fields := map[string]string{}
 	for _, f := range p.Fields {
@@ -240,17 +244,17 @@ func TestFoldersToolWriteOnApproval(t *testing.T) {
 	if w := shares.writes(); len(w) != 1 || w[0] != "update Projets/site.md" {
 		t.Fatalf("writes %v", w)
 	}
-	// A task's yes holds for that folder only.
+	// A task's permission holds for that tool in that folder only.
 	need := c.callNeed(tool, in, c.pool.facts(tool, in))
 	if need.Account != "Clients" {
 		t.Fatalf("need %+v", need)
 	}
 	c.store.grantAccess("t-2", need)
-	if !c.accessGranted("t-2", need) || c.accessGranted("t-2", accessNeed{foldersServer, catChange, "Photos"}) {
+	if !c.accessGranted("t-2", need) || c.accessGranted("t-2", accessNeed{foldersServer, catChange, "Photos", "write_file"}) {
 		t.Error("a grant beyond its folder")
 	}
-	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: foldersServer}}); len(n) != 1 || n[0].Account != "Clients" || n[0].Category != catChange {
-		t.Errorf("start needs %+v", n)
+	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: foldersServer}}); len(n) != 0 {
+		t.Errorf("lending it asks %+v", n)
 	}
 }
 

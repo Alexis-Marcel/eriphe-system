@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,7 +59,8 @@ const nodeStepsSchema = `CREATE TABLE IF NOT EXISTS node_steps (
 	note    TEXT NOT NULL DEFAULT '',   -- why it failed or was blocked, a retry's note
 	opener  TEXT NOT NULL,              -- who opened it: brain, task:<id>, skill:<name>
 	started INTEGER NOT NULL DEFAULT 0,
-	ended   INTEGER NOT NULL DEFAULT 0
+	ended   INTEGER NOT NULL DEFAULT 0,
+	launcher TEXT NOT NULL DEFAULT ''    -- the task that opened it: what it holds, the step may get (permissions.go)
 );
 CREATE INDEX IF NOT EXISTS node_steps_parent ON node_steps (parent, n);
 CREATE INDEX IF NOT EXISTS node_steps_task ON node_steps (task);
@@ -73,7 +75,12 @@ CREATE TABLE IF NOT EXISTS node_works (
 	checks  INTEGER NOT NULL DEFAULT 0  -- final checks run
 );`
 
-func init() { extraSchema = append(extraSchema, nodeStepsSchema) }
+func init() {
+	extraSchema = append(extraSchema, nodeStepsSchema)
+	schemaFixes = append(schemaFixes, func(db *sql.DB) error {
+		return addColumn(db, "node_steps", "launcher", "TEXT NOT NULL DEFAULT ''")
+	})
+}
 
 // A step's statuses.
 const (
@@ -189,26 +196,30 @@ type stepSpec struct {
 	Prompt    string        `json:"prompt" jsonschema:"what the agent must do, self-contained; the goal and earlier results are added"`
 	Agent     string        `json:"agent,omitempty" jsonschema:"from list_agents; empty for the default"`
 	Resources []ResourceRef `json:"resources,omitempty" jsonschema:"what it is lent, the least it needs"`
-	Contract  *taskContract `json:"contract,omitempty" jsonschema:"its proof, with its receipt"`
-	Device    string        `json:"device,omitempty" jsonschema:"empty: the scheduler chooses"`
+	// Permissions: permissions.go. Those the task that opens the step holds
+	// go on without a card.
+	Permissions []string      `json:"permissions,omitempty" jsonschema:"as run_task's: \"server.tool account\", tools on approval it may use freely; those you hold are given without asking"`
+	Contract    *taskContract `json:"contract,omitempty" jsonschema:"its proof, with its receipt"`
+	Device      string        `json:"device,omitempty" jsonschema:"empty: the scheduler chooses"`
 }
 
 // Step is a step as the engine keeps it.
 type Step struct {
-	Node    string   `json:"node"`
-	Parent  string   `json:"parent"`
-	N       int      `json:"n"`
-	After   []string `json:"after,omitempty"`
-	Spec    stepSpec `json:"spec"`
-	Status  string   `json:"status"`
-	Task    string   `json:"task,omitempty"`
-	Tries   int      `json:"tries,omitempty"`
-	Failed  bool     `json:"failed,omitempty"`
-	Output  string   `json:"output,omitempty"`
-	Note    string   `json:"note,omitempty"`
-	Opener  string   `json:"opener"`
-	Started int64    `json:"started,omitempty"`
-	Ended   int64    `json:"ended,omitempty"`
+	Node     string   `json:"node"`
+	Parent   string   `json:"parent"`
+	N        int      `json:"n"`
+	After    []string `json:"after,omitempty"`
+	Spec     stepSpec `json:"spec"`
+	Status   string   `json:"status"`
+	Task     string   `json:"task,omitempty"`
+	Tries    int      `json:"tries,omitempty"`
+	Failed   bool     `json:"failed,omitempty"`
+	Output   string   `json:"output,omitempty"`
+	Note     string   `json:"note,omitempty"`
+	Opener   string   `json:"opener"`
+	Started  int64    `json:"started,omitempty"`
+	Ended    int64    `json:"ended,omitempty"`
+	Launcher string   `json:"launcher,omitempty"` // the task that opened it, "" for the brain
 }
 
 // over tells whether it ended one way or another: nothing more comes of it.
@@ -258,13 +269,13 @@ func writeScopes(rs []ResourceRef) []string {
 
 // The store.
 
-const stepCols = `node, parent, n, after, spec, status, task, tries, failed, output, note, opener, started, ended`
+const stepCols = `node, parent, n, after, spec, status, task, tries, failed, output, note, opener, started, ended, launcher`
 
 func scanStep(row interface{ Scan(...any) error }) (Step, error) {
 	var s Step
 	var after, spec string
 	err := row.Scan(&s.Node, &s.Parent, &s.N, &after, &spec, &s.Status, &s.Task, &s.Tries, &s.Failed, &s.Output, &s.Note,
-		&s.Opener, &s.Started, &s.Ended)
+		&s.Opener, &s.Started, &s.Ended, &s.Launcher)
 	if err != nil {
 		return s, err
 	}
@@ -481,7 +492,7 @@ func checkPlan(have []Step, add []stepSpec) ([]stepSpec, error) {
 // task would be refused at its start: an agent, resources or a contract
 // that are not.
 func (c *core) checkStepRequest(st stepSpec) error {
-	r := runRequest{Prompt: st.Prompt, Agent: st.Agent, Resources: st.Resources, Contract: st.Contract, Device: st.Device}
+	r := runRequest{Prompt: st.Prompt, Agent: st.Agent, Resources: st.Resources, Permissions: st.Permissions, Contract: st.Contract, Device: st.Device}
 	if err := c.checkTaskRequest(r); err != nil {
 		return fmt.Errorf("step %s: %w", st.Key, err)
 	}
@@ -496,6 +507,9 @@ func (c *core) checkTaskRequest(r runRequest) error {
 		return errors.New("prompt is required")
 	}
 	if _, _, err := c.conf().agent(r.Agent); err != nil {
+		return err
+	}
+	if _, err := c.permissionNeeds(r.Permissions); err != nil {
 		return err
 	}
 	lent, err := c.resolveRequest(r) // resources.go
@@ -612,8 +626,8 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 	}
 	defer tx.Rollback()
 	for i, p := range plan {
-		if _, err := tx.Exec(`INSERT INTO node_steps (node, parent, n, key, after, spec, status, opener) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.nw.ID, parent, len(have)+i+1, p.key, p.after, string(p.spec), stepWaiting, by.author); err != nil {
+		if _, err := tx.Exec(`INSERT INTO node_steps (node, parent, n, key, after, spec, status, opener, launcher) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.nw.ID, parent, len(have)+i+1, p.key, p.after, string(p.spec), stepWaiting, by.author, by.task); err != nil {
 			return nil, err
 		}
 	}
@@ -757,7 +771,7 @@ func (c *core) startStep(st Step, steps []Step, again string) error {
 		fmt.Fprintf(&b, "\n\n## Retry\nA previous attempt at this step was not accepted. What to fix: %s", again)
 	}
 	r := runRequest{Title: st.Spec.Title, Prompt: b.String(), Resources: st.Spec.Resources, Agent: st.Spec.Agent, Contract: st.Spec.Contract,
-		Device: st.Spec.Device, askStart: true, inNode: st.Node}
+		Permissions: st.Spec.Permissions, Device: st.Spec.Device, askStart: true, inNode: st.Node, launcher: st.Launcher}
 	if err := c.checkTaskRequest(r); err != nil { // what its start would refuse, told now
 		return err
 	}
@@ -974,7 +988,7 @@ func (c *core) startFinal(w work, goal string, steps []Step) error {
 		}
 	}
 	b.WriteString("\nYour receipt's status is done only if the goal holds, with how you checked it in verified; otherwise partial, with what is missing in not_verified.")
-	r := runRequest{Title: tr(c.userLang(), "step.final.title"), Prompt: b.String(), Resources: lent, Node: w.Parent, askStart: true}
+	r := runRequest{Title: tr(c.userLang(), "step.final.title"), Prompt: b.String(), Resources: lent, Node: w.Parent, askStart: true, launcher: c.workOpener(w.Parent)}
 	if err := c.checkTaskRequest(r); err != nil { // what its start would refuse, told now
 		return err
 	}

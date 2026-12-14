@@ -327,9 +327,13 @@ type runRequest struct {
 	askStart bool
 	// web: a web research: the Internet and its prompt, no node (task_wall.go).
 	web bool
-	// approvedInAdvance: the user authorised exactly this task for a watch:
-	// no card for what it is lent.
-	approvedInAdvance bool
+	// Permissions are the tools On approval it may use freely until it ends,
+	// as "server.tool account" (permissions.go): asked with its start, but
+	// those its launcher holds.
+	Permissions []string
+	// launcher: the task that launched it; what it holds goes on without a
+	// card.
+	launcher string
 	// inNode: the node it works in, not a node of its own: the node the
 	// brain names (node_turn.go), a step's node (node_steps.go), a
 	// skill's run's home node (skill_runs.go).
@@ -467,7 +471,7 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		}
 	}
 	var needs []startNeed
-	if kind == "worker" && r.askStart && !r.approvedInAdvance {
+	if kind == "worker" && r.askStart {
 		needs = append(c.startNeeds(lent.List), c.accessStartNeeds(lent.List)...) // task_start.go
 		needs = append(needs, c.folderNeeds(lent.List)...)                        // folder_values.go
 		needs = append(needs, c.skillsNeeds(ctx, lent.Repo)...)                   // repo_skills.go
@@ -475,11 +479,23 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 			needs = append(needs, startNeed{Guest: ch, Reason: guestReason})
 		}
 	}
+	permissions, err := c.permissionNeeds(r.Permissions)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range permissions {
+		needs = append(needs, startNeed{Server: n.Server, Category: n.Category, Account: n.Account, Tool: n.Tool,
+			Title: c.toolTitle(claudeToolName(n.Server, n.Tool)), Reason: n.Category + " on approval"})
+	}
 	t := &TaskRow{ID: newTaskID(), Device: name, Agent: agentName, Runtime: agent.Runtime, Model: agent.Model, About: about,
 		Dir: where, Title: r.title(), Prompt: r.Prompt, State: statePending,
 		Kind: kind, Tools: strings.Join(grant, ","), Folders: lent.folderNames(), Resources: lent.List, Pinned: r.Device != ""}
 	if waiting != nil {
 		t.PendingReason = waiting.reason
+	}
+	if kind == "worker" && r.launcher != "" {
+		c.store.set(launcherKey(t.ID), r.launcher)
+		needs = c.handOn(c.launcher(r.launcher), t.ID, needs)
 	}
 	if len(needs) > 0 {
 		t.Desired, t.PendingReason = desiredHeld, "waits for "+c.conf().User+"'s approval to start, asked on a card in the conversation"
