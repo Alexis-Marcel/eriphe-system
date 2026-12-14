@@ -140,7 +140,7 @@ type mailCache struct {
 	wake chan struct{} // the server reported something (IDLE)
 	kick chan struct{} // a write went through this server
 
-	ready     chan struct{} // closed once the first sync is done
+	ready     chan struct{} // closed once the first sync is done and Sent was read (known.go)
 	readyOnce sync.Once
 }
 
@@ -274,13 +274,13 @@ func (mc *mailCache) watch(ctx context.Context) error {
 			return err
 		}
 		first = false
-		mc.readyOnce.Do(func() { close(mc.ready) })
 		if mc.toLearn(time.Now()) {
 			if err := within(c, syncTimeout, func() error { return mc.learn(c) }); err != nil {
 				log.Printf("mail cache account=%s: who was written to is not known: %s", a.logName(), a.scrub(err))
 			}
 			continue // sync again: INBOX must be the folder selected
 		}
+		mc.readyOnce.Do(func() { close(mc.ready) })
 		// The last folder synced is still selected: IDLE watches it (INBOX).
 		var cmd *imapclient.IdleCommand
 		if idle {
