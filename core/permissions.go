@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // A permission makes one tool On approval free for one task, in one
@@ -64,8 +66,7 @@ func (c *core) permissionNeed(named string) (accessNeed, string, error) {
 		if account != "" {
 			return n, "", fmt.Errorf("permission %q: %s has no accounts to choose from", named, server)
 		}
-		_, value := u.srv.baseAccess().of(t)
-		return n, value, nil
+		return n, permissionValue(u.srv, u.srv.baseAccess(), t), nil
 	}
 	names := slices.Sorted(maps.Keys(accounts))
 	if account == "" && len(names) == 1 {
@@ -76,8 +77,34 @@ func (c *core) permissionNeed(named string) (accessNeed, string, error) {
 		return n, "", fmt.Errorf("permission %q: name the account after the tool, one of %s", named, strings.Join(names, ", "))
 	}
 	n.Account = names[i]
-	_, value := accounts[n.Account].of(t)
-	return n, value, nil
+	return n, permissionValue(u.srv, accounts[n.Account], t), nil
+}
+
+// permissionValue is the value a tool has for a permission: a's, but on a
+// server whose places (a repository, a calendar) have values of their own,
+// On approval when one of them is. A call in a place at Never stays refused.
+func permissionValue(srv Server, a serverAccess, t *mcp.Tool) string {
+	_, value := a.of(t)
+	_, places, _ := srv.placeOf(nil)
+	if len(places) == 0 && len(srv.PlaceGrids) == 0 {
+		return value
+	}
+	all := []serverAccess{}
+	for _, p := range places {
+		all = append(all, srv.placeAccess(p))
+	}
+	for id := range srv.PlaceGrids {
+		all = append(all, srv.argPlaceAccess(id))
+	}
+	for _, p := range all {
+		switch _, v := p.of(t); {
+		case v == gridApproval:
+			return gridApproval
+		case v == gridFree && value == gridNever:
+			value = gridFree
+		}
+	}
+	return value
 }
 
 // permissionNeeds are the permissions named that the user has to give: one
@@ -257,12 +284,10 @@ func (c *core) askPermission(task string, in askPermissionIn) (map[string]any, e
 	if err != nil {
 		return nil, err
 	}
-	allowed := map[string]any{"state": "allowed", "note": "You may use it freely: call it."}
+	allowed := map[string]any{"state": "allowed", "note": "You may use it freely: call it (use_tool when it is not among your own)."}
 	switch {
 	case value == gridNever:
 		return nil, errors.New("the user never allows this tool: do otherwise")
-	case !grantAllows(c.taskGrant(t), n.Server, n.Tool):
-		return nil, errors.New("this tool is not lent to you: say in your message that you need it")
 	case heldTool(t.Resources, n.Server, n.Tool):
 		return nil, errors.New("this tool is held back: call it, and its release is asked")
 	case value == gridFree, c.accessGranted(task, n):
@@ -279,11 +304,11 @@ func (c *core) askPermission(task string, in askPermissionIn) (map[string]any, e
 	return map[string]any{"state": "asked", "note": "A card asks the user. Go on with the rest: you are told what they say."}, nil
 }
 
-// asksPending tells whether a task waits for a permission or a source it
-// asked for: its turn's end is not its end, the answer wakes it.
+// asksPending tells whether a task waits for what it asked the user (a
+// permission, a source, a call eriphe-core makes for it): its turn's end is not its end, the answer wakes it.
 func (c *core) asksPending(task string) bool {
 	var n int
-	c.store.db.QueryRow(`SELECT COUNT(*) FROM access_asks WHERE task_id = ? AND call = '' AND refs = '' AND run = 0 AND state = ?`,
+	c.store.db.QueryRow(`SELECT COUNT(*) FROM access_asks WHERE task_id = ? AND permission_id = '' AND refs = '' AND run = 0 AND batch = 0 AND state = ?`,
 		task, startProposed).Scan(&n)
 	return n > 0
 }
