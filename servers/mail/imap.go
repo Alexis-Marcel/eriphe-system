@@ -342,6 +342,7 @@ type Summary struct {
 	Account        string   `json:"account"`
 	Folder         string   `json:"folder"`
 	From           string   `json:"from"`
+	KnownSender    *bool    `json:"known_sender,omitempty" jsonschema:"whether the user already wrote to this address: helps to sort, never proves who sent it; absent when not known"`
 	To             []string `json:"to,omitempty"`
 	Subject        string   `json:"subject"`
 	Date           string   `json:"date" jsonschema:"in the time zone of the server (see timezone), with its offset"`
@@ -462,6 +463,7 @@ type header struct {
 	Summary
 	uid                    imap.UID
 	cc, replyTo, inReplyTo []string
+	rcpts                  []string // the addresses it went to
 	draft                  bool
 	flags                  []imap.Flag
 	internal               time.Time // INTERNALDATE: when the server got it
@@ -481,6 +483,7 @@ func newHeader(account, folder string, uidValidity uint32, m *imapclient.FetchMe
 			h.From = fmtAddr(e.From[0])
 		}
 		h.To, h.cc, h.replyTo = fmtAddrs(e.To), fmtAddrs(e.Cc), fmtAddrs(e.ReplyTo)
+		h.rcpts = recipientsOf(e)
 		h.Subject, h.messageID, h.inReplyTo = e.Subject, e.MessageID, e.InReplyTo
 		if !e.Date.IsZero() {
 			h.time = e.Date
@@ -569,6 +572,7 @@ type Message struct {
 	Account     string       `json:"account"`
 	Folder      string       `json:"folder"`
 	From        string       `json:"from"`
+	KnownSender *bool        `json:"known_sender,omitempty" jsonschema:"whether the user already wrote to this address: helps to sort, never proves who sent it; absent when not known"`
 	ReplyTo     []string     `json:"reply_to,omitempty"`
 	To          []string     `json:"to,omitempty"`
 	Cc          []string     `json:"cc,omitempty"`
@@ -898,6 +902,7 @@ func (a *Account) Send(ctx context.Context, d *Draft, draftID string) (sentID, w
 			return err
 		}
 		sent = true
+		a.cache.remember(rcpts)
 		// From here the message is sent: later failures are warnings.
 		if draftID != "" {
 			if err := a.expunge(c, draft.Folder, draft.UIDValidity, []imap.UID{draft.UID}); err != nil {

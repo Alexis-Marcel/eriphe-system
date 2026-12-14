@@ -336,12 +336,7 @@ func snippet(s string) string {
 }
 
 func fmtAddr(a imap.Address) string {
-	addr := a.Addr()
-	name := decodeWord(a.Name)
-	if name == "" || name == addr {
-		return addr
-	}
-	return name + " <" + addr + ">"
+	return plainAddr(decodeWord(a.Name), a.Addr())
 }
 
 func fmtAddrs(l []imap.Address) []string {

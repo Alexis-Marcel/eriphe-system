@@ -25,7 +25,7 @@ import (
 //	}
 //
 //   - with are the call's arguments the read takes; a call that lacks one
-//     is not read.
+//     is not read. may are those it takes when the call gives them.
 //   - tools are the reads, the first one the server has: called with the
 //     with arguments, and its own args; only a free read runs (freeCall:
 //     a read by its annotations, with an account, free under its policy,
@@ -33,7 +33,10 @@ import (
 //     for the user's eyes, never to a model.
 //   - show are the fields of what it said (a JSON object) the card shows,
 //     in order, named in the user's language; the first must be there, or
-//     nothing is shown.
+//     nothing is shown. A long value is cut, unless the field is whole: the
+//     very content the user's yes sends.
+//   - unread is what the card says when the read did not work, for a call
+//     its parameters do not show (a draft's id).
 
 // readsMetaKey is the _meta key under which a tool declares how a card
 // reads what its call names.
@@ -52,10 +55,25 @@ type toolReads struct {
 		Args map[string]any `json:"args,omitempty"`
 	} `json:"tools"`
 	With []string `json:"with"`
+	May  []string `json:"may,omitempty"`
 	Show []struct {
 		Field string            `json:"field"`
 		Name  map[string]string `json:"name"`
+		Whole bool              `json:"whole,omitempty"`
 	} `json:"show"`
+	Unread *struct {
+		Name map[string]string `json:"name"`
+		Text map[string]string `json:"text"`
+	} `json:"unread,omitempty"`
+}
+
+// unread is the field that says a declared read did not work; none when
+// its tool declares no words for it.
+func (r *toolReads) unread(lang string) []cardField {
+	if r.Unread == nil {
+		return nil
+	}
+	return []cardField{{Name: inLang(r.Unread.Name, lang), Value: inLang(r.Unread.Text, lang)}}
 }
 
 // readsOf reads a tool's declaration from its _meta; nil when it has none
@@ -79,6 +97,11 @@ func (r *toolReads) readContext(input map[string]any, lang string, has func(stri
 		}
 		args[k] = v
 	}
+	for _, k := range r.May {
+		if v, ok := input[k]; ok && v != nil && v != "" {
+			args[k] = v
+		}
+	}
 	for _, t := range r.Tools {
 		if !has(t.Tool) {
 			continue
@@ -88,23 +111,26 @@ func (r *toolReads) readContext(input map[string]any, lang string, has func(stri
 		text, err := read(t.Tool, a)
 		if err != nil {
 			log.Printf("access: reading what a call names for its card: %v", err)
-			return nil
+			return r.unread(lang)
 		}
 		var got map[string]any
 		if json.Unmarshal([]byte(text), &got) != nil {
-			return nil
+			return r.unread(lang)
 		}
 		var out []cardField
 		for i, f := range r.Show {
 			v, _ := got[f.Field].(string)
 			if v = strings.TrimSpace(v); v == "" {
 				if i == 0 {
-					return nil
+					return r.unread(lang)
 				}
 				continue
 			}
 			n := cardDescriptionMax
-			if i == 0 {
+			switch {
+			case f.Whole:
+				n = callShownMax
+			case i == 0:
 				n = 300
 				v = oneLine(v)
 			}

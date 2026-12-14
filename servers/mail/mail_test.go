@@ -513,7 +513,7 @@ func TestToolAnnotations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"list_accounts": "read", "list_folders": "read", "search_messages": "read", "read_message": "read",
+	want := map[string]string{"list_accounts": "read", "list_folders": "read", "search_messages": "read", "read_message": "read", "preview_message": "read",
 		"create_draft": "change", "mark": "change", "move": "change", "trash": "delete", "send_message": "send", "test_account": "read"}
 	for _, tool := range res.Tools {
 		if tool.Title == "" {

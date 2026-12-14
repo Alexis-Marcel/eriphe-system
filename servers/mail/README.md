@@ -26,6 +26,7 @@ subject, from, date, body): eriphe-core reads with it a mail a node's page refer
 | `list_folders` | folders with their role (inbox, drafts, sent, trash, archive, junk, all) and counts | read-only |
 | `search_messages` | search one or all accounts (text, from, to, subject, since, before, unread, flagged, folder, limit), newest first, with snippets; from the cache when it can; a list cut at the limit says so (`more`); `matched` says how many matched, when known | read-only |
 | `read_message` | headers, text body (HTML converted), attachments listed, not downloaded; body fenced as untrusted; from the cache when it can | read-only |
+| `preview_message` | what `send_message` would send with the same arguments: every recipient, those the user never wrote to (`new`), the subject, a draft's text | read-only |
 | `create_draft` | plain text draft appended to Drafts; `reply_to` sets In-Reply-To/References, recipients and subject | not destructive |
 | `send_message` | send a draft (`draft_id`) or a new message; a separate tool so the policy can leave it to the user | destructive, open world |
 | `mark` | read/unread, flagged/unflagged | idempotent |
@@ -50,6 +51,15 @@ account, folder, unread), matched by Message-ID; a message without one is never 
 Dates are shown in the zone of the process (`TZ`, which eriphe-core sets to the user's zone, e.g.
 `Europe/Paris`) with their offset, e.g. `2026-10-19T10:00:00+02:00`; search and read results also
 name that zone in `timezone`. Without `TZ` they are in UTC.
+
+**Who the user already wrote to** (`known.go`): the recipients of the Sent folder of each account
+(the newest 20000 messages), read once when the cache starts then kept up with what is sent, in
+memory only. `search_messages`, `read_message` and the arrivals of `mail://events` carry
+`known_sender`: true when the user wrote to that address from any account, false when not, absent
+when it is not known (cache off, or Sent not read yet). `send_message` declares that
+`preview_message` says what it does (`_meta: {"eriphe/reads": …}`): eriphe-core's card shows the
+recipients, « Tu ne leur as jamais écrit » and a draft's text before the user's yes. It serves to
+sort mail and to notice a wrong address, never to allow anything: anyone can write any From.
 
 ## Cache
 
@@ -77,7 +87,7 @@ at each start, and the container stays read-only.
   duration (no subjects, addresses or bodies are ever logged).
 - **Mail events for eriphe-core**: the MCP resource `mail://events` holds the recent movements
   of each account's INBOX after the cache's first sync, its last 200 events, oldest first:
-  `{"events": [{"id", "kind", "message", "account", "from", "subject", "date", "snippet"}]}`.
+  `{"events": [{"id", "kind", "message", "account", "from", "subject", "date", "snippet", "known_sender"}]}`.
   `kind` is `added` (a message landed, received less than 24 hours ago; `id` is
   `added:<message>`) or `gone` (a message deleted or moved out of INBOX, from any mail app or
   this server; `id` is `gone:<message>`, its header as the cache held it, no snippet).
