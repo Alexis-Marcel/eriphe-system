@@ -308,6 +308,10 @@ func newServer(m *Mailer, version string) *mcp.Server {
 			if known {
 				out.Matched = &total
 			}
+			for i := range out.Messages {
+				s := &out.Messages[i]
+				s.KnownSender = m.knows(s.Account, addrIn(s.From))
+			}
 			return out, nil
 		})
 
@@ -329,8 +333,16 @@ func newServer(m *Mailer, version string) *mcp.Server {
 			if max <= 0 || max > m.cfg.MaxBodyChars {
 				max = m.cfg.MaxBodyChars
 			}
-			return a.Read(ctx, r, max)
+			msg, err := a.Read(ctx, r, max)
+			if err != nil {
+				return nil, err
+			}
+			msg.KnownSender = m.knows(a.Name, addrIn(msg.From))
+			return msg, nil
 		})
+
+	tool(s, "preview_message", "Say what send_message would send with the same arguments, without sending it: every recipient, "+
+		"those the user never wrote to (new), the subject, and the text of a draft.", ro, m.preview)
 
 	tool(s, "create_draft", "Write a plain text draft into the account's Drafts folder (nothing is sent). "+
 		"With reply_to, the draft answers that message in the same thread. Returns the draft id, which send_message can send.",
@@ -355,20 +367,8 @@ func newServer(m *Mailer, version string) *mcp.Server {
 		"Sending cannot be undone: only when the user asked for it.",
 		&mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(true)},
 		func(ctx context.Context, in sendIn) (sendOut, error) {
-			var a *Account
-			var err error
-			if in.DraftID != "" {
-				r, err := parseRef(in.DraftID)
-				if err != nil {
-					return sendOut{}, err
-				}
-				if a, err = m.account(r.Account); err != nil {
-					return sendOut{}, err
-				}
-				if err := m.same(in.Account, a); err != nil {
-					return sendOut{}, err
-				}
-			} else if a, err = m.accountFor(in.Account, in.ReplyTo); err != nil {
+			a, err := m.sender(in)
+			if err != nil {
 				return sendOut{}, err
 			}
 			if err := writes(a); err != nil {
@@ -452,6 +452,23 @@ func (m *Mailer) accountFor(name, replyTo string) (*Account, error) {
 	return m.account(name)
 }
 
+// sender picks the account a message leaves from: the draft's, or as
+// accountFor.
+func (m *Mailer) sender(in sendIn) (*Account, error) {
+	if in.DraftID == "" {
+		return m.accountFor(in.Account, in.ReplyTo)
+	}
+	r, err := parseRef(in.DraftID)
+	if err != nil {
+		return nil, err
+	}
+	a, err := m.account(r.Account)
+	if err != nil {
+		return nil, err
+	}
+	return a, m.same(in.Account, a)
+}
+
 // byAccount groups message ids by account and folder; named, if given, is
 // the account they must all be of. No account kept read only is written.
 func (m *Mailer) byAccount(ctx context.Context, named string, ids []string, fn func(*Account, map[folderKey][]imap.UID, []folderKey) error) error {
@@ -517,6 +534,7 @@ var titles = map[string]string{
 	"list_folders":    "List the folders",
 	"search_messages": "Search the mail",
 	"read_message":    "Read a message",
+	"preview_message": "Read a message before it is sent",
 	"create_draft":    "Write a draft",
 	"send_message":    "Send a message",
 	"mark":            "Mark",

@@ -236,19 +236,19 @@ func TestSyncRemoved(t *testing.T) {
 func TestEventsLog(t *testing.T) {
 	l := &eventsLog{}
 	now := time.Now()
-	if n := l.mailChanged(MailboxChange{Account: "perso", Folder: "Sent", Added: []Added{{Summary{ID: "1"}, now}}, Removed: []Summary{{ID: "0"}}}, now); n != 0 {
+	if n := l.mailChanged(MailboxChange{Account: "perso", Folder: "Sent", Added: []Added{{Summary{ID: "1"}, now}}, Removed: []Summary{{ID: "0"}}}, now, noOne); n != 0 {
 		t.Fatalf("Sent gave %d events", n)
 	}
 	n := l.mailChanged(MailboxChange{Account: "perso", Folder: "INBOX",
 		Added:   []Added{{Summary{ID: "2", Subject: "old"}, now.Add(-48 * time.Hour)}, {Summary{ID: "3", Subject: "new", Snippet: "hi"}, now}},
-		Removed: []Summary{{ID: "4", Subject: "left", Snippet: "bye"}}}, now)
+		Removed: []Summary{{ID: "4", Subject: "left", Snippet: "bye"}}}, now, noOne)
 	if n != 2 || len(l.events) != 2 ||
 		l.events[0] != (mailEvent{ID: "added:3", Kind: "added", Message: "3", Subject: "new", Snippet: "hi"}) ||
 		l.events[1] != (mailEvent{ID: "gone:4", Kind: "gone", Message: "4", Subject: "left"}) {
 		t.Fatalf("%d %+v", n, l.events)
 	}
 	for i := range eventsKept + 5 {
-		l.mailChanged(MailboxChange{Folder: "INBOX", Removed: []Summary{{ID: fmt.Sprint(i)}}}, now)
+		l.mailChanged(MailboxChange{Folder: "INBOX", Removed: []Summary{{ID: fmt.Sprint(i)}}}, now, noOne)
 	}
 	if len(l.events) != eventsKept || l.events[0].ID != "gone:5" || l.events[eventsKept-1].ID != fmt.Sprintf("gone:%d", eventsKept+4) {
 		t.Fatalf("kept %d, first %+v", len(l.events), l.events[0])

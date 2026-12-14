@@ -63,8 +63,29 @@ var opens = map[string]map[string]string{
 	"read_message": {"id": "id", "title": "subject", "from": "from", "date": "date", "body": "body", "account": "account"},
 }
 
-// metaOf is a tool's _meta: how eriphe-core says its call, and the fields
-// of what it reads, when declared.
+// reads are the reads that say what a call does, for eriphe-core to show on
+// its card: its _meta "eriphe/reads" (core/README.md, Cards). What is sent
+// is shown as it will leave: a draft's id says neither who it goes to nor
+// what it says.
+var reads = map[string]map[string]any{
+	"send_message": {
+		"tools": []map[string]any{{"tool": "preview_message"}},
+		"may":   []string{"draft_id", "account", "to", "cc", "bcc", "subject", "body", "reply_to", "reply_all"},
+		"show": []map[string]any{
+			{"field": "to", "whole": true, "name": map[string]string{"fr": "Destinataires", "en": "Recipients"}},
+			{"field": "new", "whole": true, "name": map[string]string{"fr": "Tu ne leur as jamais écrit", "en": "You never wrote to"}},
+			{"field": "subject", "name": map[string]string{"fr": "Objet", "en": "Subject"}},
+			{"field": "body", "whole": true, "name": map[string]string{"fr": "Message", "en": "Message"}},
+		},
+		"unread": map[string]any{
+			"name": map[string]string{"fr": "Attention", "en": "Beware"},
+			"text": map[string]string{"fr": "Le message n'a pas pu être relu : ses destinataires et son texte ne sont pas vérifiés.", "en": "The message could not be read back: its recipients and its text are not checked."},
+		},
+	},
+}
+
+// metaOf is a tool's _meta: how eriphe-core says its call, what it reads to
+// show it, and the fields of what it reads, when declared.
 func metaOf(name string) mcp.Meta {
 	m := mcp.Meta{}
 	if s, ok := says[name]; ok {
@@ -72,6 +93,9 @@ func metaOf(name string) mcp.Meta {
 	}
 	if o, ok := opens[name]; ok {
 		m["eriphe/open"] = o
+	}
+	if r, ok := reads[name]; ok {
+		m["eriphe/reads"] = r
 	}
 	if len(m) == 0 {
 		return nil

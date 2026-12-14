@@ -124,3 +124,25 @@ func TestSaysANumber(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A read takes what it needs from the call, and what it may take when the
+// call gives it.
+func TestCardReadTakesWhatTheCallGives(t *testing.T) {
+	r := readsOf(map[string]any{readsMetaKey: map[string]any{
+		"tools": []any{map[string]any{"tool": "preview"}}, "with": []any{"account"}, "may": []any{"to", "draft"},
+		"show": []any{map[string]any{"field": "to", "name": map[string]any{"fr": "À", "en": "To"}}},
+	}})
+	var got map[string]any
+	read := func(_ string, args map[string]any) (string, error) {
+		got = args
+		return `{"to":"sam@example.org"}`, nil
+	}
+	has := func(string) bool { return true }
+	fs := r.readContext(map[string]any{"account": "perso", "draft": "d1", "other": 1}, "fr", has, read)
+	if len(fs) != 1 || fs[0].Value != "sam@example.org" || len(got) != 2 || got["draft"] != "d1" {
+		t.Errorf("fields %+v, args %v", fs, got)
+	}
+	if fs := r.readContext(map[string]any{"draft": "d1"}, "fr", has, read); fs != nil {
+		t.Errorf("read without what it needs: %+v", fs)
+	}
+}

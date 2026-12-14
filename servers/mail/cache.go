@@ -133,6 +133,9 @@ type mailCache struct {
 	folders  map[string]*folderCache // by folder name
 	alias    map[string]string       // lower-case name or role -> folder name
 	syncedAt time.Time               // end of the last sync
+	wrote    map[string]bool         // addresses written to, lower-case (known.go)
+	learned  bool                    // all sent mail was read for wrote
+	learnAt  time.Time               // not read before then, after a failure
 
 	wake chan struct{} // the server reported something (IDLE)
 	kick chan struct{} // a write went through this server
@@ -272,6 +275,12 @@ func (mc *mailCache) watch(ctx context.Context) error {
 		}
 		first = false
 		mc.readyOnce.Do(func() { close(mc.ready) })
+		if mc.toLearn(time.Now()) {
+			if err := within(c, syncTimeout, func() error { return mc.learn(c) }); err != nil {
+				log.Printf("mail cache account=%s: who was written to is not known: %s", a.logName(), a.scrub(err))
+			}
+			continue // sync again: INBOX must be the folder selected
+		}
 		// The last folder synced is still selected: IDLE watches it (INBOX).
 		var cmd *imapclient.IdleCommand
 		if idle {
@@ -487,6 +496,12 @@ func (mc *mailCache) syncFolder(c *imapclient.Client, name string, condstore boo
 		hs = append(hs, part...)
 	}
 
+	var sent []*header
+	defer func() { // once mu is released
+		for _, h := range sent {
+			mc.remember(h.rcpts)
+		}
+	}()
 	mc.mu.Lock()
 	defer mc.mu.Unlock()
 	f := mc.folders[name]
@@ -515,6 +530,9 @@ func (mc *mailCache) syncFolder(c *imapclient.Client, name string, condstore boo
 	}
 	for _, h := range hs {
 		f.msgs[h.uid] = h
+	}
+	if name == mc.alias["sent"] {
+		sent = hs
 	}
 	f.uidValidity, f.uidNext, f.numMessages, f.modSeq = sel.UIDValidity, sel.UIDNext, sel.NumMessages, sel.HighestModSeq
 	f.since, f.cover = since, since

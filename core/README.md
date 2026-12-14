@@ -1929,7 +1929,9 @@ the brain restarted, if the tool is still allowed; the result, or a no, comes ba
 same call asked again is the same card. A call that names what it acts on by a number (a pull
 request) adds what is behind it (its title, the start of its description), read once when the card
 is made, with the read its tool declares (`card_context.go`, `_meta` `eriphe/reads`: the reads to
-try, the call's arguments they take, the fields shown and their names in fr and en).
+try, the call's arguments they need (`with`) or take when given (`may`), the fields shown and their
+names in fr and en, whole or cut, and what to say when the read fails, `unread`). A mail about to be sent shows so its real recipients, those the user never
+wrote to, and a draft's text.
 
 **A call in plain words** (`call_words.go`), every kept call (`calls`): a sentence of code's says what happens to what, never a question and never a model's
 words: « Mettre 2 mails à la corbeille ». Core has no word of its own for a tool (#727): the
