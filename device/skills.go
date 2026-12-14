@@ -59,8 +59,17 @@ const (
 // permission tool.
 func claudeManagedSettings(spec TaskSpec) []byte {
 	m := map[string]any{"allowManagedPermissionRulesOnly": true}
+	permissions := map[string]any{}
 	if len(spec.AllowedTools) > 0 {
-		m["permissions"] = map[string]any{"allow": spec.AllowedTools}
+		permissions["allow"] = spec.AllowedTools
+	}
+	if spec.Egress != nil && spec.Egress.Closed {
+		// No Internet: its web tools run at the provider, past the relay. A
+		// claude the task starts by itself, its own flags given, is held too.
+		permissions["deny"] = []string{"WebFetch", "WebSearch"}
+	}
+	if len(permissions) > 0 {
+		m["permissions"] = permissions
 	}
 	if repoSkillsOff(spec) {
 		// Belt and braces: no skill loads anyway (--disable-slash-commands).

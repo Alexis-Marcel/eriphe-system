@@ -46,6 +46,10 @@ func (c *core) notifyBrain(id, state string) {
 		c.taskNodeMoved(id, state)
 		return
 	}
+	if state == stateIdle && c.researchHolds(id) {
+		c.taskNodeMoved(id, state) // the same: its web research wakes it (web_research.go)
+		return
+	}
 	var outcome turnOutcome
 	if state == stateIdle {
 		if t, err := c.store.task(id); err == nil && t.Kind == "worker" {
@@ -56,6 +60,9 @@ func (c *core) notifyBrain(id, state string) {
 				return // a retry, its receipt, or its stop first (task_harness.go)
 			}
 		}
+	}
+	if c.researchChanged(id, state, outcome.note != "") {
+		return // a web research: its report goes to the task that asked (web_research.go)
 	}
 	c.logTask(id, state, outcome.receipt) // for since (since.go)
 	// Its node first, whoever hears of it next (task_node.go): the report

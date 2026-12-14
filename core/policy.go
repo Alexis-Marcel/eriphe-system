@@ -196,6 +196,9 @@ func (c *core) decide(tool string, input map[string]any) (decision, reason strin
 // decideTask is decide for a worker's request: its Free writes hold on a
 // clean start only, whatever it read since.
 func (c *core) decideTask(t *TaskRow, tool string, input map[string]any) (decision, reason string) {
+	if (tool == webFetchTool || tool == webSearchTool) && c.taskWall(t) == wallInside {
+		return decideDeny, noWebReason
+	}
 	f := c.pool.facts(tool, input)
 	f.unclean = t == nil || c.store.get(lentByUserKey(t.ID)) == ""
 	if ext := c.externalFiles(c.callFileArgs(tool), input); len(ext) > 0 && t != nil {

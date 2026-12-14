@@ -380,7 +380,10 @@ func (c *core) runApprovedCall(a accessQuestion) {
 	defer cancel()
 	name, _, _ := strings.Cut(a.Call, " ")
 	if a.Batch == 0 {
-		c.callToBrain(a, c.allowPage(a), "")
+		text := c.allowPage(a)
+		if !c.addressTold(a, true) { // a task's (web_research.go)
+			c.callToBrain(a, text, "")
+		}
 		return
 	}
 	text, server := c.trackedCall(ctx, a, name)
@@ -762,6 +765,8 @@ func (c *core) decideAccess(ctx context.Context, id int64, approve bool) error {
 		name, _, _ := strings.Cut(a.Call, " ")
 		c.store.logDecision(a.TaskID, a.Permission, name, nil, decideDeny, byUser, "refusé sur la carte")
 		switch {
+		case c.addressTold(a, false):
+			return nil
 		case a.Run != 0:
 			c.runCallDone(a, fmt.Sprintf("%s a refusé : %s n'est pas exécutée.", c.conf().User, name))
 			return nil

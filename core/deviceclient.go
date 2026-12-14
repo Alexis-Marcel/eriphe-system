@@ -172,7 +172,11 @@ type deviceModelEndpoint struct {
 // host:port even on the LAN or another port, its self-hosted model server's.
 type deviceEgress struct {
 	Endpoints []string `json:"endpoints,omitempty"`
+	// Closed: not the public Internet, only Hosts over HTTPS (task_wall.go).
+	// An older device ignores it, and leaves the task its way out.
+	Closed bool     `json:"closed,omitempty"`
+	Hosts  []string `json:"hosts,omitempty"`
 }
 
-// defaultEgress is every task's rule for now: the public Internet.
+// defaultEgress is the public Internet: the rule of a task with no wall.
 func defaultEgress() *deviceEgress { return &deviceEgress{} }

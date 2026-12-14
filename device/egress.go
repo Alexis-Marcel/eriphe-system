@@ -39,6 +39,15 @@ type EgressRule struct {
 	// port, but only that very host and port, and
 	// never at a loopback, link-local, multicast or unspecified address.
 	Endpoints []string `json:"endpoints,omitempty"`
+	// Closed: the task has no Internet. It reaches Hosts over HTTPS (its
+	// model's provider), its endpoints and accesses, and nothing else.
+	Closed bool     `json:"closed,omitempty"`
+	Hosts  []string `json:"hosts,omitempty"`
+}
+
+// allows tells whether the rule lets the task reach a public host.
+func (r EgressRule) allows(host, port string) bool {
+	return !r.Closed || port == "443" && slices.Contains(r.Hosts, host)
 }
 
 // egressPorts are the ports the relay connects to: HTTP and HTTPS (git over
@@ -315,10 +324,14 @@ func mustPort(port string) uint16 {
 	return p
 }
 
-// check applies the relay's ports to a host and port, before any lookup.
+// check applies the relay's ports and the task's rule to a host and port,
+// before any lookup: a name resolved is already a message sent.
 func (p *egressProxy) check(t *egressTask, host, port string) error {
 	if !egressPorts[port] {
 		return refused("port %s is not allowed (only 80 and 443)", port)
+	}
+	if !t.rule.allows(host, port) {
+		return refused("%s: this task has no Internet", host)
 	}
 	return nil
 }

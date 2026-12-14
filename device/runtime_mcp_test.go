@@ -322,6 +322,10 @@ func TestCodexResumeParams(t *testing.T) {
 	if p := worker.threadParams(); !reflect.DeepEqual(p["config"], map[string]any{"web_search": "cached"}) || p["developerInstructions"] != nil {
 		t.Errorf("a worker's thread = %v", p)
 	}
+	worker.t.Spec.Egress = &EgressRule{Closed: true}
+	if p := worker.threadParams(); !reflect.DeepEqual(p["config"], map[string]any{"web_search": "disabled"}) {
+		t.Errorf("a thread with no Internet = %v", p)
+	}
 }
 
 // A catalog server marked always_load is loaded upfront by Claude Code,

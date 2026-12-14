@@ -39,7 +39,12 @@ func TestClaudeSkillGuards(t *testing.T) {
 		{TaskSpec{Repo: "owner/repo", RepoSkills: true}, false},
 		{TaskSpec{Repo: "someone/tool"}, true},
 		{TaskSpec{Profile: "brain", NoAgentMemory: true, AllowedTools: []string{"mcp__eriphe-core", "mcp__notes__search"}}, true},
+		{TaskSpec{Repo: "owner/repo", RepoSkills: true, Egress: &EgressRule{Closed: true}}, false},
 	} {
+		var deny []string
+		if c.spec.Egress != nil {
+			deny = []string{"WebFetch", "WebSearch"} // no Internet: not at the provider either
+		}
 		task := &Task{ID: "t-1", Spec: c.spec}
 		raw := claudeCode{}.files(n, task)[claudeManaged+"/managed-settings.json"]
 		var m struct {
@@ -53,7 +58,7 @@ func TestClaudeSkillGuards(t *testing.T) {
 		if err := json.Unmarshal(raw, &m); err != nil {
 			t.Fatalf("%s: %v", raw, err)
 		}
-		if !m.Only || m.NoShell != c.off || !reflect.DeepEqual(m.Permissions.Allow, c.spec.AllowedTools) || m.Permissions.Deny != nil {
+		if !m.Only || m.NoShell != c.off || !reflect.DeepEqual(m.Permissions.Allow, c.spec.AllowedTools) || !slices.Equal(m.Permissions.Deny, deny) {
 			t.Errorf("%+v: managed settings %s", c.spec, raw)
 		}
 		args, _ := claudeCode{}.command(n, task)

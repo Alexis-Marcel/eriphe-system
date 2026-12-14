@@ -108,7 +108,7 @@ func (c *core) handleAssignments(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if spec.Egress == nil {
-				spec.Egress = defaultEgress()
+				spec.Egress = c.taskEgress(&TaskRow{ID: a.ID, Kind: a.Kind, Agent: a.Agent, Resources: a.Resources}) // task_wall.go
 			}
 			c.conf().modelEndpoint(a.Agent, env, &spec)
 			// Its catalog servers, as the configuration has them now: the

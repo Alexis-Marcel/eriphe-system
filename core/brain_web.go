@@ -156,12 +156,17 @@ func pageYesKey(raw string) string { return "page_yes:" + raw }
 
 // usePageYes consumes the yes given to that page, if there is one.
 func (c *core) usePageYes(raw string) bool {
-	at, err := strconv.ParseInt(c.store.get(pageYesKey(raw)), 10, 64)
-	if err != nil {
-		return false
+	yes := c.hasPageYes(raw)
+	if yes {
+		c.store.set(pageYesKey(raw), "")
 	}
-	c.store.set(pageYesKey(raw), "")
-	return time.Since(time.Unix(at, 0)) < pageYesTTL
+	return yes
+}
+
+// hasPageYes tells whether a yes on a page is still good, using nothing.
+func (c *core) hasPageYes(raw string) bool {
+	at, err := strconv.ParseInt(c.store.get(pageYesKey(raw)), 10, 64)
+	return err == nil && time.Since(time.Unix(at, 0)) < pageYesTTL
 }
 
 // allowPage answers a yes on a page read: the page is read by the brain's own

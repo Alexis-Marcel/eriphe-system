@@ -17,6 +17,8 @@ func init() {
 var nodeStrings = map[string]map[string]string{
 	"fr": {
 		"tasknode.title":         "Tâche %s",
+		"web.research.title":     "Recherche web : %s",
+		"web.research.asked":     "Recherche demandée sur le web : %s",
 		"tasknode.description":   "Le travail de la tâche %s",
 		"net.description":        "Garder la réponse donnée, pour la retrouver",
 		"capture.title":          "Capture · %s",
@@ -53,6 +55,8 @@ var nodeStrings = map[string]map[string]string{
 	},
 	"en": {
 		"tasknode.title":         "Task %s",
+		"web.research.title":     "Web research: %s",
+		"web.research.asked":     "Asked the web: %s",
 		"tasknode.description":   "The work of task %s",
 		"net.description":        "Keep the answer given, to find it again",
 		"capture.title":          "Capture · %s",
