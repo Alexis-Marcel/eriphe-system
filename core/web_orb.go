@@ -159,6 +159,11 @@ func (w *web) orbFor(draft string, thinking bool) (orbEvent, error) {
 	if (working || line != "") && c.turnAnswersUser() {
 		x.Work = &orbWork{Node: c.workNode(), Draft: line}
 	}
+	if x.Work == nil && x.Answer == nil && x.Failed == nil && since == 0 {
+		if node := c.leadWorksOn(from); node != "" {
+			x.Work = &orbWork{Node: node} // given to the lead of a work: its answer is to come (task_lead.go)
+		}
+	}
 	x.Cards = c.unheldCards()
 	x.Waiting = c.waiting(thinking)
 	return x, nil

@@ -235,6 +235,10 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 			if len(in.Steps) == 0 {
 				return nil, errors.New("steps: at least one")
 			}
+			if c.leadNode(w.task) == id {
+				// A work done makes its node done: the lead's goes on.
+				return nil, errors.New("your node lives as long as the whole work: open a child for this piece of it, with its steps (node_open with steps)")
+			}
 			if err := c.checkSteps(in.Steps, in.Budget); err != nil {
 				return nil, err
 			}

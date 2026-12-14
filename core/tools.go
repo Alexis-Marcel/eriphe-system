@@ -167,12 +167,20 @@ func newMCPServer(c *core) *mcp.Server {
 
 	type tellIn struct {
 		TaskID string `json:"task_id"`
-		Text   string `json:"text" jsonschema:"what changes, in the user's words where they are clear: the agent reads it at its next step and goes on with it"`
+		Text   string `json:"text,omitempty" jsonschema:"empty for the lead of a work: eriphe-core gives it the user's messages of this turn word for word. Else what changes, in the user's words where they are clear: the agent reads it at its next step and goes on with it"`
 	}
 	tool(s, "tell_task", "Tell a task what comes next: the user adds, changes or corrects something on its work, in their words. At work, its agent reads it at its next step, without stopping; at rest (idle, its turn over), it takes it as its next turn, knowing all it did. Rather than stopping it or launching another.",
 		func(ctx context.Context, in tellIn) (map[string]string, error) {
 			if err := c.errGuest(); err != nil {
 				return nil, err
+			}
+			if c.leadNode(in.TaskID) != "" {
+				res, err := c.leadTold(ctx, in.TaskID, in.Text) // task_lead.go
+				if err != nil {
+					return nil, err
+				}
+				c.turn.wrote() // its answer has its place
+				return map[string]string{"result": res}, nil
 			}
 			res, err := c.tellTask(ctx, in.TaskID, tellFromEriphe, in.Text)
 			if err != nil {
@@ -184,6 +192,9 @@ func newMCPServer(c *core) *mcp.Server {
 
 	tool(s, "stop_task", "Abandon a task: its agent stops, its session is lost. Never because it is done: it rests, and eriphe-core closes it.",
 		func(ctx context.Context, in idIn) (map[string]string, error) {
+			if node := c.leadNode(in.TaskID); node != "" {
+				c.dropLead(node) // abandoned: none takes over
+			}
 			return map[string]string{"result": "stopping"}, c.stopByBrain(ctx, in.TaskID)
 		})
 	registerIntentionTools(s, c)   // intend, intentions, update_intention (intentions_tools.go)

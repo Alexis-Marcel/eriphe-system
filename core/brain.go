@@ -39,6 +39,10 @@ const taskEndedEvent = "La tâche %s (appareil %s) est maintenant %s."
 // notifyBrain queues an event for the brain when a worker task changes state
 // in a way that may need it.
 func (c *core) notifyBrain(id, state string) {
+	lead := c.leadNode(id) != ""
+	if lead && state == stateIdle {
+		c.leadSpoke(id) // its words are the user's to read, whatever it waits for (task_lead.go)
+	}
 	if state == stateIdle && c.waitsForSteps(id) {
 		// It sleeps until its steps wake it: it opened them, it hears of
 		// them (node_steps_opener.go). Its turn is not judged: its contract
@@ -68,14 +72,19 @@ func (c *core) notifyBrain(id, state string) {
 	// Its node first, whoever hears of it next (task_node.go): the report
 	// filed whole, the graph told (node_status.go).
 	var filing string
-	if state == stateIdle {
+	if state == stateIdle && !lead {
 		filing = c.fileTaskReport(id, outcome.receipt)
 	}
 	c.taskNodeMoved(id, state)
+	if lead && state == stateIdle && outcome.note == "" {
+		return // the user has its words: nothing for the brain to say
+	}
 	if c.skillTaskChanged(id, state, outcome) {
 		return // a triggered skill's: it tells the user itself (skill_runs.go)
 	}
-	c.signalTaskEnded(id, state) // the user hears of a task they asked for (attention.go)
+	if !lead || state != stateIdle {
+		c.signalTaskEnded(id, state) // the user hears of a task they asked for (attention.go)
+	}
 	if c.stepTaskChanged(id, state, outcome) {
 		return // a step's: the brain hears of it only as an exception (node_steps.go)
 	}

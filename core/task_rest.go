@@ -58,7 +58,7 @@ func (c *core) resting(t *TaskRow) bool {
 // commit, which its stop would lose (the device saves commits only).
 func (c *core) restFor(t *TaskRow) time.Duration {
 	held := slices.ContainsFunc(t.Resources, func(e ResourceRef) bool { return e.Hold })
-	if proven(c.store.harness(t.ID).Receipt) && !held {
+	if proven(c.store.harness(t.ID).Receipt) && !held && c.leadNode(t.ID) == "" { // a lead waits for the user, whatever it says
 		return restDone
 	}
 	if slices.ContainsFunc(t.Resources, func(e ResourceRef) bool { return e.Kind == resRepo && e.Access == accessWrite }) {
@@ -113,6 +113,7 @@ func (c *core) closeRest(t *TaskRow) {
 
 // closeNodeRests closes the tasks that rest in a node the user is done with.
 func (c *core) closeNodeRests(node string) {
+	c.dropLead(node)
 	for _, id := range c.nodeTasks(node) {
 		if t, err := c.store.task(id); err == nil && c.resting(t) {
 			c.closeRest(t)

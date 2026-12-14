@@ -119,8 +119,8 @@ func (w *web) handleEvents(rw http.ResponseWriter, r *http.Request, s *session) 
 			thinking = w.brainState() == "thinking"
 		}
 		// What waits for Eriphe: a delivery or a withdrawal adds no message
-		// (messages_waiting.go).
-		if k := w.c.waitingKey(thinking); k != orbWaiting {
+		// (messages_waiting.go); nor does a lead that stops working on one.
+		if k := w.c.waitingKey(thinking) + "|" + w.c.leadWorksOn(w.c.store.lastAsked()); k != orbWaiting {
 			orbWaiting, orbStale = k, true
 		}
 		if orbStale || draft != orbDraft || thinking != orbThinking {

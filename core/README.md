@@ -1544,6 +1544,30 @@ task stays running (`reportedFields`): its turn is not judged without them. `nod
 tells a step whose turn is over: Eriphe judges it on its proof, and a change is a counted retry
 (`node_settle`).
 
+## The lead of a long work (`task_lead.go`)
+
+A long work the user discusses (a game, an app, a book) has a **lead**: one task in the work's node,
+which talks with them, keeps the plan and the decisions in the page, has steps do the heavy work and
+reviews it. The brain launches it with `run_task`'s `lead`, on a strong agent, and then only routes:
+
+- **Their words reach it as they wrote them.** The card of the node, and of any node under it, names
+  its lead. `tell_task` on a lead hands over the messages of the brain's turn, copied by code with their
+  files; what the brain adds (`text`) is marked as not theirs. A click on a page's answer is said to be
+  one. A channel not trusted reaches no lead.
+- **Its answer comes back as it wrote it** (`leadSpoke`): the last words of its turn are a message of
+  Eriphe's in the node where they spoke, on their channel if they wrote from one; both sides of the
+  exchange are whole in the node's trace. The brain is not woken, but by a failure. Until then the orb is at work beside
+  the node. An answer over 2 minutes late, or words no one asked for once its steps are over, light
+  the node and are notified. No receipt is asked, and it takes no contract: its steps carry theirs.
+- **It rests** 72 hours between two messages, then closes. It is placed on an
+  always-on machine when one fits; on a machine that is off, the message waits for it and wakes it when
+  allowed, its session kept. The page is its memory: closed or lost, the next message starts another with the same launch (`node_leads`), told to read the
+  page, what was first asked and the last 20 exchanges of the node. It inherits the steps under way;
+  what is on approval is asked again.
+- **Its node outlives each piece of work**: it opens a child with steps for one (`node_steps` in its own
+  node is refused, since a work done makes its node done).
+- One lead per node. Its node set done, or `stop_task`, ends it.
+
 ## Work in steps (`node_steps.go`)
 
 A piece of work cut in steps is a node whose children are the steps (#630). A task opens them

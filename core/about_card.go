@@ -122,6 +122,11 @@ func (c *core) aboutCardParts(key string, line bool) []cardSection {
 			parts = append(parts, cardSection{lines: []string{truncate(c.nodeLine(statusNode{sum, c.nodeStatus(sum)}), aboutCardNodeMax)}, refs: []string{key}})
 		}
 	}
+	if id, ok := strings.CutPrefix(key, "node:"); ok {
+		if task := c.leadAbove(id); task != "" {
+			parts = append(parts, cardSection{lines: []string{"Référent : tâche " + task}, refs: []string{"task:" + task}})
+		}
+	}
 	now := c.intents.now()
 	// Its intentions: about it, owed by it or to it.
 	intentions := cardSection{title: "Intentions en cours :"}

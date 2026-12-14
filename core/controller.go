@@ -357,6 +357,8 @@ type runRequest struct {
 	// makeSkills: the brain launched it to write skills and monitors
 	// (skill_maker.go).
 	makeSkills bool
+	// lead: it leads its node's work (task_lead.go).
+	lead bool
 }
 
 // workerVoice is a worker's standing instruction: its last message reaches
@@ -375,7 +377,11 @@ func (c *core) sharesCache(t *TaskRow) bool { return c.offline(t) }
 
 // runTask schedules a worker task, sends it to its device and starts following it.
 func (c *core) runTask(ctx context.Context, r runRequest) (*TaskRow, error) {
-	return c.startTask(ctx, "worker", r, deviceTaskSpec{AppendSystemPrompt: workerVoice(c.conf().assistantName(), c.userLang())})
+	voice := workerVoice(c.conf().assistantName(), c.userLang())
+	if r.lead {
+		voice = leadVoice(c.conf().User, c.conf().assistantName(), c.userLang())
+	}
+	return c.startTask(ctx, "worker", r, deviceTaskSpec{AppendSystemPrompt: voice})
 }
 
 // startTask is runTask for any kind of task; extra carries the fields only
@@ -431,7 +437,7 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 	// one that would (see placePending). An assistant someone waits on
 	// lives on an always-on device (placement.go).
 	p := c.taskPlacement(agent, folders)
-	p.Resident = residentKind(kind)
+	p.Resident = residentKind(kind) || r.lead // someone waits on it
 	ready := c.schedulable(devices)
 	name, err := schedule(ready, r.Device, p, c.store.activeCount)
 	var waiting *waitingError
