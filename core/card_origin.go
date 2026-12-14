@@ -82,8 +82,8 @@ func (c *core) accessOrigin(a accessQuestion, lang string) cardOrigin {
 	var o originParts
 	// A brain's call, whichever of its tasks asked (a session that started
 	// fresh since has another): not a task's.
-	if t, err := c.store.task(a.TaskID); a.Call != "" && !c.taskWaits(a) && (err != nil || t.Kind != assistantRoleBrain) {
-		o.task = c.titleOfTask(a.TaskID) // a grant, a release or a call it waits on names its task in its text
+	if t, err := c.store.task(a.TaskID); a.Call != "" && !c.taskCall(a) && (err != nil || t.Kind != assistantRoleBrain) {
+		o.task = c.titleOfTask(a.TaskID) // a grant, a release or a call it asks names its task in its text
 	}
 	from := o.from(lang)
 	return cardOrigin{From: from, Yes: c.accessYes(a, lang)}
@@ -98,7 +98,7 @@ func (c *core) accessYes(a accessQuestion, lang string) string {
 		return fmt.Sprintf(tr(lang, "card.yes.search"), c.conf().assistantName())
 	case strings.HasPrefix(a.Call, webFetchTool+" "):
 		return fmt.Sprintf(tr(lang, "card.yes.page"), c.conf().assistantName())
-	case c.taskWaits(a):
+	case c.taskCall(a):
 		return tr(lang, "card.yes.call")
 	case a.Call != "":
 		return "" // its text says what it does; its exact call is under Détails

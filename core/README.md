@@ -1900,6 +1900,25 @@ A task that calls a tool On approval asks the user one of two things (`permissio
 - A skill's run asks one call at a time, kept on a card while it goes on ([Triggered
   skills](#triggered-skills)).
 
+### Every tool, not only those lent
+
+A task reaches every tool of the catalog that is not at Never (`task_tools.go`), so a tool nobody
+thought of lending does not stop it. Those it was lent are at hand, by name; the others are looked
+for, as a catalog has hundreds of them:
+
+- **`find_tools`** (eriphe-nodes; `query`, `server`): the 8 that match best, by their name, title,
+  server and description, each with its arguments, its category and its value (by account when the
+  server has several). Without a query, the servers there are. A tool that runs in the task is found
+  only by being lent.
+- **`use_tool`** (`tool` as `server.tool`, `input`): the same policy as any call. Free, it goes at
+  once, through the same proxy; On approval, a card shows exactly that call, the task goes on, and
+  eriphe-core runs it on the yes and tells the task its result, or the no; a tool of a server that
+  goes on the web asks too. What was lent held back is called directly, for its release.
+
+A web research has neither: it is given no tool of eriphe-nodes
+([Walls between tasks](#walls-between-tasks-task_wallgo-web_researchgo)). A skill's run keeps a call On approval for
+its card, as its others.
+
 ### The approval card
 
 An approval is a card of the conversation (`access_card.go`), answered by the user, never by the

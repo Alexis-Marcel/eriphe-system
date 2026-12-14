@@ -337,8 +337,12 @@ func (c *core) askTaskCall(t *TaskRow, pid, tool string, input map[string]any, r
 
 // taskWaits tells a call a task waits on: the task makes it on a yes. Any
 // other kept call is run by eriphe-core.
-func (c *core) taskWaits(a accessQuestion) bool {
-	if !catalogAsk(a) || a.Batch != 0 || a.Run != 0 || a.Permission == "" {
+func (c *core) taskWaits(a accessQuestion) bool { return a.Permission != "" && c.taskCall(a) }
+
+// taskCall tells one call a task asks for, its own or one it makes through
+// eriphe-core (use_tool): good for that call alone.
+func (c *core) taskCall(a accessQuestion) bool {
+	if !catalogAsk(a) || a.Batch != 0 || a.Run != 0 {
 		return false
 	}
 	t, err := c.store.task(a.TaskID)
@@ -449,6 +453,10 @@ func (c *core) runApprovedCall(a accessQuestion) {
 	ctx, cancel := context.WithTimeout(context.Background(), approvedCallTimeout)
 	defer cancel()
 	name, _, _ := strings.Cut(a.Call, " ")
+	if c.taskCall(a) {
+		c.tellAsker(a.TaskID, c.taskCallRun(ctx, a, name)) // task_tools.go
+		return
+	}
 	if a.Batch == 0 {
 		text := c.allowPage(a)
 		if !c.addressTold(a, true) { // a task's (web_research.go)
@@ -654,6 +662,10 @@ func (c *core) accessProposal(p proposal) proposal {
 			p.Pending = c.taskAlive(a.TaskID) && !c.store.answered(a.TaskID, a.Permission)
 			break
 		}
+		if c.taskCall(a) {
+			p.Pending = c.taskAlive(a.TaskID)
+			break
+		}
 		if a.Call != "" {
 			p.Pending = true // it waits by itself, the brain may have restarted
 			break
@@ -747,7 +759,7 @@ func (c *core) accessText(a accessQuestion, lang string) string {
 		return fmt.Sprintf(tr(lang, "access.ask.search"), c.conf().assistantName())
 	case strings.HasPrefix(a.Call, webFetchTool+" "):
 		return fmt.Sprintf(tr(lang, "access.ask.page"), c.conf().assistantName())
-	case c.taskWaits(a):
+	case c.taskCall(a):
 		return fmt.Sprintf(tr(lang, "access.ask.call"), title, c.callText(a, lang))
 	case a.Call != "":
 		// What it does to what (call_words.go).
@@ -834,6 +846,9 @@ func (c *core) decideAccess(ctx context.Context, id int64, approve bool) error {
 		c.store.logDecision(a.TaskID, a.Permission, name, nil, decideDeny, byUser, "refusé sur la carte")
 		switch {
 		case c.addressTold(a, false):
+			return nil
+		case c.taskCall(a):
+			c.tellAsker(a.TaskID, fmt.Sprintf("The user said no to %s: it was not run. Do otherwise.", a.Need.Ref()))
 			return nil
 		case a.Run != 0:
 			c.runCallDone(a, fmt.Sprintf("%s a refusé : %s n'est pas exécutée.", c.conf().User, name))
