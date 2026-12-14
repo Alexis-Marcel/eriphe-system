@@ -421,10 +421,7 @@ func ftsQuery(q string) string {
 		}
 	}
 	if len(long) == 0 {
-		long = short
-	}
-	if len(long) == 0 {
-		long = small
+		long = append(short, small...)
 	}
 	return strings.Join(long, " OR ")
 }

@@ -27,7 +27,8 @@ import (
 // half of it: the card of each node at work or waiting for the user
 // (about_card.go), with its state, title and the first line of its doc,
 // the tasks under way, the open commitments, what waits for the user
-// (permissions, cards); then the last messages of the conversation in
+// (permissions, cards); then the map of the graph's first levels
+// (node_map.go), in an eighth of it at most; then the last messages of the conversation in
 // what is left, the newest kept. An event is named by its
 // ref, never quoted: what a task said is not the conversation's.
 
@@ -233,8 +234,15 @@ func (c *core) contextPack() (string, contextPackStats) {
 	p.section("intentions", "Intentions en cours (dues d'abord) :", intentions, share(100))
 	p.section("pending", fmt.Sprintf("En attente de %s (c'est à lui de répondre) :", user), append(perms, c.packCards(shown)...), share(125))
 
+	// What exists, at rest too: the top of the graph, in room of its own.
+	room = min(total/8, mapMax+200)
+	p.left += room
+	if m, _ := c.graphMap(mapOf{depth: mapBrainDepth, most: room - 200, whole: true, long: true, short: mapBrainDescription}); m != "" {
+		p.section("map", "La carte de son graphe, les premiers niveaux ((n) : combien de nœuds dessous ; node_find avec under déplie une branche) :", strings.Split(m, "\n"), room)
+	}
+
 	stats := contextPackStats{State: runeLen(p.b.String()), Cards: cards}
-	p.left += total - stateMax // the messages get what the state left
+	p.left += total - stateMax - room // the messages get what the state left
 	msgs, dropped := c.packMessages(p.left - 400)
 	stats.Messages, stats.Dropped = len(msgs), dropped
 	title := fmt.Sprintf("Les derniers messages entre %s et toi, du plus ancien au plus récent", user)

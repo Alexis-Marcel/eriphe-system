@@ -75,7 +75,7 @@ func TestContextPackContent(t *testing.T) {
 }
 
 // The state of things comes first: the nodes at work and waiting (an
-// idle or done one left out), each with its title, state and the first
+// idle or done one is on the map only), each with its title, state and the first
 // line of its doc, and the open intentions.
 func TestContextPackState(t *testing.T) {
 	c, clock := testIntentsCore(t)
@@ -107,7 +107,7 @@ func TestContextPackState(t *testing.T) {
 			t.Errorf("pack misses %q", want)
 		}
 	}
-	for _, not := range []string{"Projet fini", "Nœud au repos", "Nœud fini"} {
+	for _, not := range []string{"Projet fini", "« Nœud au repos » : Rien.", "« Nœud fini » : Fini."} {
 		if strings.Contains(pack, not) {
 			t.Errorf("pack has %q", not)
 		}
@@ -172,7 +172,8 @@ func TestContextPackStateBudget(t *testing.T) {
 	if !strings.Contains(pack, "permission p1 de la tâche t-ask") {
 		t.Error("a waiting permission is left out")
 	}
-	if st.State > contextPackChars/2 || st.State < contextPackChars/4 {
+	if st.State > contextPackChars/2+contextPackChars/8 || // the map has room of its own
+		st.State < contextPackChars/4 {
 		t.Errorf("state of %d chars", st.State)
 	}
 	if st.Chars-st.State < contextPackChars*4/10 || !strings.Contains(pack, "message 0999") {

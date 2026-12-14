@@ -241,6 +241,7 @@ func TestFindSmallWords(t *testing.T) {
 		"how are the bikes stored?": `"bikes"* OR "stored"*`,
 		"IA":                        `"ia"`,
 		"qui est":                   `"qui" OR "est"`,
+		"le son":                    `"le" OR "son"`,
 		"":                          "",
 	} {
 		if got := ftsQuery(q); got != want {

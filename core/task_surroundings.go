@@ -16,7 +16,9 @@ import (
 // node of its own (the brain's), its parent's other children and links
 // too, the subject it works for (#767). Nothing else:
 // nothing about the user; the task reads more with node_read
-// and node_find when its work needs it (task_nodes.go).
+// and node_find when its work needs it (task_nodes.go). Then the map of
+// its domain, the tree under its farthest ancestor (node_map.go), so that
+// it sees what else is known of what it works on.
 
 const (
 	aroundHeading = "[Your node on Eriphe's graph: where your work sits. node_read reads any of these nodes, node_find finds others; you write and link any node]"
@@ -189,7 +191,31 @@ func (c *core) surroundings(id string, beside bool) string {
 		}
 		left -= used
 	}
+	if m := c.domainMap(self, chain, all); m != "" {
+		b.WriteString(m)
+	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// domainMap is the map of the domain node self is in, the tree under its
+// farthest ancestor (itself at the top), what is around it first; "" when
+// it shows no node that given, the nodes of its surroundings, lacks.
+func (c *core) domainMap(self nodestore.Summary, chain, given []nodestore.Summary) string {
+	path := append([]nodestore.Summary{self}, chain...)
+	root := path[len(path)-1]
+	m := mapOf{root: root.ID, most: mapMax, given: map[string]bool{}}
+	for _, x := range given {
+		m.given[x.ID] = true
+	}
+	for i := len(path) - 2; i >= 0; i-- { // from the top down to it
+		m.first = append(m.first, path[i].ID)
+	}
+	text, shown := c.graphMap(m)
+	if !slices.ContainsFunc(shown, func(id string) bool { return !m.given[id] }) {
+		return ""
+	}
+	return fmt.Sprintf("The map of its domain, under %s « %s » ((n): how many nodes are below; node_find with under unfolds one):\n%s\n",
+		root.ID, truncate(packQuote(root.Title), aroundTitleMax), text)
 }
 
 // aroundMoreRoom is what a section keeps for its « … n more » line.
