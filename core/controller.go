@@ -193,6 +193,8 @@ func (c *core) checkDevices(ctx context.Context) {
 	c.autoUpdates(time.Now())
 	c.replaceStranded()               // placement.go
 	c.harnessTick(time.Now())         // retries due, time budgets (task_retry.go)
+	c.restTick(time.Now())            // the tasks at rest (task_rest.go)
+	c.tellLongWork(time.Now())        // the tasks at work for hours (task_rest.go)
 	c.stepsTick()                     // the steps of the graph's works (node_steps.go)
 	c.judgeCardPushes(time.Now())     // how the cards pushed were used (card_use.go)
 	c.placeServices()                 // also when no device answers: a device gone too long loses its services
@@ -356,7 +358,7 @@ type runRequest struct {
 // user's language (user_lang.go).
 func workerVoice(name, lang string) string {
 	return "Your final message is relayed to the user as " + name + "'s. Write it, and anything else the user reads, " + userLangEN(lang) +
-		", whatever the language of your instructions. Be concise: the result, without preamble.\n\n" + receiptInstruction
+		", whatever the language of your instructions. Keep that message concise: the result, without preamble. The work itself is never cut short: as thorough as what is asked deserves, seen through to the end.\n\n" + receiptInstruction
 }
 
 // taskUntrusted: a task started on what came from outside, which may leave

@@ -131,8 +131,8 @@ func TestConfigFailureGoesToBrain(t *testing.T) {
 	}
 }
 
-// A real failure twice in a row still stops the task.
-func TestRealCheckFailureTwiceStops(t *testing.T) {
+// A real failure twice in a row is told as such; the task rests.
+func TestRealCheckFailureTwiceTold(t *testing.T) {
 	c := receiptCore(t)
 	failing := func(seq int) []EventRow {
 		return []EventRow{ev(seq, "text", map[string]any{"text": doneReceipt}), ev(seq+1, "turn_end", map[string]any{"subtype": "success"}),
@@ -143,8 +143,11 @@ func TestRealCheckFailureTwiceStops(t *testing.T) {
 		t.Fatal("stopped at the first failure")
 	}
 	idleTask(t, c, "t-1", failing(10)...)
-	if h := c.store.harness("t-1"); h.StopReason != stopSameFailure {
-		t.Errorf("not stopped: %+v", h)
+	if msg := lastEvent(t, c); !strings.Contains(msg, "échoué deux fois de la même façon") {
+		t.Errorf("brain event %q", msg)
+	}
+	if desiredOf(t, c, "t-1") != desiredRunning {
+		t.Error("stopped")
 	}
 }
 

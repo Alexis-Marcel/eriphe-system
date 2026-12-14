@@ -119,13 +119,13 @@ type nodeOpenFields struct {
 	Description string     `json:"description" jsonschema:"what it is for, in one line: what is written in it follows it; with steps, what a fresh agent checks once every step is accepted"`
 	Body        string     `json:"body,omitempty" jsonschema:"its first body: a Markdown page (page_format)"`
 	Steps       []stepSpec `json:"steps,omitempty" jsonschema:"its work in steps, each a child an agent runs: a step starts once those it comes after are accepted (in parallel when it can), and is accepted when its receipt says done and its contract's checks pass"`
-	Budget      int        `json:"budget_minutes,omitempty" jsonschema:"with steps: the running minutes the work may take, 60 by default"`
+	Budget      int        `json:"budget_minutes,omitempty" jsonschema:"with steps: the running minutes the work may take, only when the user set a limit"`
 }
 
 type nodeStepsIn struct {
 	ID     string     `json:"id,omitempty" jsonschema:"a node where you work, as node_write's; leave it out for your own node"`
 	Steps  []stepSpec `json:"steps" jsonschema:"your work in steps, each a child of the node an agent runs: a step starts once those it comes after are accepted (in parallel when it can), and is accepted when its receipt says done and its contract's checks pass; the node's description is what a fresh agent checks once every step is accepted"`
-	Budget int        `json:"budget_minutes,omitempty" jsonschema:"the running minutes the work may take, 60 by default"`
+	Budget int        `json:"budget_minutes,omitempty" jsonschema:"the running minutes the work may take, only when the user set a limit"`
 }
 
 type progressIn struct {

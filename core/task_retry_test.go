@@ -45,8 +45,8 @@ func failedTurn(seq int, raw string) EventRow {
 }
 
 // A passing failure is retried after a wait, without the brain; the same
-// failure again stops the task, and the brain hears why.
-func TestTransientRetryThenSameFailure(t *testing.T) {
+// failure again is retried later, and a turn that goes through clears them.
+func TestTransientRetries(t *testing.T) {
 	c := receiptCore(t)
 	idleTask(t, c, "t-1", failedTurn(1, "API Error: 529 overloaded (req 1)"))
 	if msg := lastEvent(t, c); msg != "" {
@@ -71,18 +71,31 @@ func TestTransientRetryThenSameFailure(t *testing.T) {
 	if h := c.store.harness("t-1"); h.Retries != 1 || h.RetryAt != 0 {
 		t.Errorf("harness %+v", h)
 	}
+	// The provider still down: retried again, later each time.
 	c.store.ackInbox("t-1", items[0].Seq)
 	idleTask(t, c, "t-1", failedTurn(2, "API Error: 529 overloaded (req 2)"))
-	task, _ := c.store.task("t-1")
-	if h := c.store.harness("t-1"); h.StopReason != stopSameFailure {
-		t.Fatalf("not stopped: %+v", h)
+	if h := c.store.harness("t-1"); h.StopReason != "" || h.RetryAt < time.Now().Add(50*time.Second).Unix() {
+		t.Fatalf("not retried later: %+v", h)
 	}
-	if desired := desiredOf(t, c, "t-1"); desired != desiredStopped {
-		t.Errorf("desired %s", desired)
+	// A turn goes through: the next failure is a new one.
+	idleTask(t, c, "t-1", ev(3, "text", map[string]any{"text": doneReceipt}), ev(4, "turn_end", map[string]any{"subtype": "success"}))
+	if h := c.store.harness("t-1"); h.Retries != 0 || h.LastFailure != "" {
+		t.Errorf("the retries are still counted: %+v", h)
 	}
-	c.notifyBrain(task.ID, stateStopped)
-	if msg := lastEvent(t, c); !strings.Contains(msg, "est maintenant stopped. Arrêtée par eriphe-core : elle a échoué deux fois de la même façon") {
-		t.Errorf("brain event %q", msg)
+}
+
+// A failure that does not pass, twice the same: the task rests with what it
+// learnt, and its launcher is told to find another way.
+func TestSameFailureTold(t *testing.T) {
+	c := receiptCore(t)
+	for seq := 1; seq <= 2; seq++ {
+		idleTask(t, c, "t-1", failedTurn(seq, "API Error: 400 invalid_request_error: too long"))
+		if got := strings.Contains(lastEvent(t, c), "échoué deux fois de la même façon"); got != (seq == 2) {
+			t.Errorf("turn %d: told %v", seq, got)
+		}
+	}
+	if desiredOf(t, c, "t-1") != desiredRunning {
+		t.Error("stopped")
 	}
 }
 
@@ -123,6 +136,7 @@ func TestBudgets(t *testing.T) {
 	c := receiptCore(t)
 	c.store.insertTask(&TaskRow{ID: "t-time", Device: "pc", Agent: "small", Runtime: "claude-code", Prompt: "Fix it", State: stateRunning})
 	c.store.setContract("t-time", &taskContract{Objective: "x", Budget: &taskBudget{Minutes: 10}})
+	c.store.addEvents("t-time", []EventRow{ev(1, "state", map[string]any{"state": stateRunning})})
 	c.harnessTick(time.Now())
 	if h := c.store.harness("t-time"); h.StopReason != "" {
 		t.Fatal("stopped within its budget")
@@ -163,7 +177,7 @@ func TestBudgets(t *testing.T) {
 	}
 }
 
-// A done task is not stopped for its budget: the brain closes it.
+// A done task is not stopped for its budget: it rests (task_rest.go).
 func TestDoneNotStoppedForBudget(t *testing.T) {
 	c := receiptCore(t)
 	c.store.insertTask(&TaskRow{ID: "t-1", Device: "pc", Agent: "small", Runtime: "claude-code", Prompt: "Fix it", State: stateIdle})
@@ -207,14 +221,17 @@ func TestStopReasonOnDrawer(t *testing.T) {
 	}
 }
 
-// A check the device stopped sending back (the same failure twice) stops
-// the task.
-func TestCheckSameFailureStops(t *testing.T) {
+// A check the device stopped sending back (the same failure twice): the
+// task is not stopped, its launcher is told.
+func TestCheckSameFailureTold(t *testing.T) {
 	c := receiptCore(t)
 	idleTask(t, c, "t-1", ev(1, "text", map[string]any{"text": doneReceipt}), ev(2, "turn_end", map[string]any{"subtype": "success"}),
 		ev(3, "check", map[string]any{"name": "tests", "ok": false, "exit_code": 1, "output": "FAIL"}),
 		ev(4, "check_stop", map[string]any{"check": "tests", "reason": "same_failure"}))
-	if h := c.store.harness("t-1"); h.StopReason != stopSameFailure || h.Failures[len(h.Failures)-1] != classCheck {
+	if h := c.store.harness("t-1"); h.StopReason != "" || h.Failures[len(h.Failures)-1] != classCheck {
 		t.Errorf("harness %+v", h)
+	}
+	if msg := lastEvent(t, c); !strings.Contains(msg, "échoué deux fois de la même façon") {
+		t.Errorf("brain event %q", msg)
 	}
 }

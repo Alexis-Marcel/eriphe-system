@@ -53,7 +53,7 @@ func TestTellTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	in, _ = c.store.inbox("t-idle")
-	if len(in) != 1 || in[0].Data["now"] != nil || in[0].Data["text"] != tellFromEriphe+"one more thing" {
+	if len(in) != 1 || in[0].Data["now"] != nil || in[0].Data["text"] != tellAfterRest+"one more thing" {
 		t.Fatalf("idle inbox %+v", in)
 	}
 	if tk, _ := c.store.task("t-idle"); tk.State != stateRunning {

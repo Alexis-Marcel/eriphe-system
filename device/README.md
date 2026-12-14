@@ -346,8 +346,8 @@ detail}` ends the turn, idle, and eriphe-core tells the brain to fix the contrac
 out of time did run (the code may hang): a failure as before. A message whose data carries `checks`
 (the brain fixed them) replaces the task's checks for the turns after it.
 
-**When a task stops** (eriphe-core wants it stopped: the brain, a budget, "the same failure
-twice"), a task with a repository has its work saved before the container stops (`keepwork.go`),
+**When a task stops** (eriphe-core wants it stopped: the brain, a budget, the end of its
+rest), a task with a repository has its work saved before the container stops (`keepwork.go`),
 once: in the container, with the task's git (no prompt), the commits no remote has (`git rev-list
 --branches --not --remotes`) on the branch the task was lent (`branch` of the spec) are pushed to
 that branch only, so eriphe-core still decides. What could not be pushed (no branch lent, the push refused, commits on

@@ -8,7 +8,7 @@ import (
 )
 
 // A task the brain launches (run_task, #767): a node, a skill if one fits,
-// and a short ask. The brain does not write the task's prompt: code builds
+// and an ask, the user's words. The brain does not write the task's prompt: code builds
 // it from the ask, the skill's method (its SKILL.md body, as a skill's run
 // gets it), the node's surroundings (task_surroundings.go) and the standing
 // worker instructions (workerVoice). The context is the graph, the method
@@ -23,7 +23,7 @@ import (
 // launchRequest is run_task's input.
 type launchRequest struct {
 	Title     string        `json:"title,omitempty" jsonschema:"what the user reads, a few words in their language"`
-	Ask       string        `json:"ask" jsonschema:"one or two sentences: the user's request as said, or « move this node forward ». Never the node's content: the task starts with its surroundings and reads the graph"`
+	Ask       string        `json:"ask" jsonschema:"the user's request in their own words, whole: what they want, their reasons, examples and limits, never summed up; or « move this node forward ». Never the node's content: the task starts with its surroundings and reads the graph"`
 	Skill     string        `json:"skill,omitempty" jsonschema:"an approved skill that fits (list_skills): its instructions are the task's method; the tools, repository and model it declares, the defaults (the result says what is lent)"`
 	Node      string        `json:"node,omitempty" jsonschema:"the node it works in, the page of what it is for: it writes its result there, and opens a child itself for a result of its own; empty for this turn's node"`
 	Resources []ResourceRef `json:"resources,omitempty" jsonschema:"what it is lent: only what it needs, the least access; given, they replace the skill's"`
@@ -32,13 +32,25 @@ type launchRequest struct {
 	// MakeSkills: the task writes the user's skills and monitors
 	// (skill_maker.go).
 	MakeSkills bool `json:"make_skills,omitempty" jsonschema:"true for a task that creates or changes the user's skills or monitors: it gets their tools (read them and their runs, try a monitor, propose them on cards); never otherwise"`
+	// Fresh starts another task in a node where one is at work or rests
+	// (task_rest.go): another subject, or other resources.
+	Fresh bool `json:"fresh,omitempty" jsonschema:"start another task though one is at work or rests in the node: only for another subject, or what that one is not lent"`
 	// Contract: what must be true at the end, for a task that changes
 	// something (contract.go); none for a search or a read.
 	Contract *taskContract `json:"contract,omitempty" jsonschema:"for a task that changes something: what must be true at the end, with its checks; none for a read. Approval is never in it"`
 }
 
-// launchAskMax is the most runes of an ask: a sentence or two, not a prompt.
-const launchAskMax = 1000
+// launchAskMax is the most runes of an ask: a request told at length fits
+// whole (the longest of the owner's was 4,378), a node copied into it not.
+const launchAskMax = 12000
+
+// takenUp tells whether a launch is for the task already in its node
+// (taskHere): not one that names another agent, another skill's method or
+// the tools that make skills, which that task was not started with.
+func (c *core) takenUp(in launchRequest, t *TaskRow) bool {
+	skill := strings.TrimSpace(in.Skill)
+	return (skill == "" || skill == c.taskSkill(t.ID)) && !in.MakeSkills && (strings.TrimSpace(in.Agent) == "" || in.Agent == t.Agent)
+}
 
 // launchOf is the task a launch asks for: its prompt the ask, its method
 // the skill's, its resources and agent the call's, else the skill's.
@@ -46,9 +58,9 @@ func (c *core) launchOf(in launchRequest) (runRequest, error) {
 	ask := strings.TrimSpace(in.Ask)
 	switch {
 	case ask == "":
-		return runRequest{}, errors.New("ask is required: the user's request in a sentence or two, or « move this node forward »")
+		return runRequest{}, errors.New("ask is required: the user's request in their words, or « move this node forward »")
 	case runeLen(ask) > launchAskMax:
-		return runRequest{}, fmt.Errorf("an ask of %d characters: %d at most. Say what to do in a sentence or two; the task reads its node and the graph, and a skill gives the method", runeLen(ask), launchAskMax)
+		return runRequest{}, fmt.Errorf("an ask of %d characters: %d at most. Give the user's request, not the node: the task reads its node and the graph, and a skill gives the method", runeLen(ask), launchAskMax)
 	}
 	r := runRequest{Title: in.Title, Prompt: ask, Resources: in.Resources, Agent: in.Agent, Device: in.Device,
 		Node: in.Node, Contract: in.Contract, makeSkills: in.MakeSkills}
