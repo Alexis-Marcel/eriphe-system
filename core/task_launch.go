@@ -86,6 +86,10 @@ func (c *core) launchOf(in launchRequest) (runRequest, error) {
 			r.Resources = append(r.Resources, ResourceRef{Kind: resRepo, Ref: u.Repos[0]})
 		}
 	}
+	// What the user approved with the skill holds for every task that
+	// follows it (permissions.go).
+	r.approved = c.skillPermissions(name, u)
+	r.Resources = permittedTools(r.Resources, r.approved)
 	if strings.TrimSpace(r.Agent) == "" {
 		r.Agent = u.Model
 	}

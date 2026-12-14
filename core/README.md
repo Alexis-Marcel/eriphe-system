@@ -1892,6 +1892,11 @@ A task that calls a tool On approval asks the user one of two things (`permissio
   dropped), in `decisions` (`access mail.move`), and shown in the task's drawer.
 - A task whose turn ends while it waits for a permission, or a source, is not done: the answer
   wakes it (`asksPending`).
+- **A skill names its own** in its `SKILL.md` (`permissions: [mail.create_draft sam@example.org]`,
+  [Skills](#skills)): the user approves them with the version, in code's words on its card, and
+  every task that follows the skill has them, a run as a task launched with it. One whose tool or
+  account is gone, or is now at Never, gives nothing. A skill that declares none has none, and a
+  repository's own `SKILL.md` gives none.
 - A skill's run asks one call at a time, kept on a card while it goes on ([Triggered
   skills](#triggered-skills)).
 
@@ -2130,7 +2135,8 @@ Skills** (`web_skills.go`):
   approved one, file by file. Tasks keep the approved version until the user approves the new one
   (the hash they read is checked) or keeps the old one.
 - **What it uses**: any skill, triggered or not, may declare in its front matter the `model` its
-  tasks run with, the catalog `tools` they are lent (10 at most) and its `repos` (`owner/name`, 10
+  tasks run with, the catalog `tools` they are lent (10 at most), the `permissions` they have
+  ([tools On approval used without asking](#permissions), 10 at most) and its `repos` (`owner/name`, 10
   at most). They are approved with the rest of the version: its card and its page say them
   (`skillUses`). A skill the brain launches a task with (`run_task`'s `skill`) gives them as the
   launch's defaults; a triggered skill's runs are lent its tools, and their steps may borrow its
@@ -2399,8 +2405,7 @@ A triggered skill's page lists its runs over 30 days, the latest first:
 - its last message;
 - the actions it proposed, each answered there on its own (`POST
   /settings/skills/<name>/calls/<ask>/approve|reject`: a yes runs it as kept);
-- whether it told the user, and its cost where the harness gave one;
-- whether it read someone else's content.
+- whether it told the user, and its cost where the harness gave one.
 
 Above them, the totals: runs, done, silent, failed, cards accepted, refused and waiting, and cost.
 While a run is going, the part reloads every 5 seconds (`GET /settings/skills/<name>/runs`). The
@@ -2408,9 +2413,9 @@ brain reads the same with **`skill_runs`** (`name`, `limit`; free). It gets the 
 keys and the runs' outcomes, but not their text: what a run read stays on its page.
 
 **Written by Eriphe.** A task's `write_skill` (name, description, instructions, `when`,
-`every`, `model`, `tools`, `urgent`, `repos`, `node`, `monitor`; [Making skills](#making-skills-skill_makergo)) writes a `SKILL.md` and adds it as a version waiting for
+`every`, `model`, `tools`, `permissions`, `urgent`, `repos`, `node`, `monitor`; [Making skills](#making-skills-skill_makergo)) writes a `SKILL.md` and adds it as a version waiting for
 approval (source `eriphe`), checked as an upload is (its model an agent, its tools catalog
-servers). Its card (kind `skill`) says the monitor it brings (`monitor`: made on by the same yes, [Live pages](#live-pages-node_homego)), the trigger in words, the tools, repositories and model it uses, the node it maintains and the instructions; the yes approves
+servers). Its card (kind `skill`) says the monitor it brings (`monitor`: made on by the same yes, [Live pages](#live-pages-node_homego)), the trigger in words, the tools, [permissions](#permissions), repositories and model it uses, the node it maintains and the instructions; the yes approves
 exactly that version (and its monitor), the no drops it; a new version replaces one still waiting.
 The brain has no such tool. A task that follows a skill, without `make_skills`, proposes a version of that one only, its instructions
 (`skill_propose`, [Skills](#skills)).

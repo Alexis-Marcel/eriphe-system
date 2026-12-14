@@ -32,6 +32,7 @@ type writeSkillIn struct {
 	Every        string          `json:"every,omitempty" jsonschema:"with an event when: at most one run per period (15m, 1h), given its events"`
 	Model        string          `json:"model,omitempty" jsonschema:"an agent of list_agents for its runs (a small one to sort); empty for the default"`
 	Tools        []string        `json:"tools,omitempty" jsonschema:"the catalog servers its runs are lent (list_tools); each call still follows the user's grid"`
+	Permissions  []string        `json:"permissions,omitempty" jsonschema:"tools On approval every run may use without asking, \"server.tool\" and the account after a space: only what the user said it may do alone, never a send they did not name. Any other call On approval is asked, for that one time"`
 	Urgent       string          `json:"urgent,omitempty" jsonschema:"with when: a fixed message (160 characters, no link) sent at any hour when a run weighs something 5"`
 	Repos        []string        `json:"repos,omitempty" jsonschema:"repositories (list_repos): run_task lends one, runs' steps borrow them"`
 	Node         string          `json:"node,omitempty" jsonschema:"with when: its home, the node it maintains: its runs work in it; empty: each in a node of its own"`
@@ -55,6 +56,9 @@ func writtenSkillMD(in writeSkillIn) string {
 	}
 	if len(in.Tools) > 0 {
 		fmt.Fprintf(&b, "tools: [%s]\n", strings.Join(in.Tools, ", "))
+	}
+	if len(in.Permissions) > 0 {
+		fmt.Fprintf(&b, "permissions: [%s]\n", strings.Join(in.Permissions, ", "))
 	}
 	if u := oneLine(in.Urgent); u != "" {
 		fmt.Fprintf(&b, "urgent: %s\n", u)
@@ -88,6 +92,14 @@ func (c *core) checkSkill(in writeSkillIn) (string, skillManifest, error) {
 		if _, ok := c.conf().Servers[t]; !ok && !providedServer(t) {
 			return "", skillManifest{}, fmt.Errorf("tool %q is not a catalog server (list_tools)", t)
 		}
+	}
+	permissions, err := c.permissionNeeds(in.Permissions)
+	if err != nil {
+		return "", skillManifest{}, err
+	}
+	in.Permissions = nil // as resolved: the account named, what is free left out
+	for _, n := range permissions {
+		in.Permissions = append(in.Permissions, n.Where())
 	}
 	md := writtenSkillMD(in)
 	m, err := parseSkillMD([]byte(md))
@@ -314,6 +326,9 @@ func (c *core) skillFields(m skillManifest, lang string) []cardField {
 	}
 	if u := m.Uses; len(u.Tools) > 0 {
 		fs = append(fs, cardField{Name: tr(lang, "card.skill.tools"), Value: strings.Join(u.Tools, ", ")})
+	}
+	if u := m.Uses; len(u.Permissions) > 0 {
+		fs = append(fs, cardField{Name: tr(lang, "card.skill.permissions"), Value: c.skillPermissionWords(u.Permissions, lang)})
 	}
 	if u := m.Uses; len(u.Repos) > 0 {
 		fs = append(fs, cardField{Name: tr(lang, "card.skill.repos"), Value: strings.Join(u.Repos, ", ")})

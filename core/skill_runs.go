@@ -391,6 +391,8 @@ func (c *core) startSkillRun(ctx context.Context, sk triggeredSkill, key string,
 	for _, t := range sk.Manifest.Uses.Tools {
 		r.Resources = append(r.Resources, ResourceRef{Kind: "tool", Ref: t})
 	}
+	r.approved = c.skillPermissions(sk.Name, sk.Manifest.Uses)
+	r.Resources = permittedTools(r.Resources, r.approved)
 	t, err := c.startTask(ctx, "worker", r, deviceTaskSpec{AppendSystemPrompt: skillVoice(c.userLang())})
 	if err != nil {
 		c.endRun(runID, skillRunRefused, err.Error())
@@ -430,7 +432,7 @@ func (c *core) journalEvent(id int64) (journalEvent, bool) {
 // receipt's attention list is read by code (tellRun).
 func skillVoice(lang string) string {
 	return "You run in the background, started by one of the user's skills: nobody reads this conversation. " +
-		"Follow the skill's instructions on the events below. What you would do that changes something is asked to the user on a card " +
+		"Follow the skill's instructions on the events below. What needs the user's approval, and was not given to the skill, is asked to them on a card " +
 		"by eriphe-core: do it, and the user answers there; never ask the user a question in your message.\n" +
 		"Your final message is optional: one or two sentences for the run's report, " + userLangEN(lang) + ", plain text, no link. " +
 		"Write all the user reads (notes, steps, attention) " + userLangEN(lang) + " too, whatever the language of the skill. " +
