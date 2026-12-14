@@ -254,3 +254,42 @@ func TestEventsLog(t *testing.T) {
 		t.Fatalf("kept %d, first %+v", len(l.events), l.events[0])
 	}
 }
+
+// A message that lands while the sent mail is read, at the start, is an
+// arrival: the sync that follows the reading finds it.
+func TestArrivalWhileSentIsRead(t *testing.T) {
+	e := newEnv(t, rev2)
+	var mu sync.Mutex
+	sent := 0
+	e.imap.selected = func(user, folder string) {
+		if user != "alice@example.com" || folder != "Sent" {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if sent++; sent == 2 { // the first sync's, then the reading's
+			deliver(t, e.alice, "INBOX", samMail)
+		}
+	}
+	m, err := NewMailer(e.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	arrived := make(chan Added, 10)
+	m.OnChange = func(c MailboxChange) {
+		for _, a := range c.Added {
+			arrived <- a
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	m.StartCache(ctx, testCacheOptions())
+	select {
+	case a := <-arrived:
+		if a.Subject != "Lunch" {
+			t.Errorf("arrived: %+v", a)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the message that came meanwhile is told to no one")
+	}
+}
