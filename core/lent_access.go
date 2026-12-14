@@ -454,7 +454,7 @@ func (c *core) taskAccessHandler() http.Handler {
 
 // injectAccess puts the secret of each access the request carries a
 // placeholder of in its header, or says why not. A request carrying none
-// asks for no secret and goes as it is. What it answers takes the secrets
+// asks for no secret and goes as it is if it only fetches. What it answers takes the secrets
 // out of the response's headers.
 func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.Request, uri *url.URL) (*strings.Replacer, error) {
 	var pairs []string
@@ -500,6 +500,9 @@ func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.R
 			pairs = append(pairs, encoded, original)
 		}
 		c.store.logAccess(t.ID, accessLogTool, host, name, r.Method, decideAllow, byPolicy, "", truncate(oneLine(uri.Path), 200))
+	}
+	if why := notFetching(r, uri.Path); len(pairs) == 0 && why != "" && !gitLent(t, target) { // GitHub's was decided (gitRequest, ghRequest)
+		return nil, errors.New(why)
 	}
 	return strings.NewReplacer(pairs...), nil
 }

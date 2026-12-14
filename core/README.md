@@ -1527,13 +1527,21 @@ model:
 |---|---|---|---|
 | inside | any worker, the default | its node, the graph, what it is lent | the Internet |
 | web | a research a task asked for | the Internet, the question | a node, the graph, tools, folders, skills |
-| code | a task lent a repository | its repository, the graph, what it is lent, the Internet for now | |
+| code | a task lent a repository | its repository, the graph, what it is lent, downloads from known sources | the rest of the Internet |
 
 - **Inside**, the egress rule is `closed` (`deviceEgress`, device/README.md, Egress): its model's
-  provider (`providerKind.Hosts`), its model server, its accesses. The harness's own `WebFetch` and
+  provider (`providerKind.Hosts`), its model server, its accesses. Claude Code's calls to Anthropic are
+  read by the device's relay (`GuardedAPI`): the task's own key only, and nothing that has the provider
+  go on the Internet. The harness's own `WebFetch` and
   `WebSearch`, which may run at the provider, are refused by the policy; Codex's search is turned off
   by the device. Catalog tools are as the grid says: they run elsewhere. An agent whose provider's
   hosts are not known (an ACP agent's own) keeps the Internet, as a task with no node does.
+- **Code** is closed too, and downloads from known sources (`code_sources.go`): registries, GitHub's
+  files, Debian's mirrors. Fetches only (device/README.md). Java's repositories are reached unread:
+  Java would refuse the relay's certificate, and nothing is published there. Another host is asked with
+  `ask_source`, a card (« télécharger depuis … »): the yes is the task's until it ends. On the path of an
+  access, GitHub's included, a request without the task's placeholder goes only if it fetches
+  (`notFetching`): a token a trap brings publishes nothing.
 - **`web_research`** (a tool of `eriphe-nodes`) asks the web: a question of 1,000 characters at most.
   A task of its own searches, told its question and nothing else; its last message is its report,
   given to the asker and kept in the asker's node's trace (which it marks external), and it is closed.
@@ -1543,10 +1551,10 @@ model:
   the research's end is its next turn.
 - **An address in a question** goes to whoever wrote it, with what it carries: it must be in a message
   of the user's or in a research's report, else a card asks the user, whose yes is good for once.
-- **What is left**: a question can carry words out, and an agent can be told something false. And the
-  model's provider stays reachable, with the model's key in the container: a command the task runs can
-  call the provider's API itself, with its server-side web tools or another account's key, which the
-  policy does not see. Only ending that TLS session at the relay, as for an access, would close it.
+- **What is left**: a question can carry words out, and an agent can be told something false. A
+  package's name can carry a word too. With another agent than Claude Code, the model's provider is
+  reached unread: a command the task runs can call its API itself, with its web tools or another
+  account's key.
   A bare domain name is not taken for an address. An eriphe-device from before `closed` ignores it.
 
 ## Telling a task at work (`task_tell.go`)

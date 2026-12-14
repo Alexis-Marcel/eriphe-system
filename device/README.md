@@ -439,12 +439,27 @@ otherwise). The relay:
   (checked again on the socket). Another port of the same machine, or another machine of the LAN,
   is refused as before;
 - holds a task whose rule is `closed` to no Internet: it reaches the rule's `hosts`, exactly, on 443
-  only (its model's provider), its `endpoints`, its accesses and the device. Anything else is refused
-  before its name is looked up. eriphe-core decides which tasks (core/README.md, Walls between
-  tasks);
+  only, its `endpoints`, its accesses, the device, and what the relay reads (`egress_guard.go`, below).
+  Anything else is refused before its name is looked up. eriphe-core decides which tasks
+  (core/README.md, Walls between tasks);
 - lets a task reach the device's own listener through it (for a client that ignores `NO_PROXY`);
 - logs the first connection of a task to each host, allowed or refused:
   `task t-1: egress to github.com`.
+
+**What the relay reads** (`egress_guard.go`). For a `closed` task it ends two kinds of TLS sessions
+with the task's own authority, as for an access, and goes on to the service itself:
+
+- **`sources`**, where packages and code are downloaded from (a host, or a host and the start of a
+  path), over HTTPS or plain HTTP. Only fetches go: `GET` and `HEAD` without a body, their
+  `Authorization` and cookies removed, and git's `git-upload-pack`. Git LFS stores a pushed file at
+  GitHub's storage only under a signature that holds the file's hash. A source the user gives while
+  the task runs is taken with the next assignments.
+- **`model`**, the provider of its model when the relay knows its API (`anthropic`: `host`, `api`,
+  `key_env`). Every request must hold the task's own key and no other. A `POST` goes only to
+  `/v1/messages` and its `count_tokens`, and not when it asks the provider to go on the Internet: its
+  web tools, an MCP server, an image or a document given by its address. A body the relay cannot
+  read (not JSON, an unknown encoding) is refused. `ERIPHE_LIVE_CLAUDE=1 go test -run
+  TestClaudeGuardLive` runs the real Claude Code through it, against a fake provider.
 
 What honors the variables (checked through the relay): curl, git, npm, Node's `fetch` (with
 `NODE_USE_ENV_PROXY`), Claude Code, Codex, OpenCode (Bun), apt (Debian's mirrors over plain HTTP,

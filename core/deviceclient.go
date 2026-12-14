@@ -176,6 +176,20 @@ type deviceEgress struct {
 	// An older device ignores it, and leaves the task its way out.
 	Closed bool     `json:"closed,omitempty"`
 	Hosts  []string `json:"hosts,omitempty"`
+	// Sources are where a closed task downloads from, and nothing more: a
+	// host, or a host and the start of a path (task_sources.go). Model is its
+	// model's provider, whose calls the relay reads.
+	Sources []string           `json:"sources,omitempty"`
+	Model   *deviceEgressModel `json:"model,omitempty"`
+}
+
+// deviceEgressModel is the provider of a closed task's model, for an API the
+// relay reads (device/egress_guard.go): only the task's own key goes there,
+// and nothing that has the provider go on the Internet for it.
+type deviceEgressModel struct {
+	Host   string `json:"host"`
+	API    string `json:"api"`
+	KeyEnv string `json:"key_env"`
 }
 
 // defaultEgress is the public Internet: the rule of a task with no wall.

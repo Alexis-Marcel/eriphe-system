@@ -109,15 +109,15 @@ func gitLent(t *TaskRow, target string) bool {
 
 // gitRequest decides a request to github.com and puts the token in. It tells
 // what takes the token out of the answer's headers, and false when it has
-// answered itself. A request that carries no placeholder asks for no token
-// and goes as it is.
+// answered itself. A request that carries no placeholder asks for no token:
+// it goes as it is if it only fetches (fetchOnly).
 func (c *core) gitRequest(w http.ResponseWriter, t *TaskRow, r *http.Request, uri *url.URL) (*strings.Replacer, bool) {
 	none := strings.NewReplacer()
 	call := readGitCall(r.Method, uri)
 	value := r.Header.Get("Authorization")
 	placeholder := gitPlaceholder(t.ID)
 	if _, carried := swapPlaceholder(value, placeholder, ""); !carried || call.repo == "" {
-		return none, true
+		return none, fetchOnly(w, r, uri)
 	}
 	refuse := func(why string) {
 		line := truncate(oneLine(why), 300)
@@ -177,6 +177,23 @@ func (c *core) gitRequest(w http.ResponseWriter, t *TaskRow, r *http.Request, ur
 	}
 	c.store.logAccess(t.ID, gitLogTool, "github.com", call.repo, call.access, decideAllow, byPolicy, m.Source, d.Reason)
 	return putGitHubToken(r, placeholder, m.Password), true
+}
+
+// fetchOnly lets a request with no placeholder go if it sends nothing: with
+// a token a trap gave the task, it would publish what the task read. Git
+// asks once without a credential: it is told to bring its own.
+func fetchOnly(w http.ResponseWriter, r *http.Request, uri *url.URL) bool {
+	why := notFetching(r, uri.Path) // task_sources.go
+	if why == "" {
+		return true
+	}
+	status := http.StatusForbidden
+	if r.Header.Get("Authorization") == "" {
+		w.Header().Set("WWW-Authenticate", `Basic realm="GitHub"`)
+		status = http.StatusUnauthorized
+	}
+	http.Error(w, why, status)
+	return false
 }
 
 // mayWrite: one of the repository's write cases goes for this task.
@@ -265,7 +282,7 @@ func (c *core) ghRequest(w http.ResponseWriter, t *TaskRow, r *http.Request, uri
 	none := strings.NewReplacer()
 	placeholder := gitPlaceholder(t.ID)
 	if _, carried := swapPlaceholder(r.Header.Get("Authorization"), placeholder, ""); !carried {
-		return none, true
+		return none, fetchOnly(w, r, uri)
 	}
 	refuse := func(status int, repo, why string) (*strings.Replacer, bool) {
 		line := truncate(oneLine(why), 300)

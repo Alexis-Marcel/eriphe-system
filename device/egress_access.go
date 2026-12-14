@@ -75,12 +75,12 @@ const accessBundleScript = `if [ -n "$ERIPHE_ACCESS_CA" ]; then
 fi`
 
 // accessCAVars are the variables programs read their authorities from.
-var accessCAVars = []string{"SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT"}
+var accessCAVars = []string{"SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT", "CARGO_HTTP_CAINFO"}
 
 // accessEnv is what a task's accesses put in its environment: the
 // placeholders, and where its programs find the bundle.
 func accessEnv(t *Task) map[string]string {
-	if len(t.Spec.Accesses) == 0 {
+	if !t.Spec.needsAuthority() {
 		return nil
 	}
 	env := map[string]string{"ERIPHE_ACCESS_CA": runPath(accessCAFile)}
@@ -186,7 +186,7 @@ func (t *Task) authority() (*taskCA, error) {
 
 // withAccessCA adds the task's authority's certificate to its run files.
 func withAccessCA(t *Task, files map[string][]byte) (map[string][]byte, error) {
-	if len(t.Spec.Accesses) == 0 {
+	if !t.Spec.needsAuthority() {
 		return files, nil
 	}
 	ca, err := t.authority()
@@ -216,9 +216,9 @@ func (t *egressTask) isAccess(target string) bool {
 	return slices.Contains(t.accessHosts, target)
 }
 
-// intercept ends the task's TLS session to one of its accesses' hosts, and
-// serves what comes through it with p.access.
-func (p *egressProxy) intercept(w http.ResponseWriter, t *egressTask, target string) {
+// intercept ends the task's TLS session to a host the relay reads, and has
+// serve answer what comes through it.
+func (p *egressProxy) intercept(w http.ResponseWriter, t *egressTask, target string, serve http.HandlerFunc) {
 	host, _, _ := net.SplitHostPort(target)
 	hj, ok := w.(http.Hijacker)
 	if !ok {
@@ -243,10 +243,7 @@ func (p *egressProxy) intercept(w http.ResponseWriter, t *egressTask, target str
 	})
 	one := newOneConn(session)
 	srv := &http.Server{
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := context.WithValue(r.Context(), accessTaskKey{}, accessCall{t.id, target})
-			p.access.ServeHTTP(w, r.WithContext(ctx))
-		}),
+		Handler:           serve,
 		ReadHeaderTimeout: time.Minute,
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          log.New(io.Discard, "", 0), // a client that refuses the certificate is no news

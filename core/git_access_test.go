@@ -543,3 +543,24 @@ func TestGhRepoOf(t *testing.T) {
 }
 
 // A token that writes holds only what may be written; one owner per token.
+
+// The path to GitHub is no way out for a token that is not the task's: a
+// request without the placeholder fetches, or does not go.
+func TestGitWithoutPlaceholderFetchesOnly(t *testing.T) {
+	c, task, _ := gitCore(t, true, lentRepo)
+	for _, x := range []struct {
+		method, host, target, auth string
+		code                       int
+	}{
+		{"GET", gitTarget, "/other/public.git/info/refs?service=git-upload-pack", "", 200},
+		{"POST", gitTarget, "/other/public.git/git-upload-pack", "", 200},
+		{"POST", gitTarget, "/evil/drop.git/git-receive-pack", "Basic dGhlaXJzOnRva2Vu", 403},
+		{"POST", ghTarget, "/gists", "Bearer theirs", 403},
+		{"POST", gitTarget, "/owner/repo.git/info/lfs/objects/batch", "", 401}, // git-lfs then brings its credential
+	} {
+		rec := viaRelayBody(c, "nas", task.ID, x.method, x.target, x.auth, "body", map[string]string{accessHostHeader: x.host})
+		if rec.Code != x.code {
+			t.Errorf("%s %s%s: %d, want %d", x.method, x.host, x.target, rec.Code, x.code)
+		}
+	}
+}

@@ -61,7 +61,7 @@ func stopping(c *core, id string) bool {
 }
 
 // A task has no Internet, but its model's provider; one lent a repository
-// keeps it; a research has it, and nothing of the user's.
+// downloads from known sources; a research has it, and nothing of the user's.
 func TestTaskWalls(t *testing.T) {
 	c := nodeCore(t)
 	task, node := startInNode(t, c, runRequest{Title: "Voyage", Prompt: "Prépare le voyage secret."})
@@ -69,7 +69,8 @@ func TestTaskWalls(t *testing.T) {
 	got := assignedTo(t, c.core)
 
 	in := got[task.ID].Spec
-	if in.Egress == nil || !in.Egress.Closed || !slices.Equal(in.Egress.Hosts, []string{"api.anthropic.com"}) {
+	if in.Egress == nil || !in.Egress.Closed || len(in.Egress.Hosts)+len(in.Egress.Sources) > 0 ||
+		in.Egress.Model == nil || *in.Egress.Model != (deviceEgressModel{"api.anthropic.com", apiAnthropic, "CLAUDE_CODE_OAUTH_TOKEN"}) {
 		t.Errorf("a task's egress: %+v", in.Egress)
 	}
 	if !strings.Contains(in.AppendSystemPrompt, "no Internet") {
@@ -90,8 +91,8 @@ func TestTaskWalls(t *testing.T) {
 	}
 
 	code := &TaskRow{ID: task.ID, Kind: "worker", Agent: task.Agent, Resources: []ResourceRef{{Kind: resRepo, Ref: "owner/repo"}}}
-	if w := c.taskWall(code); w != wallCode || c.taskEgress(code).Closed {
-		t.Errorf("a task lent a repository: %s", w)
+	if e := c.taskEgress(code); c.taskWall(code) != wallCode || !e.Closed || e.Model == nil || !slices.Contains(e.Sources, "registry.npmjs.org") {
+		t.Errorf("a task lent a repository: %+v", e)
 	}
 }
 
@@ -255,5 +256,54 @@ func TestWebResearchToldAtTurnEnd(t *testing.T) {
 	inbox, _ := c.store.inbox(task.ID)
 	if raw, _ := json.Marshal(inbox); !strings.Contains(string(raw), id) {
 		t.Fatalf("not told at its turn's end: %s", raw)
+	}
+}
+
+// A source the user gives is the task's until it ends, and no other's; a
+// task with no repository downloads nothing.
+func TestAskSource(t *testing.T) {
+	c := nodeCore(t)
+	plain, _ := startInNode(t, c, runRequest{Title: "Voyage", Prompt: "Prépare."})
+	if _, err := c.askSource(plain.ID, askSourceIn{Host: "files.example.org"}); err == nil {
+		t.Error("a task with no repository asks for a source")
+	}
+	task, _ := startInNode(t, c, runRequest{Title: "Menu", Prompt: "Corrige."})
+	c.store.db.Exec(`UPDATE tasks SET resources = ? WHERE id = ?`, `[{"kind":"repo","ref":"https://git.example.org/o/r"}]`, task.ID)
+	sources := func() []string {
+		tk, err := c.store.task(task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.taskEgress(tk).Sources
+	}
+	if !slices.Contains(sources(), "git.example.org") {
+		t.Error("its repository's host is not a source")
+	}
+	for _, bad := range []string{"", "localhost", "192.0.2.1", "a b.example.org", "*.example.org"} {
+		if _, err := callNodes(t, c.core, task.ID, "ask_source", map[string]any{"host": bad}); err == "" {
+			t.Errorf("%q asked", bad)
+		}
+	}
+	for _, h := range []string{"https://Files.example.org/a.zip", "files.example.org"} {
+		if out := mustNodes(t, c.core, task.ID, "ask_source", map[string]any{"host": h}); out["state"] != "asked" {
+			t.Errorf("%s: %v", h, out)
+		}
+	}
+	ids := c.proposedAccess()
+	if len(ids) != 1 || slices.Contains(sources(), "files.example.org") {
+		t.Fatalf("%d cards, want one; sources %v", len(ids), sources())
+	}
+	a, _ := c.accessAskOf(ids[0])
+	if text := c.accessText(a, "fr"); !strings.Contains(text, "télécharger depuis files.example.org") {
+		t.Errorf("its card: %s", text)
+	}
+	if err := c.decideAccess(context.Background(), ids[0], true); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(sources(), "files.example.org") {
+		t.Error("the yes gives nothing")
+	}
+	if out := mustNodes(t, c.core, task.ID, "ask_source", map[string]any{"host": "files.example.org"}); out["state"] != "allowed" {
+		t.Errorf("asked again: %v", out)
 	}
 }

@@ -20,6 +20,7 @@ import (
 var providerData = []string{
 	"signin_providers.go", "tool_cards.go", "presets.go", "presets_online.go", "web_gallery.go",
 	"agents_kinds.go", "providers_check.go", "policy.go",
+	"code_sources.go", // where code is downloaded from
 }
 
 // providerName is what the guard looks for: Google's products by name. A

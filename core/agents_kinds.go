@@ -60,6 +60,8 @@ type agentPreset struct {
 	Default bool   // the agent to use by default, when there is none yet
 }
 
+const apiAnthropic = "anthropic"
+
 type providerKind struct {
 	ID       string
 	Billing  string
@@ -88,6 +90,8 @@ type providerKind struct {
 	// Hosts are where its models answer, all a task without the Internet
 	// reaches (task_wall.go).
 	Hosts []string
+	// API is the one they speak, when the device's relay reads it.
+	API string
 }
 
 // Runtime is the runtime its agents run unless told otherwise.
@@ -126,7 +130,7 @@ var claudePresets = []agentPreset{
 // providerKinds in the order the workspace offers them: subscriptions
 // first, then pay-per-use keys.
 var providerKinds = []providerKind{
-	{ID: "claude-subscription", Hosts: []string{"api.anthropic.com"}, Billing: billSubscription, Name: "claude", Runtimes: []string{"claude-code"},
+	{ID: "claude-subscription", API: apiAnthropic, Hosts: []string{"api.anthropic.com"}, Billing: billSubscription, Name: "claude", Runtimes: []string{"claude-code"},
 		Env: "CLAUDE_CODE_OAUTH_TOKEN", Prefix: "sk-ant-oat", MinLen: 40, Untested: "ptest.subscription", Unlisted: claudeCaps,
 		Models: map[string][]modelChoice{"claude-code": claudeModels}, Presets: claudePresets},
 	{ID: "chatgpt-subscription", Hosts: []string{"chatgpt.com", "api.openai.com"}, Billing: billSubscription, Name: "chatgpt", Runtimes: []string{"codex"},
@@ -147,7 +151,7 @@ var providerKinds = []providerKind{
 		Presets: []agentPreset{
 			{"mistral", "mistral-medium-3.5", "preset.agent.mistralvibe", true},
 		}},
-	{ID: "anthropic-api", Hosts: []string{"api.anthropic.com"}, Billing: billUsage, Name: "anthropic", Runtimes: []string{"claude-code", "opencode"},
+	{ID: "anthropic-api", API: apiAnthropic, Hosts: []string{"api.anthropic.com"}, Billing: billUsage, Name: "anthropic", Runtimes: []string{"claude-code", "opencode"},
 		Env: "ANTHROPIC_API_KEY", ModelNS: "anthropic", Prefix: "sk-ant-api", Unlisted: claudeCaps,
 		Models: map[string][]modelChoice{"claude-code": claudeModels, "opencode": {
 			{"anthropic/claude-opus-5-5", "Claude Opus 5.5", "model.opus", claudeCaps},

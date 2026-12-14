@@ -141,6 +141,7 @@ type Task struct {
 	drafting bool   // a report of the draft is on its way
 
 	inbox     []inboxItem // from the last assignment
+	sources   []string    // its egress rule's, from the last assignment (egress_guard.go)
 	delivery  sync.Mutex  // one delivery at a time
 	delivered int         // inbox items handled, up to this seq
 	reported  struct {
