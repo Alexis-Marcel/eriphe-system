@@ -77,6 +77,20 @@ func TestGraphMapCapped(t *testing.T) {
 	}
 }
 
+// With long, a long list is folded only when it does not fit.
+func TestGraphMapLongLists(t *testing.T) {
+	c := graphCore(t)
+	shopGraph(t, c)
+	m, _ := c.graphMap(mapOf{most: mapMax, long: true})
+	if n := strings.Count(m, "« Panne"); n != mapLeaves+3 {
+		t.Errorf("%d outages with room for all:\n%s", n, m)
+	}
+	m, _ = c.graphMap(mapOf{most: 600, long: true})
+	if strings.Contains(m, "« Panne") || !strings.Contains(m, "« Prod » (15)") {
+		t.Errorf("no room for the outages:\n%s", m)
+	}
+}
+
 // node_find with a branch and nothing to look for in it gives its map,
 // its leaves listed.
 func TestNodeFindUnderGivesTheMap(t *testing.T) {

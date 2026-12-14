@@ -1189,7 +1189,7 @@ what happened in it ([Node store](#node-store-nodestore-nodesgo)).
 - **The map** (`node_map.go`, #892): the graph's nodes as a tree, a line each (id, title, how many
   nodes are below, description), so that an agent sees what exists, at rest too, before it looks
   for anything. Code writes it from the index each time it is given; nobody keeps it. A list is shown whole or
-  not at all, the widest branches first, and more than 12 leaves are a count (a service's outages).
+  not at all, the widest branches first, and more than 12 leaves are a count (a service's outages; in the brain's, only when they do not fit).
   A fresh session of the brain gets the first two levels of the whole graph, in an eighth of its
   pack at most; a task the domain it works in ([its surroundings](#a-tasks-node-task_nodego-task_nodesgo));
   `node_find` with `under` alone any branch, 5,000 characters at most.

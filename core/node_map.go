@@ -26,6 +26,9 @@ const (
 	mapMax = 5000
 	// mapBrainDepth is how many levels the brain's has.
 	mapBrainDepth = 2
+	// mapBrainDescription is the most runes of a description there: more
+	// nodes, each said shorter.
+	mapBrainDescription = 60
 	// mapLeaves is the most leaves of a node a map lists: past it (the
 	// outages of a service, the recipes of a book) they are a count.
 	mapLeaves         = 12
@@ -38,6 +41,8 @@ type mapOf struct {
 	root  string          // the branch's node; "" for the whole graph
 	depth int             // how many levels below the root, 0 for all
 	most  int             // runes
+	short int             // runes of a description, mapDescriptionMax for 0
+	long  bool            // a long list is folded only when it does not fit
 	whole bool            // its first list is never folded, only cut where the room ends
 	first []string        // nodes whose children are shown before any others'
 	given map[string]bool // nodes the reader was given already: no description
@@ -103,7 +108,7 @@ func (c *core) graphMap(m mapOf) (text string, shown []string) {
 			s += fmt.Sprintf(" (%d)", below[id])
 		}
 		if d := packQuote(oneLine(x.Description)); d != "" && !m.given[id] {
-			s += " — " + truncate(d, mapDescriptionMax)
+			s += " — " + truncate(d, cmp.Or(m.short, mapDescriptionMax))
 		}
 		return s + "\n"
 	}
@@ -124,20 +129,25 @@ func (c *core) graphMap(m mapOf) (text string, shown []string) {
 		if _, done := lists[id]; done || !ok || len(kids[id]) == 0 || (m.depth > 0 && at >= m.depth) {
 			return
 		}
-		l := list{ids: kids[id]}
+		sizeOf := func(l list) int {
+			n := 0
+			for _, k := range l.ids {
+				n += runeLen(line(k, at))
+			}
+			if l.rest > 0 {
+				n += runeLen(more(at, l.rest))
+			}
+			return n
+		}
+		l := list{ids: slices.Clone(kids[id])}
+		size := sizeOf(l)
 		branches := slices.DeleteFunc(slices.Clone(l.ids), func(k string) bool { return below[k] == 0 })
-		if leaves := len(l.ids) - len(branches); leaves > mapLeaves && !(m.whole && id == m.root) {
+		if leaves := len(l.ids) - len(branches); leaves > mapLeaves && !(m.whole && id == m.root) && !(m.long && size <= left) {
+			if len(branches) == 0 {
+				return // its count says it
+			}
 			l = list{ids: branches, rest: leaves}
-		}
-		if len(l.ids) == 0 {
-			return // its count says it
-		}
-		size := 0
-		for _, k := range l.ids {
-			size += runeLen(line(k, at))
-		}
-		if l.rest > 0 {
-			size += runeLen(more(at, l.rest))
+			size = sizeOf(l)
 		}
 		for m.whole && id == m.root && size > left && len(l.ids) > 0 {
 			last := l.ids[len(l.ids)-1]

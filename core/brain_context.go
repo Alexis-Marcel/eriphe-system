@@ -237,7 +237,7 @@ func (c *core) contextPack() (string, contextPackStats) {
 	// What exists, at rest too: the top of the graph, in room of its own.
 	room = min(total/8, mapMax+200)
 	p.left += room
-	if m, _ := c.graphMap(mapOf{depth: mapBrainDepth, most: room - 200, whole: true}); m != "" {
+	if m, _ := c.graphMap(mapOf{depth: mapBrainDepth, most: room - 200, whole: true, long: true, short: mapBrainDescription}); m != "" {
 		p.section("map", "La carte de son graphe, les premiers niveaux ((n) : combien de nœuds dessous ; node_find avec under déplie une branche) :", strings.Split(m, "\n"), room)
 	}
 
