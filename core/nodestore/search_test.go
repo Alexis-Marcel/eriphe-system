@@ -216,3 +216,104 @@ func TestAnchoredLinks(t *testing.T) {
 		t.Errorf("waiting link not resolved: %v", sum.Links)
 	}
 }
+
+// The node whose title is the words asked comes first, whatever others
+// hold them more often; case, accents and spaces aside.
+func TestFindExactTitleFirst(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.open(t)
+	defer s.Close()
+	plan := mustCreate(t, s, New{Title: "Plan", Body: "Rien encore."})
+	mustCreate(t, s, New{Title: "Plan du voyage", Description: "Le plan, jour par jour.", Body: "## Plan A\nUn plan.\n\n## Plan B\nUn autre plan, plan de secours.\n"})
+	day := mustCreate(t, s, New{Title: "Ma journée", Body: "Vide."})
+	mustCreate(t, s, New{Title: "Une journée type", Description: "La journée.", Body: "## Journée\nMa journée, ta journée.\n"})
+	for q, want := range map[string]string{"plan": plan.Node.Meta.ID, " MA  journee": day.Node.Meta.ID} {
+		if got, err := s.Find(q, false, 0); err != nil || len(got) != 2 || got[0].ID != want {
+			t.Errorf("find %q: %+v, %v", q, got, err)
+		}
+	}
+}
+
+// Small words say nothing of what is looked for, unless there is no other.
+func TestFindSmallWords(t *testing.T) {
+	for q, want := range map[string]string{
+		"qui répare les vélos":      `"répare"* OR "vélos"*`,
+		"how are the bikes stored?": `"bikes"* OR "stored"*`,
+		"IA":                        `"ia"`,
+		"qui est":                   `"qui" OR "est"`,
+		"":                          "",
+	} {
+		if got := ftsQuery(q); got != want {
+			t.Errorf("%q: %s, want %s", q, got, want)
+		}
+	}
+}
+
+// Under a node: only those below it, however deep, never itself.
+func TestFindUnder(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.open(t)
+	defer s.Close()
+	house := mustCreate(t, s, New{Title: "Maison peinture"}).Node.Meta.ID
+	works := mustCreate(t, s, New{Title: "Travaux", Parent: house}).Node.Meta.ID
+	deep := mustCreate(t, s, New{Title: "Peinture du salon", Parent: works}).Node.Meta.ID
+	mustCreate(t, s, New{Title: "Peinture à l'huile"})
+	if got, err := s.Select(Query{Words: "peinture", Under: house}); err != nil || len(got) != 1 || got[0].ID != deep {
+		t.Errorf("under: %+v, %v", got, err)
+	}
+	if got, err := s.Select(Query{Under: house}); err != nil || len(got) != 2 {
+		t.Errorf("under, no words: %+v, %v", got, err)
+	}
+}
+
+// Questions asked without knowing the titles, on a graph of a made-up
+// shop: the node that answers is among the first five. When words no
+// longer do it, this is where it shows.
+func TestFindAnswersQuestions(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.open(t)
+	defer s.Close()
+	for _, n := range []New{
+		{Title: "Boutique", Description: "Le domaine de la boutique de vélos : produit, équipe, code, infra.", Body: "- [[Code]]\n- [[Infra]]\n- [[Équipe]]\n"},
+		{Title: "Code", Description: "Les dépôts et leurs conventions, les erreurs.", Body: "## Conventions\nUne branche par sujet.\n\n## Erreurs\nElles arrivent dans Sentry.\n"},
+		{Title: "Infra", Description: "Où et comment tourne la boutique.", Body: "Trois serveurs, un cluster Kubernetes."},
+		{Title: "Livraison", Description: "De la branche à la prod : images, promotion, retour arrière.", Body: "## Déploiement\nLa mise en prod passe par une PR de promotion.\n\n## Secrets\nDans un gestionnaire de secrets.\n"},
+		{Title: "Observabilité", Description: "Logs, métriques, alertes et sondes.", Body: "## Logs\nLoki garde les logs de chaque service 30 jours.\n\n## Alertes\nUne sonde en panne alerte.\n"},
+		{Title: "Accès", Description: "Qui entre où : SSH, kubectl, consoles.", Body: "## kubectl\nLe cluster Kubernetes s'ouvre avec le compte de l'entreprise.\n\n## SSH\nUne clé par personne.\n"},
+		{Title: "Entrée réseau", Description: "DNS, répartiteur de charge, certificats.", Body: "## Certificats\nRenouvelés par DNS ; un certificat HTTPS expiré se voit aux sondes.\n"},
+		{Title: "Base de données", Description: "Postgres, ses sauvegardes et ses comptes.", Body: "## Sauvegardes\nChaque nuit.\n\n## Comptes\nUn mot de passe par service.\n"},
+		{Title: "Paiements", Description: "Le service d'encaissement : cartes, remboursements, factures.", Body: "Un remboursement part sous 5 jours."},
+		{Title: "Notifications", Description: "E-mails et push sur le téléphone.", Body: "Les modèles sont dans le dépôt."},
+		{Title: "Application mobile", Description: "L'app des clients, iOS et Android.", Body: "Publiée sur les deux stores."},
+		{Title: "Équipe", Description: "Les personnes et leurs rôles.", Body: "## Fondateurs\nSam et Lina.\n\n## Développeurs\nNoa.\n"},
+		{Title: "Marché", Description: "Les clients, la concurrence, les prix.", Body: "Une centaine de clients."},
+		{Title: "Panne du 3", Description: "Coupure brève des sondes.", Body: "Le site est tombé 4 minutes, cause : le répartiteur. Pour qui, pour quoi : les clients, les sondes, les pages.\n"},
+		{Title: "Panne du 9", Description: "Coupure brève des paiements.", Body: "Les paiements sont tombés 2 minutes. Qui a été touché, comment, pour combien : les clients du soir.\n"},
+		{Title: "Ma cuisine", Description: "Les recettes et les courses.", Body: "Comment faire une tarte pour les invités qui sont là."},
+	} {
+		mustCreate(t, s, n)
+	}
+	for q, want := range map[string]string{
+		"comment faire un déploiement en prod":          "Livraison",
+		"où sont les logs d'un service":                 "Observabilité",
+		"comment accéder au cluster kubernetes":         "Accès",
+		"mot de passe de la base postgres":              "Base de données",
+		"rembourser une carte":                          "Paiements",
+		"certificat https expiré":                       "Entrée réseau",
+		"qui sont les fondateurs":                       "Équipe",
+		"push sur le téléphone":                         "Notifications",
+		"publier l'app sur les stores":                  "Application mobile",
+		"combien de clients avons-nous":                 "Marché",
+		"où arrivent les erreurs sentry":                "Code",
+		"which alerts fire when the site is down sonde": "Observabilité",
+	} {
+		got, err := s.Find(q, false, 5)
+		if err != nil || !slices.ContainsFunc(got, func(f Found) bool { return f.Title == want }) {
+			var titles []string
+			for _, f := range got {
+				titles = append(titles, f.Title)
+			}
+			t.Errorf("%q gives %q, not %q (%v)", q, titles, want, err)
+		}
+	}
+}

@@ -405,19 +405,40 @@ func indexPassages(tx querier, id string, ps []passage.Passage) error {
 // or more, each a prefix (the shorter ones only when there is no other),
 // any of them enough: a word the node does not hold (« journée agenda
 // aujourd'hui » for « Ma journée ») never hides it, and the ranking puts
-// the nodes that hold the most words first. FTS syntax in the input is not
+// the nodes that hold the most words first. Small words (smallWords) are
+// left out, unless there is no other. FTS syntax in the input is not
 // honoured.
 func ftsQuery(q string) string {
-	var long, short []string
+	var long, small, short []string
 	for _, w := range strings.FieldsFunc(strings.ToLower(q), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if utf8.RuneCountInString(w) >= 3 {
+		switch {
+		case smallWords[w]:
+			small = append(small, `"`+w+`"`)
+		case utf8.RuneCountInString(w) >= 3:
 			long = append(long, `"`+w+`"*`)
-		} else {
+		default:
 			short = append(short, `"`+w+`"`)
 		}
 	}
 	if len(long) == 0 {
 		long = short
 	}
+	if len(long) == 0 {
+		long = small
+	}
 	return strings.Join(long, " OR ")
 }
+
+// smallWords are words of a question that say nothing of what it is about,
+// in French and in English: nearly every node holds some.
+var smallWords = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`les des une aux est sont ont qui que quoi quel quelle quels quelles dont
+		pour par dans sur sous avec sans chez vers entre comment pourquoi quand combien
+		mes tes ses nos vos leur leurs mon ton son notre votre cette ces cet elle elles ils nous vous
+		the and for are was were what which who whom how why when where with from into about this that these those
+		his her its our your their`) {
+		m[w] = true
+	}
+	return m
+}()

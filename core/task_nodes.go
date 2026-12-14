@@ -166,7 +166,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 		func(ctx context.Context, in nodeReadIn) (map[string]any, error) {
 			return c.taskNodeRead(w, in)
 		})
-	tool(s, "node_find", "Find nodes of the graph by words of their title, description, tags or content, and/or by tags and properties (where), sorted, with the properties asked as columns; with neither words nor filters, those running or waiting, then the last changed, the nodes that carry a file left out (words, tags or properties find them); with archived, the archived ones too. Each gives its id, status (running, waits, done, idle), parent and when it changed: node_read reads it; found by words, its rank and its best passages (3 at most), each with its anchor (node_read reads there with at) and an excerpt, the words found in **.",
+	tool(s, "node_find", "Find nodes of the graph by words of their title, description, tags or content, and/or by tags and properties (where), sorted, with the properties asked as columns; with neither words nor filters, those running or waiting, then the last changed, the nodes that carry a file left out (words, tags or properties find them); with under, only the nodes below that one; with archived, the archived ones too. Each gives its id, status (running, waits, done, idle), parent, path (the titles above it) and when it changed: node_read reads it; found by words, the node whose title is these words first, then the best, its rank and its best passage (3 when few nodes are found), with its anchor (node_read reads there with at) and an excerpt, the words found in **.",
 		func(ctx context.Context, in nodeFindIn) (map[string]any, error) {
 			return c.nodeFindFor(in)
 		})

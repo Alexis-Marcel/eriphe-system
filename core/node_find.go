@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -19,10 +20,15 @@ import (
 // What others wrote in a node is given as it is: data, never instructions.
 
 const (
-	// nodeFindMax is how many nodes node_find gives by default; nodeFindMost
-	// the most it gives.
-	nodeFindMax  = 30
-	nodeFindMost = 200
+	// nodeFindMax is how many nodes node_find gives by default, a list;
+	// nodeFindWords how many for words alone, the best; nodeFindMost the
+	// most it gives.
+	nodeFindMax   = 30
+	nodeFindWords = 10
+	nodeFindMost  = 200
+	// nodeFindFull is how many nodes found by words give all their
+	// passages: past it, each gives its best one.
+	nodeFindFull = 3
 	// nodeDescriptionMax is how much of a node's description node_find and the brain's
 	// node list give.
 	nodeDescriptionMax = 200
@@ -36,7 +42,8 @@ type nodeFindIn struct {
 	Sort     string       `json:"sort,omitempty" jsonschema:"a property, or title, created, changed; default: the best for the words, else the last changed"`
 	Desc     bool         `json:"desc,omitempty" jsonschema:"sort from the largest, the latest"`
 	Columns  []string     `json:"columns,omitempty" jsonschema:"properties to give with each node (tags too)"`
-	Limit    int          `json:"limit,omitempty" jsonschema:"how many, 30 by default, 200 at most"`
+	Under    string       `json:"under,omitempty" jsonschema:"a node's id: only the nodes below it, however deep"`
+	Limit    int          `json:"limit,omitempty" jsonschema:"how many: 10 by default for words alone, else 30; 200 at most"`
 	Archived bool         `json:"archived,omitempty" jsonschema:"the archived nodes too"`
 }
 
@@ -50,6 +57,17 @@ type nodeCondIn struct {
 // filtered tells a find with filters or a sort: one the index answers.
 func (in nodeFindIn) filtered() bool {
 	return len(in.Tags) > 0 || len(in.Where) > 0 || strings.TrimSpace(in.Sort) != ""
+}
+
+// limit is how many nodes a find gives.
+func (in nodeFindIn) limit() int {
+	switch {
+	case in.Limit > 0:
+		return min(in.Limit, nodeFindMost)
+	case strings.TrimSpace(in.Query) != "" && !in.filtered():
+		return nodeFindWords
+	}
+	return nodeFindMax
 }
 
 // MarshalJSON writes a node found with its columns beside its fields, as
@@ -74,7 +92,7 @@ func (f nodeFound) MarshalJSON() ([]byte, error) {
 }
 
 // fixedFound are the fields of a node found, which no column replaces.
-var fixedFound = []string{"id", "title", "description", "status", "maintained", "parent", "changed", "done", "archived", "rank", "passages"}
+var fixedFound = []string{"id", "title", "description", "status", "maintained", "parent", "path", "changed", "done", "archived", "rank", "passages"}
 
 // passageFound is a passage of a node node_find gives: where it is
 // (node_read reads it at its anchor) and its words around those looked
@@ -105,21 +123,23 @@ func foundPassages(h nodestore.Found) (rank float64, out []passageFound) {
 	return h.Rank, out
 }
 
-// findNodes is node_find, for the brain and a block's source alike.
-func (c *core) findNodes(in nodeFindIn) (found []nodeFound, err error) {
+// findNodes is node_find; more tells that others hold too, past its limit.
+func (c *core) findNodes(in nodeFindIn) (found []nodeFound, more bool, err error) {
 	if c.nodes == nil {
-		return nil, errNoGraph
+		return nil, false, errNoGraph
 	}
-	limit := in.Limit
-	if limit <= 0 {
-		limit = nodeFindMax
+	in.Under = strings.TrimSpace(in.Under)
+	if in.Under != "" {
+		if _, err := c.nodes.Get(in.Under); err != nil {
+			return nil, false, fmt.Errorf("under: no node %s: node_find finds it", in.Under)
+		}
 	}
-	limit = min(limit, nodeFindMost)
+	limit := in.limit()
 	var xs []statusNode
 	var hits map[string]nodestore.Found // found by words: how well, where
-	switch q := strings.TrimSpace(in.Query); {
-	case in.filtered():
-		query := nodestore.Query{Words: q, Sort: in.Sort, Desc: in.Desc, Archived: in.Archived, Limit: limit}
+	q := strings.TrimSpace(in.Query)
+	if q != "" || in.filtered() || in.Under != "" {
+		query := nodestore.Query{Words: q, Sort: in.Sort, Desc: in.Desc, Archived: in.Archived, Under: in.Under, Limit: limit + 1}
 		for _, t := range in.Tags {
 			query.Where = append(query.Where, nodestore.Cond{Key: nodefile.TagsKey, Op: "=", Value: t})
 		}
@@ -128,22 +148,19 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, err error) {
 		}
 		sel, err := c.nodes.Select(query)
 		if err != nil {
-			return nil, err
+			return nil, false, err
+		}
+		if more = len(sel) > limit; more {
+			sel = sel[:limit]
 		}
 		xs, hits = c.withHits(sel)
-	case q != "":
-		sel, err := c.nodes.Find(q, in.Archived, limit)
-		if err != nil {
-			return nil, err
-		}
-		xs, hits = c.withHits(sel)
-	default:
+	} else {
 		xs = c.activeNodes(limit)
-		more, err := c.nodes.Recent(in.Archived, false, limit)
+		recent, err := c.nodes.Recent(in.Archived, false, limit)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		for _, x := range c.withStatus(more) {
+		for _, x := range c.withStatus(recent) {
 			if len(xs) < limit && !slices.ContainsFunc(xs, func(y statusNode) bool { return y.ID == x.ID }) {
 				xs = append(xs, x)
 			}
@@ -156,22 +173,51 @@ func (c *core) findNodes(in nodeFindIn) (found []nodeFound, err error) {
 			ids = append(ids, x.ID)
 		}
 		if cols, err = c.nodes.Props(ids, in.Columns); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	found = make([]nodeFound, 0, len(xs))
-	homes := c.homeSkills()
+	homes, paths := c.homeSkills(), c.nodePaths()
 	for _, x := range xs {
 		f := c.foundNode(x, homes)
+		f.Path = paths(x.Summary)
 		if h, ok := hits[x.ID]; ok {
 			f.Rank, f.Passages = foundPassages(h)
+			if len(xs) > nodeFindFull && len(f.Passages) > 1 {
+				f.Passages = f.Passages[:1]
+			}
 		}
 		if len(cols[x.ID]) > 0 {
 			f.Props = asked(in.Columns, cols[x.ID])
 		}
 		found = append(found, f)
 	}
-	return found, nil
+	return found, more, nil
+}
+
+// nodePaths gives a node's path: the titles of its ancestors, the farthest
+// first (« Maison › Travaux »), "" at the top. It reads each ancestor once.
+func (c *core) nodePaths() func(nodestore.Summary) string {
+	known := map[string]nodestore.Summary{}
+	return func(x nodestore.Summary) string {
+		var titles []string
+		seen := map[string]bool{x.ID: true}
+		for p := x.Parent; p != "" && !seen[p] && len(titles) < aroundAncestors; {
+			seen[p] = true
+			up, ok := known[p]
+			if !ok {
+				var err error
+				if up, err = c.nodes.Get(p); err != nil {
+					break
+				}
+				known[p] = up
+			}
+			titles = append(titles, truncate(oneLine(up.Title), aroundTitleMax))
+			p = up.Parent
+		}
+		slices.Reverse(titles)
+		return strings.Join(titles, " › ")
+	}
 }
 
 // asked are a node's columns under the names asked (the index keeps
@@ -188,9 +234,13 @@ func asked(columns []string, vals map[string]any) map[string]any {
 
 // nodeFindFor is node_find, for the brain and a task alike.
 func (c *core) nodeFindFor(in nodeFindIn) (map[string]any, error) {
-	found, err := c.findNodes(in)
+	found, more, err := c.findNodes(in)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"nodes": found}, nil
+	out := map[string]any{"nodes": found}
+	if more {
+		out["more"] = "Other nodes hold too: say more words, keep to a branch (under), or raise limit."
+	}
+	return out, nil
 }

@@ -69,7 +69,8 @@ type Query struct {
 	Where    []Cond
 	Sort     string // a property, or title, created, changed; "": the best for the words, else the last changed
 	Desc     bool
-	Archived bool // the archived nodes too
+	Archived bool   // the archived nodes too
+	Under    string // the nodes below this one only, however deep; "" for all
 	Limit    int
 }
 
@@ -104,6 +105,12 @@ func (s *Store) Select(q Query) ([]Found, error) {
 	}
 	if !q.Archived {
 		where = append(where, `n.archived = 0`)
+	}
+	if q.Under != "" {
+		// UNION drops a node seen: a parent's loop made by hand ends there.
+		where = append(where, `n.id != ? AND n.id IN (WITH RECURSIVE below(id) AS (SELECT id FROM nodes WHERE parent = ?
+			UNION SELECT k.id FROM nodes k JOIN below b ON k.parent = b.id) SELECT id FROM below)`)
+		args = append(args, q.Under, q.Under)
 	}
 	for _, c := range q.Where {
 		sql, a, err := condSQL(c)
@@ -140,12 +147,22 @@ func (s *Store) Select(q Query) ([]Found, error) {
 	var sums []Summary
 	var err error
 	if hits != nil && strings.TrimSpace(q.Sort) == "" {
-		// The best for the words: the nodes that hold, ranked here.
-		var ids []string
+		// The best for the words: the nodes that hold, ranked here, those
+		// whose title is these very words first.
+		var ids, titled []string
 		if ids, err = s.ids(`SELECT n.id FROM nodes n `+tail, args...); err != nil {
 			return nil, err
 		}
+		if titled, err = s.ids(`SELECT id FROM nodes WHERE title_key = ?`, nodefile.LinkKey(q.Words)); err != nil {
+			return nil, err
+		}
 		slices.SortFunc(ids, func(a, b string) int {
+			if x, y := slices.Contains(titled, a), slices.Contains(titled, b); x != y {
+				if x {
+					return -1
+				}
+				return 1
+			}
 			if c := cmp.Compare(hits[a].score(), hits[b].score()); c != 0 {
 				return c
 			}

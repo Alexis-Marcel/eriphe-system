@@ -256,7 +256,7 @@ also reads, in a page, the section that holds line N.
 
 The index (`nodes.db`) keeps a row per passage, made again from the files with the rest
 (`node_passages`, `passage_fts`); the node's title, description and tags are searched at the node
-(`node_fts`). `node_find` ranks a node by its best row of each, and gives its three best passages,
+(`node_fts`). `node_find` ranks a node by its best row of each, the node whose title is the words asked before all, and gives its best passage (three when few nodes are found),
 each with its anchor and an excerpt. A page longer than 12,000 characters is not given whole by
 `node_read` without `at`: its outline is, each passage with its anchor and length; `at: "all"`
 gives it whole. The file a node carries is read by `core/passage`'s extractors (a PDF by its pages, a text,
