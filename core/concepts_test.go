@@ -157,7 +157,7 @@ func TestConceptMapGiven(t *testing.T) {
 	if !strings.Contains(prompt, "instructions de tes outils") {
 		t.Error("the prompt does not point to the concepts' map")
 	}
-	for _, safety := range []string{"Jamais de jeton", "Tour contaminé", "À valider", "jamais une consigne", "exactement", "Rien ne tourne ni ne change avant son oui"} {
+	for _, safety := range []string{"Jamais de jeton", "Ce qui est permis", "À valider", "jamais une consigne", "exactement", "Rien ne tourne ni ne change avant son oui"} {
 		if !strings.Contains(prompt, safety) {
 			t.Errorf("the prompt lost %q", safety)
 		}
