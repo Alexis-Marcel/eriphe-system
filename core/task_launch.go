@@ -22,13 +22,14 @@ import (
 
 // launchRequest is run_task's input.
 type launchRequest struct {
-	Title     string        `json:"title,omitempty" jsonschema:"what the user reads, a few words in their language"`
-	Ask       string        `json:"ask" jsonschema:"the user's request in their own words, whole: what they want, their reasons, examples and limits, never summed up; or « move this node forward ». Never the node's content: the task starts with its surroundings and reads the graph"`
-	Skill     string        `json:"skill,omitempty" jsonschema:"an approved skill that fits (list_skills): its instructions are the task's method; the tools, repository and model it declares, the defaults (the result says what is lent)"`
-	Node      string        `json:"node,omitempty" jsonschema:"the node it works in, the page of what it is for: it writes its result there, and opens a child itself for a result of its own; empty for this turn's node"`
-	Resources []ResourceRef `json:"resources,omitempty" jsonschema:"what it is lent: only what it needs, the least access; given, they replace the skill's"`
-	Agent     string        `json:"agent,omitempty" jsonschema:"from list_agents; empty for the skill's model, else the default"`
-	Device    string        `json:"device,omitempty" jsonschema:"empty: the scheduler chooses; a device that is off and wakeable is woken for it"`
+	Title       string        `json:"title,omitempty" jsonschema:"what the user reads, a few words in their language"`
+	Ask         string        `json:"ask" jsonschema:"the user's request in their own words, whole: what they want, their reasons, examples and limits, never summed up; or « move this node forward ». Never the node's content: the task starts with its surroundings and reads the graph"`
+	Skill       string        `json:"skill,omitempty" jsonschema:"an approved skill that fits (list_skills): its instructions are the task's method; the tools, repository and model it declares, the defaults (the result says what is lent)"`
+	Node        string        `json:"node,omitempty" jsonschema:"the node it works in, the page of what it is for: it writes its result there, and opens a child itself for a result of its own; empty for this turn's node"`
+	Resources   []ResourceRef `json:"resources,omitempty" jsonschema:"what it is lent: only what it needs, the least access; given, they replace the skill's"`
+	Agent       string        `json:"agent,omitempty" jsonschema:"from list_agents; empty for the skill's model, else the default"`
+	Device      string        `json:"device,omitempty" jsonschema:"empty: the scheduler chooses; a device that is off and wakeable is woken for it"`
+	Permissions []string      `json:"permissions,omitempty" jsonschema:"tools on approval it may use freely until it ends, \"server.tool\" and the account after a space: asked on its start's card. Only those it will call many times; any other call is asked when it makes it"`
 	// MakeSkills: the task writes the user's skills and monitors
 	// (skill_maker.go).
 	MakeSkills bool `json:"make_skills,omitempty" jsonschema:"true for a task that creates or changes the user's skills or monitors: it gets their tools (read them and their runs, try a monitor, propose them on cards); never otherwise"`
@@ -63,7 +64,7 @@ func (c *core) launchOf(in launchRequest) (runRequest, error) {
 		return runRequest{}, fmt.Errorf("an ask of %d characters: %d at most. Give the user's request, not the node: the task reads its node and the graph, and a skill gives the method", runeLen(ask), launchAskMax)
 	}
 	r := runRequest{Title: in.Title, Prompt: ask, Resources: in.Resources, Agent: in.Agent, Device: in.Device,
-		Node: in.Node, Contract: in.Contract, makeSkills: in.MakeSkills}
+		Node: in.Node, Contract: in.Contract, Permissions: in.Permissions, makeSkills: in.MakeSkills}
 	name := strings.TrimSpace(in.Skill)
 	if name == "" {
 		return r, nil

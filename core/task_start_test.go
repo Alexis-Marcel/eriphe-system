@@ -240,27 +240,6 @@ func TestTaskStartNotConnected(t *testing.T) {
 	}
 }
 
-// A watch authorised in advance needs no card: the yes given for it covers
-// the repository too, even with no branch declared.
-func TestTaskStartApprovedInAdvance(t *testing.T) {
-	c := startCore(t)
-	withApp(t, c, newFakeGitHub(t))
-	task, err := c.runTask(context.Background(), runRequest{Prompt: "fix the menu", askStart: true, approvedInAdvance: true,
-		Resources: []ResourceRef{{Kind: resRepo, Ref: "owner/repo", Access: accessWrite}}})
-	if err != nil || c.heldTask(task.ID) {
-		t.Fatalf("held: %v", err)
-	}
-	if _, ok := startCard(t, c); ok {
-		t.Fatal("a card for a task authorised in advance")
-	}
-	c.grantLent(task)
-	got, _ := c.store.task(task.ID)
-	// No branch: it pushes the default branch, Envoyer, approved ahead.
-	if d := decideRepo("owner/repo", catSend, c.repoFacts(got)); d.Decision != decideAllow {
-		t.Fatalf("push: %+v", d)
-	}
-}
-
 // A start that is not the brain's (a session's step) has no turn to carry
 // its card: it is shown at once, under a message of its own. One the brain
 // makes in its turn keeps its place under the brain's message.

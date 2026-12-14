@@ -52,60 +52,11 @@ func answeredAllow(t *testing.T, c *core, id, pid string) (bool, bool) {
 	return false, false
 }
 
-// One card per task and category: the calls that wait on it are answered
-// with it, and the next ones do not ask.
-func TestFirstCallCardGrantsTheCategory(t *testing.T) {
-	c := newMailCore(t, "")
-	ctx := context.Background()
-	waitingTask(c, "t-1")
-	if got := request(t, c, "t-1", "p-1", "move"); got != "user" {
-		t.Fatalf("first call: %s", got)
-	}
-	if got := request(t, c, "t-1", "p-2", "move"); got != "user" {
-		t.Fatalf("second call: %s", got)
-	}
-	if n := accessCards(t, c); n != 1 {
-		t.Fatalf("%d cards for one category", n)
-	}
-	x := accessCard(t, c, "change in mail")
-	if x.Seq == 0 {
-		t.Fatal("the card waits for a message that will not come")
-	}
-	if _, err := c.decideCard(ctx, x.ID, true, "web"); err != nil {
-		t.Fatal(err)
-	}
-	for _, pid := range []string{"p-1", "p-2"} {
-		if told, allow := answeredAllow(t, c, "t-1", pid); !told || !allow {
-			t.Errorf("%s: told %v, allow %v", pid, told, allow)
-		}
-	}
-	if got := request(t, c, "t-1", "p-3", "move"); got != "allowed" {
-		t.Errorf("a call after the yes: %s", got)
-	}
-	// Another category asks on its own card, and another task starts over.
-	if got := request(t, c, "t-1", "p-4", "send"); got != "user" {
-		t.Errorf("another category: %s", got)
-	}
-	waitingTask(c, "t-2")
-	if got := request(t, c, "t-2", "p-5", "move"); got != "user" {
-		t.Errorf("another task: %s", got)
-	}
-	// It is kept and shown.
-	if g := c.store.accessGrants("t-1"); len(g) != 1 || g[0].Category != catChange {
-		t.Errorf("grants = %+v", g)
-	}
-	var by string
-	c.store.db.QueryRow(`SELECT by FROM decisions WHERE task_id = 't-1' AND tool = 'access mail.change'`).Scan(&by)
-	if by != byUser {
-		t.Errorf("the approval is not on record: %q", by)
-	}
-}
-
 func TestCardNoRefusesWhatWaits(t *testing.T) {
 	c := newMailCore(t, "")
 	waitingTask(c, "t-1")
 	request(t, c, "t-1", "p-1", "move")
-	if _, err := c.decideCard(context.Background(), accessCard(t, c, "change").ID, false, "web"); err != nil {
+	if _, err := c.decideCard(context.Background(), accessCard(t, c, "move").ID, false, "web"); err != nil {
 		t.Fatal(err)
 	}
 	if told, allow := answeredAllow(t, c, "t-1", "p-1"); !told || allow {
@@ -179,7 +130,7 @@ func TestAccessCardNotifies(t *testing.T) {
 	if _, ok := asksUser(msgs[0].Text); !ok {
 		t.Errorf("not a question: %q", msgs[0].Text)
 	}
-	x := accessQuestion{TaskID: "b", Need: accessNeed{"mail", catSend, ""}, Call: "mcp__mail__send {}"}
+	x := accessQuestion{TaskID: "b", Need: accessNeed{"mail", catSend, "", "move"}, Call: "mcp__mail__send {}"}
 	if got := c.accessText(x, "fr"); got != "Utiliser « send »" { // its words: what it does; its message asks
 		t.Errorf("the brain's card says %q", got)
 	}
@@ -194,7 +145,7 @@ func TestHoldIsNotAGrant(t *testing.T) {
 			{Kind: resTool, Ref: "mail.move", Access: accessWrite, Hold: true},
 			{Kind: resTool, Ref: "mail.search_messages", Access: accessRead, Hold: true},
 		}})
-	c.store.grantAccess("t-1", accessNeed{"mail", catChange, ""})
+	c.store.grantAccess("t-1", accessNeed{"mail", catChange, "", "move"})
 	for _, tool := range []string{"move", "search_messages"} {
 		if got := request(t, c, "t-1", "p-"+tool, tool); got != "user" {
 			t.Errorf("%s held: %s", tool, got)
@@ -234,7 +185,7 @@ func TestRequestLeftByACardShowsAgain(t *testing.T) {
 	c := newMailCore(t, "")
 	waitingTask(c, "t-1")
 	request(t, c, "t-1", "p-1", "move")
-	x := accessCard(t, c, "change")
+	x := accessCard(t, c, "move")
 	setLevel(t, c, "mail", accessReadOnly)
 	if _, err := c.decideCard(context.Background(), x.ID, true, "web"); err != nil {
 		t.Fatal(err)
@@ -246,10 +197,10 @@ func TestRequestLeftByACardShowsAgain(t *testing.T) {
 
 // Two services of one account stay apart on a card.
 func TestStartCardNamesEachService(t *testing.T) {
-	needs := []startNeed{{Server: "mail", Category: catChange, Account: "sam@example.org"},
-		{Server: "agenda", Category: catChange, Account: "sam@example.org"}}
+	needs := []startNeed{{Server: "mail", Category: catChange, Tool: "move", Account: "sam@example.org"},
+		{Server: "agenda", Category: catChange, Tool: "create_event", Title: "Create an event", Account: "sam@example.org"}}
 	got := strings.Join(accessStartText(needs, "en"), " ")
-	if !strings.Contains(got, "in mail sam@example.org") || !strings.Contains(got, "in agenda sam@example.org") {
+	if !strings.Contains(got, "mail.move in sam@example.org") || !strings.Contains(got, "“Create an event” (agenda.create_event) in sam@example.org") {
 		t.Errorf("text = %s", got)
 	}
 }
@@ -287,7 +238,7 @@ func TestBlockingCardsGoToTelegram(t *testing.T) {
 	linked(c)
 	tgOf(c).restart()
 	waitingTask(c, "t-1")
-	c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-1", Need: accessNeed{"mail", catChange, ""}})
+	c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-1", Need: accessNeed{"mail", catChange, "", "move"}})
 	seq, _ := c.store.addMessage(roleBrain, "Je lance la tâche.", true)
 	c.store.updateTask("t-1", map[string]any{"state": statePending, "desired": desiredHeld})
 	if err := c.holdTask(&TaskRow{ID: "t-1"}, []startNeed{{Server: "mail", Category: catSend}}, true); err != nil {
@@ -306,41 +257,6 @@ func TestBlockingCardsGoToTelegram(t *testing.T) {
 	sent := f.sentMessages()
 	if len(sent) != 2 || !strings.Contains(fmt.Sprint(sent[0]["reply_markup"]), "pc:") {
 		t.Fatalf("sent %v", sent)
-	}
-}
-
-// At launch: a lend of On approval categories holds the task on its start's
-// card, and a yes grants them. A read asks nothing.
-func TestLaunchAsksWhatIsLent(t *testing.T) {
-	c := newMailCore(t, "")
-	needs := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail"}})
-	var got []string
-	for _, n := range needs {
-		got = append(got, n.Category)
-	}
-	if s := strings.Join(got, ","); s != "change,send" {
-		t.Fatalf("needs = %s", s)
-	}
-	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail.search_messages"}}); len(n) != 0 {
-		t.Errorf("a read: %+v", n)
-	}
-	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail.move", Hold: true}}); len(n) != 0 {
-		t.Errorf("a held tool: %+v", n)
-	}
-	if s := startText(needs, "en"); !strings.Contains(s, "change, send in mail") {
-		t.Errorf("text = %s", s)
-	}
-	waitingTask(c, "t-1")
-	c.store.updateTask("t-1", map[string]any{"state": statePending, "desired": desiredHeld})
-	if err := c.holdTask(&TaskRow{ID: "t-1"}, needs, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.decideTaskStart(1, true); err != nil {
-		t.Fatal(err)
-	}
-	c.store.updateTask("t-1", map[string]any{"state": stateWaitingPermission})
-	if got := request(t, c, "t-1", "p-1", "move"); got != "allowed" {
-		t.Errorf("a category granted at launch: %s", got)
 	}
 }
 
@@ -487,18 +403,6 @@ func TestBrainCardOfAnOldCall(t *testing.T) {
 	}
 }
 
-// A run_task on a watch turn the user authorised needs no card; this is
-// the grant itself.
-func TestApprovedInAdvanceGrantsTheLend(t *testing.T) {
-	c := newMailCore(t, "")
-	waitingTask(c, "t-1")
-	tk, _ := c.store.task("t-1")
-	c.grantLent(tk)
-	if got := request(t, c, "t-1", "p-1", "move"); got != "allowed" {
-		t.Errorf("what was approved in advance: %s", got)
-	}
-}
-
 // The drawer says what was granted.
 func TestDrawerShowsGrants(t *testing.T) {
 	c := newCatalogCore(t)
@@ -506,8 +410,8 @@ func TestDrawerShowsGrants(t *testing.T) {
 	tw := newTestWebFor(t, c)
 	tw.setup()
 	c.store.insertTask(&TaskRow{ID: "t-1", Kind: "worker", Device: "box", Agent: "sonnet", Runtime: "claude-code", Prompt: "x", State: stateRunning})
-	c.store.grantAccess("t-1", accessNeed{"mail", catDelete, "sam@example.org"})
-	if _, body, _ := tw.do("GET", "/tasks/t-1", nil, nil); !strings.Contains(body, "supprimer, mail sam@example.org") {
+	c.store.grantAccess("t-1", accessNeed{"mail", catDelete, "sam@example.org", "move"})
+	if _, body, _ := tw.do("GET", "/tasks/t-1", nil, nil); !strings.Contains(body, "supprimer, mail.move sam@example.org") {
 		t.Errorf("no grant in the drawer: %s", body)
 	}
 }

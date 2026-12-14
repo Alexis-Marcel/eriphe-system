@@ -24,26 +24,26 @@ func TestAccessCardNamesItsTask(t *testing.T) {
 	w := originWeb(t, c)
 	waitingTask(c, "t-1")
 	// A grant: its text names the task already.
-	id := c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-1", Need: accessNeed{"github", catChange, ""}})
+	id := c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-1", Need: accessNeed{"github", catChange, "", "move"}})
 	x := cardOf(t, c, cardAccess, id)
 	x, p := c.liveCard(x)
 	v := w.proposalView(x, p, "en")
-	if v.Node != "" || v.From != "" || v.Yes != "On Yes, the task may change in github until it ends." {
+	if v.Node != "" || v.From != "" || v.Yes != "On Yes, the task may use github.move without asking again, until it ends." {
 		t.Errorf("proposal %+v", v)
 	}
 	if !strings.Contains(v.Text, "Trie les mails") {
 		t.Errorf("the text does not name the task: %q", v.Text)
 	}
-	if fr := w.proposalView(x, p, "fr"); !strings.HasPrefix(fr.Yes, "Sur Oui, la tâche peut modifier") {
+	if fr := w.proposalView(x, p, "fr"); !strings.HasPrefix(fr.Yes, "Sur Oui, la tâche peut utiliser github.move") {
 		t.Errorf("card %+v", fr)
 	}
-	if text := cardText(x, p, "en"); !strings.Contains(text, "On Yes, the task may change") {
+	if text := cardText(x, p, "en"); !strings.Contains(text, "On Yes, the task may use") {
 		t.Errorf("channel %q", text)
 	}
-	// A call of that task: its text names no task, its origin does.
-	id = c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-2", Need: accessNeed{"github", catChange, ""}, Call: "github__merge_pull_request []", Input: `{}`})
+	// A call that task waits on: its text names it, its yes is for it alone.
+	id = c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-2", Need: accessNeed{"github", catChange, "", "move"}, Call: "github__merge_pull_request []", Input: `{}`})
 	x, p = c.liveCard(cardOf(t, c, cardAccess, id))
-	if o := p.Origin("en"); o.From != "task “Trie les mails”" || o.Yes != "" {
+	if o := p.Origin("en"); o.From != "" || o.Yes != "On Yes, the task does exactly this, once." || !strings.Contains(p.Text("en"), "Trie les mails") {
 		t.Errorf("call %+v", o)
 	}
 	// Decided, the card still says where it came from.
@@ -52,7 +52,7 @@ func TestAccessCardNamesItsTask(t *testing.T) {
 	}
 	x, _ = c.card(x.ID)
 	x, p = c.liveCard(x)
-	if v := w.proposalView(x, p, "en"); v.State != cardRejected || v.From != "task “Trie les mails”" {
+	if v := w.proposalView(x, p, "en"); v.State != cardRejected || !strings.Contains(v.Text, "Trie les mails") {
 		t.Errorf("decided card %+v", v)
 	}
 }
@@ -63,10 +63,10 @@ func TestAccessCardOfNoNode(t *testing.T) {
 	c := startCore(t)
 	w := originWeb(t, c)
 	waitingTask(c, "t-1")
-	id := c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-1", Need: accessNeed{"mail", catSend, ""}})
+	id := c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-1", Need: accessNeed{"mail", catSend, "", "move"}})
 	x, p := c.liveCard(cardOf(t, c, cardAccess, id))
 	v := w.proposalView(x, p, "en")
-	if v.Node != "" || v.From != "" || v.Yes != "On Yes, the task may send in mail until it ends." {
+	if v.Node != "" || v.From != "" || v.Yes != "On Yes, the task may use mail.move without asking again, until it ends." {
 		t.Errorf("proposal %+v", v)
 	}
 	// A card of another kind says nothing of it.
@@ -83,7 +83,7 @@ func TestCardYesSaysWhatItDoes(t *testing.T) {
 		want string
 	}{
 		{accessQuestion{Refs: []string{"mail"}}, "On Yes, the task gets mail until it ends."},
-		{accessQuestion{Need: accessNeed{"mail", catChange, ""}}, "On Yes, the task may change in mail until it ends."},
+		{accessQuestion{Need: accessNeed{"mail", catChange, "", "move"}}, "On Yes, the task may use mail.move without asking again, until it ends."},
 		{accessQuestion{Call: webSearchTool + " []"}, "may run this search, once."},
 		{accessQuestion{Call: webFetchTool + " []"}, "may read this page, once."},
 		{accessQuestion{Call: "mcp__code__merge []"}, ""}, // its text says it; its exact call under Détails

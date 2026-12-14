@@ -158,7 +158,7 @@ func (c *core) folderToolNeeds(ref string) []accessNeed {
 		}
 		for _, f := range fs {
 			if v := c.folderCase(f, cat); v == gridApproval {
-				seen[accessNeed{foldersServer, cat, f.Name}] = true
+				seen[accessNeed{foldersServer, cat, f.Name, name}] = true
 			}
 		}
 	}

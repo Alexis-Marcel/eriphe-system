@@ -128,7 +128,7 @@ type catalogFacts struct {
 	// held: the task was lent the tool held back: nothing authorizes it but
 	// its release, a grant of its category or a free read no more than the rest.
 	held bool
-	// granted: the user approved this category for the task (access_card.go).
+	// granted: the user gave the task this tool, in this account (access_card.go).
 	granted bool
 	// web: a read of a server that goes on the web (tool_web.go): the web
 	// researches' own; for anyone else the user's, and never allowed in

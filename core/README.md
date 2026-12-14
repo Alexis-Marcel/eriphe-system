@@ -1549,7 +1549,7 @@ tells a step whose turn is over: Eriphe judges it on its proof, and a change is 
 A piece of work cut in steps is a node whose children are the steps (#630). A task opens them
 (the brain never cuts work, #864): with `node_steps`, right under the node it works in, or with
 `node_open`'s `steps` under a child it opens, each with `steps` (each a `key`, a `title`, the `after` keys it needs, a `prompt`, and,
-as `run_task`'s, an `agent`, `resources`, a `contract`, a `device`), with the work's
+as `run_task`'s, an `agent`, `resources`, `permissions`, a `contract`, a `device`), with the work's
 `budget_minutes` (none by default: only a limit the user set, a day at most). The plan is checked before any node is made:
 keys unique, what each comes `after` a step of the plan or of the work, no cycle, 20 unfinished
 steps at once and 200 over the work's life, and each step's task as `run_task` would refuse it.
@@ -1737,12 +1737,13 @@ of it, so that a prompt injection (a mail, a web page) cannot talk the brain int
    `codex` runtimes) come under Claude Code's tool names (`Bash`, `Edit`, `Write`, `WebFetch`…)
    with the same inputs, so the same rules apply;
 2. a catalog tool at Never, and a call that must name its account: the proxy would refuse them;
-3. a tool lent [held back](#resources) is the user's until its release: neither a grant of its
-   category nor a free read lifts that;
+3. a tool lent [held back](#resources) is the user's until its release: neither a
+   [permission](#permissions) nor a free read lifts that;
 4. for a catalog tool, its **exception**, then the actions the user allowed for good ("Toujours
    autoriser", [below](#access-levels)), then its **category's value** in the
    [grid](#access-grid) of the account the call names: On approval asks on a
-   [card](#the-approval-card), Free is allowed;
+   [card](#the-approval-card), unless the task holds a [permission](#permissions) for that tool in
+   that account; Free is allowed;
 5. a tool that runs in the task, lent to it and not at Never ([Tools that run in the
    task](#tools-that-run-in-the-task)): allowed, as the container's own; any other MCP tool out of
    the catalog: refused at once, it is not lent. There is no built-in ask on a command: what a task reaches
@@ -1867,6 +1868,32 @@ ones included. A server cannot reword a description or turn a send into a read b
 back. Removing the server forgets its pins and its refusals. Eriphe's own servers are not pinned:
 those it provides (folders) and those shipped with it (run from its images: mail, calendar and
 files, the tool cards marked `OwnVersion`), whose tools change with Eriphe's updates, which the user already chooses (`tool_pins.go`).
+
+### Permissions
+
+A task that calls a tool On approval asks the user one of two things (`permissions.go`,
+`access_card.go`), and code writes on the card what the yes allows, never the model:
+
+| Asked | By | The yes |
+|---|---|---|
+| **one exact call**, shown whole | calling the tool: the task waits (`askTaskCall`) | lets that call go, once. The task runs it; the same call made again asks again |
+| **a permission**: one tool, in one account, free for this task | `ask_permission` (eriphe-nodes), when it will call it many times: the task goes on, and is told the answer | every call of that tool in that account, until the task ends |
+
+- **At launch**, only permissions: `permissions` of `run_task` or of a step (`"mail.move
+  sam@example.org"`: one tool, never a whole server nor a glob, and the account when the server has
+  several; 10 at most), all on the start's card. Their tools are lent with them. Lending a tool asks
+  nothing by itself.
+- **A step gets what its launcher holds** when its plan names it, with no card: permissions, the
+  approved writes to a repository, a folder it is lent, the hosts it may download from (`handOn`).
+  More than that is a card. The launcher is the task that opened the step (`node_steps.launcher`),
+  while it lives. A one-call yes is never handed on.
+- A permission never beats Never, set before or after it, nor lifts a hold. What is free needs none.
+- They are kept in `access_grants` (by tool; a grant made when they were a whole category is
+  dropped), in `decisions` (`access mail.move`), and shown in the task's drawer.
+- A task whose turn ends while it waits for a permission, or a source, is not done: the answer
+  wakes it (`asksPending`).
+- A skill's run asks one call at a time, kept on a card while it goes on ([Triggered
+  skills](#triggered-skills)).
 
 ### The approval card
 
@@ -2207,7 +2234,8 @@ git → the device's relay → eriphe-core (decides, mints) → GitHub
   download. So they cross eriphe-core too, and a program that refuses the task's certificate fails
   on `github.com`. Large File Storage is a write when the task may write there, else a read.
 
-**Asked at launch.** What a task started by `run_task` needs of the user is foreseen when it starts,
+**Asked at launch.** With the [permissions](#permissions) named for it and the accesses on approval it is
+lent, what a task started by `run_task` needs of the user is foreseen when it starts,
 with the same decision (`startNeeds`, `task_start.go`): for each GitHub repository lent for `write`,
 the case its lend names: Modifier for its `branch`, Envoyer without one (it pushes the default
 branch). Supprimer is not asked ahead: a deletion goes only where it is Free. The skills of a repository that is not the user's (`trust_skills`) are asked there too. When that takes the user's yes, the task does not start: it is kept `pending` with

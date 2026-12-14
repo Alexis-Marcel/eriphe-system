@@ -52,6 +52,10 @@ type startNeed struct {
 	Server   string `json:"server,omitempty"`
 	Category string `json:"category,omitempty"`
 	Account  string `json:"account,omitempty"`
+	// Tool: the one tool of a permission (permissions.go), Title its own
+	// title, for the card.
+	Tool  string `json:"tool,omitempty"`
+	Title string `json:"title,omitempty"`
 	// Folder: a folder lent to write in, Access its level, drop or manage
 	// (folder_values.go).
 	Folder string `json:"folder,omitempty"`
@@ -62,6 +66,11 @@ type startNeed struct {
 	// Guest: the channel the user did not trust that asked for the task.
 	Guest  string `json:"guest,omitempty"`
 	Reason string `json:"reason"` // the policy's, in English, for the log
+}
+
+// need is what it asks of the grid.
+func (n startNeed) need() accessNeed {
+	return accessNeed{Server: n.Server, Category: n.Category, Account: n.Account, Tool: n.Tool}
 }
 
 // startNeeds foresees what the lent repositories will need of the user's:
@@ -238,7 +247,7 @@ func (c *core) decideTaskStart(id int64, approve bool) error {
 	}
 	for _, n := range s.Needs {
 		if n.Server != "" {
-			c.store.grantAccess(s.TaskID, accessNeed{n.Server, n.Category, n.Account})
+			c.store.grantAccess(s.TaskID, n.need())
 			continue
 		}
 		if n.Folder != "" || n.Skills || n.Guest != "" {
@@ -303,7 +312,7 @@ func (n startNeed) ask() string {
 	case n.Folder != "":
 		return n.Access + " access to folder " + n.Folder
 	case n.Server != "":
-		s := n.Category + " with tool " + n.Server
+		s := n.Category + " with tool " + n.need().Ref()
 		if n.Account != "" {
 			s += " (" + n.Account + ")"
 		}
