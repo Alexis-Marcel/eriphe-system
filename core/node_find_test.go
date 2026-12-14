@@ -1,9 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Alexis-Marcel/eriphe-system/core/nodestore"
 )
 
 // openStudy opens a node as the brain and sets its properties.
@@ -82,4 +85,35 @@ func anyStrings(v any) []string {
 		out = append(out, x.(string))
 	}
 	return out
+}
+
+// Found by words: each node with its path, ten by default, one passage
+// each when they are many, and a word said when others hold too.
+func TestNodeFindShortAnswer(t *testing.T) {
+	c := graphCore(t)
+	house := mustNode(t, c, nodestore.New{Title: "Maison"})
+	works := mustNode(t, c, nodestore.New{Title: "Travaux", Parent: house})
+	body := "## Murs\nDe la peinture.\n\n## Plafond\nEncore de la peinture.\n"
+	for i := range 12 {
+		mustNode(t, c, nodestore.New{Title: fmt.Sprintf("Pièce %d", i), Parent: works, Body: body})
+	}
+	out := mustBrainNodes(t, c, "node_find", map[string]any{"query": "peinture"})
+	nodes := out["nodes"].([]any)
+	if len(nodes) != nodeFindWords || out["more"] == nil {
+		t.Fatalf("%d nodes, more %v", len(nodes), out["more"])
+	}
+	first := nodes[0].(map[string]any)
+	if first["path"] != "Maison › Travaux" || len(first["passages"].([]any)) != 1 {
+		t.Fatalf("a node found: %v", first)
+	}
+	few := mustBrainNodes(t, c, "node_find", map[string]any{"query": "peinture", "limit": 2})["nodes"].([]any)
+	if len(few) != 2 || len(few[0].(map[string]any)["passages"].([]any)) != 2 {
+		t.Fatalf("few nodes give their passages: %v", few)
+	}
+	if out := mustBrainNodes(t, c, "node_find", map[string]any{"query": "pièce", "under": works, "limit": 50}); len(out["nodes"].([]any)) != 12 || out["more"] != nil {
+		t.Fatalf("under: %v", out)
+	}
+	if _, msg := brainNodes(t, c, "node_find", map[string]any{"query": "x", "under": "nowhere1"}); !strings.Contains(msg, "no node") {
+		t.Errorf("under a node not there: %q", msg)
+	}
 }
