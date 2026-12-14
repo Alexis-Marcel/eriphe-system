@@ -110,14 +110,13 @@ func runsOfSkill(t *testing.T, c *core, name string) []*skillRun {
 }
 
 // A batching skill: its events wait for the end of the period that the
-// first one opened, then one task gets them all, tainted by what is
-// external, lent the skill's tools, with no start card.
+// first one opened, then one task gets them all, lent the skill's tools, with no start card.
 func TestSkillRunBatches(t *testing.T) {
 	c, now := skillCore(t)
 	addTriggered(t, c, "---\nname: mails-rdv\ndescription: les rendez-vous des mails\nwhen: monitor.new\nevery: 15m\ntools: [monitor]\n---\nRepère les rendez-vous.\n")
 	ctx := context.Background()
 	for i, subject := range []string{"RDV le 8", "Promo", "Facture"} {
-		c.emit(journalEvent{Kind: "monitor.new", Key: "perso", Source: "monitor:mails", External: true,
+		c.emit(journalEvent{Kind: "monitor.new", Key: "perso", Source: "monitor:mails",
 			At: now.Add(time.Duration(i*5) * time.Minute), Payload: map[string]any{"subject": subject}})
 	}
 	c.emit(journalEvent{Kind: "calendar.changed", Source: "server:calendar", At: *now}) // not its kind
@@ -127,7 +126,7 @@ func TestSkillRunBatches(t *testing.T) {
 	}
 	c.tickSkills(ctx, now.Add(15*time.Minute))
 	rs := runsOfSkill(t, c, "mails-rdv")
-	if len(rs) != 1 || len(rs[0].Events) != 3 || rs[0].Task == "" || !rs[0].External || rs[0].State != skillRunOpen {
+	if len(rs) != 1 || len(rs[0].Events) != 3 || rs[0].Task == "" || rs[0].State != skillRunOpen {
 		t.Fatalf("runs %+v", *rs[0])
 	}
 	task, _ := c.store.task(rs[0].Task)
@@ -139,11 +138,8 @@ func TestSkillRunBatches(t *testing.T) {
 	if d := desiredOf(t, c, task.ID); task.Tools != "monitor" || d != desiredRunning {
 		t.Fatalf("tools %q, desired %q", task.Tools, d)
 	}
-	if len(c.taskTaint(task.ID)) == 0 {
-		t.Fatal("a run on external events is not tainted")
-	}
 	// It follows its skill: a version it proposes keeps its trigger and
-	// what it uses, and is marked, the run being tainted.
+	// what it uses.
 	if _, err := c.proposeTaskSkill(task.ID, skillProposeIn{Skill: "mails-rdv", Instructions: "Repère les rendez-vous, et leur lieu.", Why: "Le lieu manquait."}); err != nil {
 		t.Fatal(err)
 	}
@@ -153,11 +149,8 @@ func TestSkillRunBatches(t *testing.T) {
 		v.Manifest.Body != "Repère les rendez-vous, et leur lieu." {
 		t.Fatalf("its proposal %+v %v", v, err)
 	}
-	if p := c.proposalOf(cardSkill, c.skillRowID("mails-rdv")); !p.Pending || p.Tainted == "" {
-		t.Fatalf("a tainted run's proposal %+v", p)
-	}
-	if len(c.turnTaint()) != 0 {
-		t.Fatal("the brain's turn was tainted")
+	if p := c.proposalOf(cardSkill, c.skillRowID("mails-rdv")); !p.Pending {
+		t.Fatalf("a run's proposal %+v", p)
 	}
 	c.tickSkills(ctx, now.Add(16*time.Minute))
 	if rs := runsOfSkill(t, c, "mails-rdv"); len(rs) != 1 {
@@ -214,15 +207,15 @@ func TestSkillRunJoinsAndTells(t *testing.T) {
 	c, now := skillCore(t, withGraph(t))
 	addTriggered(t, c, "---\nname: prod\ndescription: la prod\nwhen: monitor.received\n---\nEnquête.\n")
 	ctx := context.Background()
-	c.emit(journalEvent{Kind: evMonitorReceived, Key: "getout", Source: "alert:1", External: true, At: *now, Payload: map[string]any{"detail": "5xx"}})
+	c.emit(journalEvent{Kind: evMonitorReceived, Key: "getout", Source: "alert:1", At: *now, Payload: map[string]any{"detail": "5xx"}})
 	c.tickSkills(ctx, *now)
 	rs := runsOfSkill(t, c, "prod")
 	if len(rs) != 1 {
 		t.Fatalf("%+v", rs)
 	}
 	id := rs[0].Task
-	c.emit(journalEvent{Kind: evMonitorReceived, Key: "getout", Source: "alert:1", External: true, At: now.Add(time.Minute)})
-	c.emit(journalEvent{Kind: evMonitorReceived, Key: "autre", Source: "alert:2", External: true, At: now.Add(time.Minute)})
+	c.emit(journalEvent{Kind: evMonitorReceived, Key: "getout", Source: "alert:1", At: now.Add(time.Minute)})
+	c.emit(journalEvent{Kind: evMonitorReceived, Key: "autre", Source: "alert:2", At: now.Add(time.Minute)})
 	c.tickSkills(ctx, now.Add(time.Minute))
 	if rs := runsOfSkill(t, c, "prod"); len(rs) != 2 || rs[0].Key != "autre" {
 		t.Fatalf("another key, or the same one started again: %+v", rs)
@@ -249,8 +242,8 @@ func TestSkillRunJoinsAndTells(t *testing.T) {
 	if r.State != skillRunDone || !strings.Contains(r.Note, "5xx") {
 		t.Fatalf("run %+v", r)
 	}
-	// On its node, marked: it read external events.
-	if it := attentionOf(c, nodeRef(c.taskNode(id))); it == nil || it.Why != "des 5xx" || !it.tainted || it.Weight != weightBlocksATask {
+	// On its node.
+	if it := attentionOf(c, nodeRef(c.taskNode(id))); it == nil || it.Why != "des 5xx" || it.Weight != weightBlocksATask {
 		t.Fatalf("item %+v", it)
 	}
 	if d := desiredOf(t, c, id); d != desiredStopped {
@@ -376,7 +369,7 @@ func TestSkillRunSilentAndTime(t *testing.T) {
 	}
 	c.tickSkills(ctx, now.Add(48*time.Hour)) // two 08:00 missed: one run
 	rs := runsOfSkill(t, c, "brief")
-	if len(rs) != 1 || rs[0].External {
+	if len(rs) != 1 {
 		t.Fatalf("%+v", rs)
 	}
 	task, _ := c.store.task(rs[0].Task)
@@ -408,12 +401,11 @@ func TestSkillRunRefused(t *testing.T) {
 }
 
 // write_skill keeps a version waiting and puts it on a card; the yes
-// approves it, then it runs; a tainted turn's card says so.
+// approves it, then it runs.
 func TestWriteSkill(t *testing.T) {
 	c, now := skillCore(t, withGraph(t))
 	out, err := c.proposeSkill(writeSkillIn{Name: "mails-rdv", Description: "Les rendez-vous des mails",
-		Instructions: "Repère les rendez-vous et propose de les ajouter.", When: "monitor.new", Every: "15m", Tools: []string{"monitor"}},
-		[]string{"mail.read_message"})
+		Instructions: "Repère les rendez-vous et propose de les ajouter.", When: "monitor.new", Every: "15m", Tools: []string{"monitor"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +418,7 @@ func TestWriteSkill(t *testing.T) {
 			p = x
 		}
 	}
-	if !p.Pending || p.Tainted == "" || !strings.Contains(p.Text("fr"), "mails-rdv") || len(p.Fields) != 3 ||
+	if !p.Pending || !strings.Contains(p.Text("fr"), "mails-rdv") || len(p.Fields) != 3 ||
 		!strings.Contains(p.Fields[0].Value, "monitor.new") {
 		t.Fatalf("card %+v %q", p, p.Text("fr"))
 	}
@@ -441,25 +433,25 @@ func TestWriteSkill(t *testing.T) {
 	if k, _ := c.store.skill("mails-rdv"); !k.Active() {
 		t.Fatalf("not approved: %+v", k)
 	}
-	if _, err := c.proposeSkill(writeSkillIn{Name: "x", Description: "y", Instructions: "z", Tools: []string{"nowhere"}}, nil); err == nil {
+	if _, err := c.proposeSkill(writeSkillIn{Name: "x", Description: "y", Instructions: "z", Tools: []string{"nowhere"}}); err == nil {
 		t.Fatal("a tool out of the catalog accepted")
 	}
-	if _, err := c.proposeSkill(writeSkillIn{Name: "x", Description: "y", Instructions: "z", When: "Mail"}, nil); err == nil {
+	if _, err := c.proposeSkill(writeSkillIn{Name: "x", Description: "y", Instructions: "z", When: "Mail"}); err == nil {
 		t.Fatal("a bad trigger accepted")
 	}
 	// The repositories its steps borrow and the node it maintains: on its
 	// card, approved with it. Its home is a node of the graph.
-	if _, err := c.proposeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Node: "k3x9m2p7qa"}, nil); err == nil {
+	if _, err := c.proposeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Node: "k3x9m2p7qa"}); err == nil {
 		t.Fatal("a home node not in the graph accepted")
 	}
 	if _, err := c.nodes.Create(nodestore.New{ID: "k3x9m2p7qa", Title: "Mes mails", Author: "user"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.proposeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Node: "nowhere1"}, nil); err == nil {
+	if _, err := c.proposeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Node: "nowhere1"}); err == nil {
 		t.Fatal("a home node gone accepted")
 	}
 	if _, err := c.proposeSkill(writeSkillIn{Name: "tri", Description: "y", Instructions: "z", When: "monitor.new", Tools: []string{"monitor"},
-		Repos: []string{"example/infra"}, Node: "k3x9m2p7qa"}, nil); err != nil {
+		Repos: []string{"example/infra"}, Node: "k3x9m2p7qa"}); err != nil {
 		t.Fatal(err)
 	}
 	k, _ := c.store.skill("tri")

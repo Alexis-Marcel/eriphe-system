@@ -20,8 +20,6 @@ import (
 //     written; the value enters the history with the node's next
 //     version, or with one version a day, author readings, before the
 //     night's backup (nodes.go).
-//   - An event written by someone else marks the callout that holds the
-//     line external: code's, an author cannot take it off.
 //   - A node's glance follows its line (node_glance.go): each change of a
 //     node's file reads it again.
 
@@ -91,7 +89,7 @@ func (c *core) heard(e journalEvent) {
 	if len(ids) == 0 {
 		return
 	}
-	ev := nodefile.Heard{Kind: e.Kind, Key: e.Key, Payload: e.Payload, External: e.External,
+	ev := nodefile.Heard{Kind: e.Kind, Key: e.Key, Payload: e.Payload,
 		Stamp: nodefile.ReadStamp(e.At.In(c.userZone()), c.userLang())}
 	for _, id := range ids {
 		if _, err := c.nodes.WriteValues(id, func(n *nodefile.Node) error {

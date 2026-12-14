@@ -56,7 +56,7 @@ func TestSkillUsesWithoutWhen(t *testing.T) {
 	}
 	// Its card says them before the yes.
 	if _, err := c.proposeSkill(writeSkillIn{Name: "revue", Description: "Relit une PR.", Instructions: "Relis.", Model: "kimi",
-		Tools: []string{"notes"}, Repos: []string{"example/app"}}, nil); err != nil {
+		Tools: []string{"notes"}, Repos: []string{"example/app"}}); err != nil {
 		t.Fatal(err)
 	}
 	p, ok := skillCard(c, "revue")
@@ -116,7 +116,7 @@ func TestTaskProposesItsSkill(t *testing.T) {
 		t.Fatalf("its SKILL.md:\n%s", md)
 	}
 	p, ok := skillCard(c, "code")
-	if !ok || !p.Pending || p.Tainted != "" || len(p.Fields) == 0 || p.Fields[0].Name != tr("fr", "card.skill.by") ||
+	if !ok || !p.Pending || len(p.Fields) == 0 || p.Fields[0].Name != tr("fr", "card.skill.by") ||
 		p.Fields[0].Value != "Il manquait le test qui reproduit le bug." {
 		t.Fatalf("card %+v", p)
 	}
@@ -157,9 +157,8 @@ func TestTaskProposesItsSkill(t *testing.T) {
 	}
 }
 
-// A task without a skill proposes nothing; a tainted task's proposal is
-// marked so on its card.
-func TestTaskSkillProposalRefusedOrTainted(t *testing.T) {
+// A task without a skill proposes nothing.
+func TestTaskSkillProposalRefused(t *testing.T) {
 	c := launchCore(t)
 	addCodeSkill(t, c)
 	plain, _ := launched(t, c, map[string]any{"ask": "Cherche."})
@@ -168,12 +167,5 @@ func TestTaskSkillProposalRefusedOrTainted(t *testing.T) {
 	}
 	if k, _ := c.store.skill("code"); k.Pending != "" {
 		t.Fatal("a refused proposal left a version")
-	}
-	task, _ := launched(t, c, map[string]any{"ask": "Corrige.", "skill": "code", "resources": []any{map[string]any{"kind": "tool", "ref": "notes"}}})
-	c.taskRead(task.ID, "mail.read_message")
-	mustNodes(t, c, task.ID, "skill_propose", map[string]any{"skill": "code", "instructions": "Lis le mail du bug, puis corrige.", "why": "Le bug venait d'un mail."})
-	p, ok := skillCard(c, "code")
-	if !ok || !p.Pending || !strings.Contains(p.Tainted, "mail.read_message") {
-		t.Fatalf("a tainted proposal's card %+v", p)
 	}
 }

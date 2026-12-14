@@ -18,7 +18,6 @@
     {{if and (not .RemindAt.IsZero) (ne .RemindAt .DueAt)}}<span>{{tf "intent.remind" (date .RemindAt)}}</span>{{end}}
     {{if eq .State "snoozed"}}<span>{{tf "intent.snoozeduntil" (date .SnoozedUntil)}}</span>{{end}}
     {{if .Cue}}<span>{{tf "intent.cue" .Cue}}</span>{{end}}
-    {{if eq .Trust "external"}}<span>{{t "intent.external"}}</span>{{end}}
     <span>{{t (printf "src.%s" .SourceKind)}}{{if .SourceRef}} <span class="mono">{{.SourceRef}}</span>{{end}}</span>
     <span class="intent-id">n°{{.ID}}</span>
   </p>

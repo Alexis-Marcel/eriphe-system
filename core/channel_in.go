@@ -25,9 +25,8 @@ import (
 // (10 by default, at most 80: an automation that sends the answer on).
 //
 // A channel the user did not trust may carry anyone's words: the message
-// taints its turn, so the brain reads and answers freely but a write goes
-// on a card, which the user confirms on a trusted channel, never through
-// this one (resolveByText). The answer then says so, and a notice in the
+// is never taken for the user's word: it sets no rule, allows no page, and
+// a yes to a card is said on a trusted channel, never through this one (resolveByText). The answer then says so, and a notice in the
 // code's words goes to the user (channelCardNote).
 //
 // POST and GET /v1/voice are the same, for Home Assistant's integration
@@ -122,7 +121,7 @@ func (c *core) handleChannelIn(w http.ResponseWriter, r *http.Request) {
 		if ch.Trusted {
 			c.resolveByText(r.Context(), int(seq)) // "oui" to the question just asked (convo_cards.go)
 		} else {
-			err = c.store.setMsgTaint(int(seq), channelTaint(ch.Name))
+			err = c.store.setMsgFrom(int(seq), channelPrefix+ch.Name)
 		}
 	}
 	if err != nil {

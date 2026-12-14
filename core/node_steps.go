@@ -36,14 +36,7 @@ import (
 //     the parent's goal; its verdict goes into the parent's trace.
 //
 // Start cards follow the rights unchanged: a step starts as a task the
-// brain starts, its cards asked at launch, tainted by its opener's taint
-// and by what the steps before it handed it. One bounded addition: a
-// step opened by a skill's run (or by a step of one) borrows only what
-// the skill declares (its tools and repositories, approved with it). It
-// starts clean, its Free writes holding, only when the run was clean
-// (no external event), its opener was not tainted, it borrows nothing
-// the skill does not declare, and nothing external was handed to it.
-// Anything else asks its start card as any task's.
+// brain starts, its cards asked at launch.
 //
 // What the engine knows is in core.db (node_steps, node_works), never
 // read back from a node's file: an author writes the file, the rights
@@ -64,9 +57,6 @@ const nodeStepsSchema = `CREATE TABLE IF NOT EXISTS node_steps (
 	output  TEXT NOT NULL DEFAULT '',   -- its report, for the steps after it
 	note    TEXT NOT NULL DEFAULT '',   -- why it failed or was blocked, a retry's note
 	opener  TEXT NOT NULL,              -- who opened it: brain, task:<id>, skill:<name>
-	tainted TEXT NOT NULL DEFAULT '',   -- why its opener may have been talked into it
-	skill   TEXT NOT NULL DEFAULT '',   -- the skill whose run opened it: name@sha
-	clean   INTEGER NOT NULL DEFAULT 0, -- a clean skill's run opened it, borrowing only what the skill declares
 	started INTEGER NOT NULL DEFAULT 0,
 	ended   INTEGER NOT NULL DEFAULT 0
 );
@@ -80,8 +70,7 @@ CREATE TABLE IF NOT EXISTS node_works (
 	spent   INTEGER NOT NULL DEFAULT 0, -- seconds it ran, until since
 	since   INTEGER NOT NULL DEFAULT 0, -- when it last started running
 	final   TEXT NOT NULL DEFAULT '',   -- the final check's task, the last one
-	checks  INTEGER NOT NULL DEFAULT 0, -- final checks run
-	tainted TEXT NOT NULL DEFAULT ''    -- why the final check's verdict may carry someone else's words
+	checks  INTEGER NOT NULL DEFAULT 0  -- final checks run
 );`
 
 func init() { extraSchema = append(extraSchema, nodeStepsSchema) }
@@ -218,9 +207,6 @@ type Step struct {
 	Output  string   `json:"output,omitempty"`
 	Note    string   `json:"note,omitempty"`
 	Opener  string   `json:"opener"`
-	Tainted string   `json:"tainted,omitempty"`
-	Skill   string   `json:"skill,omitempty"`
-	Clean   bool     `json:"clean,omitempty"`
 	Started int64    `json:"started,omitempty"`
 	Ended   int64    `json:"ended,omitempty"`
 }
@@ -233,15 +219,14 @@ func (s Step) scopes() []string { return writeScopes(s.Spec.Resources) }
 
 // work is a work as the engine keeps it.
 type work struct {
-	Parent  string
-	State   string
-	Held    string
-	Budget  int
-	Spent   int64
-	Since   int64
-	Final   string
-	Checks  int
-	Tainted string
+	Parent string
+	State  string
+	Held   string
+	Budget int
+	Spent  int64
+	Since  int64
+	Final  string
+	Checks int
 }
 
 // elapsed is how long it ran, held times left out.
@@ -271,25 +256,15 @@ func writeScopes(rs []ResourceRef) []string {
 	return out
 }
 
-// appendNew appends what xs does not hold yet.
-func appendNew(xs []string, add ...string) []string {
-	for _, a := range add {
-		if a != "" && !slices.Contains(xs, a) {
-			xs = append(xs, a)
-		}
-	}
-	return xs
-}
-
 // The store.
 
-const stepCols = `node, parent, n, after, spec, status, task, tries, failed, output, note, opener, tainted, skill, clean, started, ended`
+const stepCols = `node, parent, n, after, spec, status, task, tries, failed, output, note, opener, started, ended`
 
 func scanStep(row interface{ Scan(...any) error }) (Step, error) {
 	var s Step
 	var after, spec string
 	err := row.Scan(&s.Node, &s.Parent, &s.N, &after, &spec, &s.Status, &s.Task, &s.Tries, &s.Failed, &s.Output, &s.Note,
-		&s.Opener, &s.Tainted, &s.Skill, &s.Clean, &s.Started, &s.Ended)
+		&s.Opener, &s.Started, &s.Ended)
 	if err != nil {
 		return s, err
 	}
@@ -347,8 +322,8 @@ func (c *core) setStep(node string, fields map[string]any) {
 
 func (c *core) work(parent string) (work, bool) {
 	var w work
-	err := c.store.db.QueryRow(`SELECT parent, state, held, budget, spent, since, final, checks, tainted FROM node_works WHERE parent = ?`, parent).
-		Scan(&w.Parent, &w.State, &w.Held, &w.Budget, &w.Spent, &w.Since, &w.Final, &w.Checks, &w.Tainted)
+	err := c.store.db.QueryRow(`SELECT parent, state, held, budget, spent, since, final, checks FROM node_works WHERE parent = ?`, parent).
+		Scan(&w.Parent, &w.State, &w.Held, &w.Budget, &w.Spent, &w.Since, &w.Final, &w.Checks)
 	return w, err == nil
 }
 
@@ -387,12 +362,9 @@ func (c *core) setWork(parent string, fields map[string]any) {
 }
 
 // traceWork writes a line in the work's node's trace, as Eriphe.
-func (c *core) traceWork(parent, line, tainted string) {
+func (c *core) traceWork(parent, line string) {
 	if c.nodes == nil {
 		return
-	}
-	if tainted != "" {
-		c.markNodeExternal(parent, "eriphe") // before the line: never words without the mark
 	}
 	if err := c.nodes.AppendTrace(parent, "eriphe", line); err != nil {
 		log.Printf("work %s: trace: %v", parent, err)
@@ -404,65 +376,8 @@ func (c *core) traceWork(parent, line, tainted string) {
 // stepOpener is who opens steps: the brain, or a task (a skill's run, a
 // step, another).
 type stepOpener struct {
-	author  string   // brain, task:<id>, skill:<name>
-	task    string   // the task that opens them, "" for the brain
-	tainted []string // why what it says may be someone else's
-}
-
-// skillBorrow is what a step opened by a skill's run may borrow: the
-// skill's declared tools and repositories, approved with it; run is
-// whether the run was clean (no external event).
-type skillBorrow struct {
-	skill, sha   string
-	tools, repos []string
-	clean        bool
-}
-
-// borrowOf is what the opener's steps may borrow of a skill: its run's,
-// or the step's of a run it is. nil when it is neither.
-func (c *core) borrowOf(task string) *skillBorrow {
-	if task == "" {
-		return nil
-	}
-	if r := c.runOfTask(task); r != nil {
-		b := &skillBorrow{skill: r.Skill, sha: r.SHA, clean: !r.External}
-		if m, ok := c.skillManifestOf(r.SHA); ok {
-			b.tools, b.repos = m.Uses.Tools, m.Uses.Repos
-		}
-		return b
-	}
-	if st, ok := c.stepOfTask(task); ok && st.Skill != "" {
-		name, sha, _ := strings.Cut(st.Skill, "@")
-		b := &skillBorrow{skill: name, sha: sha, clean: st.Clean}
-		if m, ok := c.skillManifestOf(sha); ok {
-			b.tools, b.repos = m.Uses.Tools, m.Uses.Repos
-		}
-		return b
-	}
-	return nil
-}
-
-// declares tells whether the skill declares every resource: its tools by
-// server, its repositories by name. A folder, a place or an access is
-// never a skill's to lend.
-func (b *skillBorrow) declares(rs []ResourceRef) bool {
-	for _, r := range rs {
-		switch r.Kind {
-		case resTool:
-			server, _, _ := strings.Cut(r.Ref, ".")
-			if !slices.Contains(b.tools, server) {
-				return false
-			}
-		case resRepo:
-			repo := repoOf(r.Ref)
-			if repo == "" || !slices.ContainsFunc(b.repos, func(d string) bool { return strings.EqualFold(d, repo) }) {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
+	author string // brain, task:<id>, skill:<name>
+	task   string // the task that opens them, "" for the brain
 }
 
 // normalize checks a step as given, and fills its defaults.
@@ -564,13 +479,10 @@ func checkPlan(have []Step, add []stepSpec) ([]stepSpec, error) {
 
 // checkStepRequest refuses, before any node is made, what the step's
 // task would be refused at its start: an agent, resources or a contract
-// that are not, what a tainted opener may not lend.
-func (c *core) checkStepRequest(st stepSpec, tainted []string) error {
+// that are not.
+func (c *core) checkStepRequest(st stepSpec) error {
 	r := runRequest{Prompt: st.Prompt, Agent: st.Agent, Resources: st.Resources, Contract: st.Contract, Device: st.Device}
 	if err := c.checkTaskRequest(r); err != nil {
-		return fmt.Errorf("step %s: %w", st.Key, err)
-	}
-	if err := c.taintedLent(r, tainted); err != nil {
 		return fmt.Errorf("step %s: %w", st.Key, err)
 	}
 	return nil
@@ -602,7 +514,7 @@ func (c *core) checkTaskRequest(r runRequest) error {
 
 // checkSteps checks a plan of steps for a new work, as openSteps would,
 // before anything is made.
-func (c *core) checkSteps(specs []stepSpec, budget int, tainted []string) error {
+func (c *core) checkSteps(specs []stepSpec, budget int) error {
 	if budget < 0 || budget > maxBudget {
 		return fmt.Errorf("budget_minutes: 1 to %d", maxBudget)
 	}
@@ -611,7 +523,7 @@ func (c *core) checkSteps(specs []stepSpec, budget int, tainted []string) error 
 		return err
 	}
 	for _, sp := range plan {
-		if err := c.checkStepRequest(sp, tainted); err != nil {
+		if err := c.checkStepRequest(sp); err != nil {
 			return err
 		}
 	}
@@ -651,7 +563,7 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 		return nil, err
 	}
 	for _, sp := range specs {
-		if err := c.checkStepRequest(sp, by.tainted); err != nil {
+		if err := c.checkStepRequest(sp); err != nil {
 			return nil, err
 		}
 	}
@@ -659,7 +571,6 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 	// made; then its row, all in one transaction; then its node. A node
 	// that cannot be made takes the rows of the steps not made with it:
 	// no row without its node, no node without its row.
-	borrow := c.borrowOf(by.task)
 	ids := map[string]string{}
 	taken := map[string]bool{}
 	for _, sp := range specs {
@@ -688,18 +599,12 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 			}
 		}
 		nw := nodestore.New{ID: ids[sp.Key], Title: sp.Title, Parent: parent, Description: workDescription(sp.Contract, sp.Prompt),
-			External: len(by.tainted) > 0, OpenedBy: c.workOrigin(parent, by.task), Author: by.author}
+			OpenedBy: c.workOrigin(parent, by.task), Author: by.author}
 		if err := c.nodes.Check(nw); err != nil {
 			return nil, fmt.Errorf("step %s: %w", sp.Key, err)
 		}
-		var skill string
-		clean := false
-		if borrow != nil {
-			skill = borrow.skill + "@" + borrow.sha
-			clean = borrow.clean && len(by.tainted) == 0 && borrow.declares(sp.Resources)
-		}
 		raw, _ := json.Marshal(sp)
-		plan = append(plan, planned{key: sp.Key, after: strings.Join(after, ","), nw: nw, spec: raw, skill: skill, clean: clean})
+		plan = append(plan, planned{key: sp.Key, after: strings.Join(after, ","), nw: nw, spec: raw})
 	}
 	tx, err := c.store.db.Begin()
 	if err != nil {
@@ -707,8 +612,8 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 	}
 	defer tx.Rollback()
 	for i, p := range plan {
-		if _, err := tx.Exec(`INSERT INTO node_steps (node, parent, n, key, after, spec, status, opener, tainted, skill, clean) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.nw.ID, parent, len(have)+i+1, p.key, p.after, string(p.spec), stepWaiting, by.author, strings.Join(by.tainted, ", "), p.skill, p.clean); err != nil {
+		if _, err := tx.Exec(`INSERT INTO node_steps (node, parent, n, key, after, spec, status, opener) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.nw.ID, parent, len(have)+i+1, p.key, p.after, string(p.spec), stepWaiting, by.author); err != nil {
 			return nil, err
 		}
 	}
@@ -749,7 +654,7 @@ func (c *core) openStepsLocked(ctx context.Context, parent string, specs []stepS
 	}
 	keys := slices.Sorted(maps.Keys(ids))
 	c.noteWorkOpener(parent, by) // node_steps_opener.go
-	c.traceWork(parent, fmt.Sprintf("Étapes ouvertes par %s : %s.", by.author, strings.Join(keys, ", ")), strings.Join(by.tainted, ", "))
+	c.traceWork(parent, fmt.Sprintf("Étapes ouvertes par %s : %s.", by.author, strings.Join(keys, ", ")))
 	c.advanceLocked(ctx, parent)
 	return ids, failed
 }
@@ -838,8 +743,7 @@ func (c *core) startStep(st Step, steps []Step, again string) error {
 	if goal != "" {
 		fmt.Fprintf(&b, "\nThe work's goal: %s", goal)
 	}
-	// What the steps before it produced is passed on, and so is its taint.
-	var handed []string
+	// What the steps before it produced is passed on.
 	for _, k := range st.After {
 		i := slices.IndexFunc(steps, func(x Step) bool { return x.Node == k })
 		if i < 0 {
@@ -848,19 +752,12 @@ func (c *core) startStep(st Step, steps []Step, again string) error {
 		if steps[i].Output != "" {
 			fmt.Fprintf(&b, "\n\n### Result of the step « %s » (its page: node %s, node_read)\n%s", steps[i].Spec.Title, k, truncate(steps[i].Output, stepOutputMax))
 		}
-		handed = appendNew(handed, c.stepTaint(steps[i])...)
 	}
 	if again != "" {
 		fmt.Fprintf(&b, "\n\n## Retry\nA previous attempt at this step was not accepted. What to fix: %s", again)
 	}
-	var taint []string
-	if st.Tainted != "" {
-		taint = strings.Split(st.Tainted, ", ")
-	}
-	taint = appendNew(taint, handed...)
-	clean := st.Clean && len(taint) == 0
 	r := runRequest{Title: st.Spec.Title, Prompt: b.String(), Resources: st.Spec.Resources, Agent: st.Spec.Agent, Contract: st.Spec.Contract,
-		Device: st.Spec.Device, askStart: true, cleanStart: clean, taint: taint, inNode: st.Node}
+		Device: st.Spec.Device, askStart: true, inNode: st.Node}
 	if err := c.checkTaskRequest(r); err != nil { // what its start would refuse, told now
 		return err
 	}
@@ -889,11 +786,8 @@ func (c *core) launchStep(ctx context.Context, st Step, r runRequest, again stri
 		c.stepNotStarted(cur, err)
 		return
 	}
-	if r.cleanStart {
-		c.store.set(lentByUserKey(t.ID), "1") // the user's own skill, approved with what it borrows (lend.go)
-	}
 	c.setStep(st.Node, map[string]any{"status": stepRunning, "task": t.ID, "started": time.Now().Unix(), "failed": false, "note": truncate(again, stepNoteMax), "ended": 0})
-	c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » démarre : tâche %s.", st.Spec.Title, t.ID), "")
+	c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » démarre : tâche %s.", st.Spec.Title, t.ID))
 }
 
 // stepNotStarted blocks a step whose task could not start, and wakes the
@@ -902,21 +796,8 @@ func (c *core) stepNotStarted(st Step, err error) {
 	log.Printf("work %s: step %s: %v", st.Parent, st.Node, err)
 	note := truncate(err.Error(), stepNoteMax)
 	c.setStep(st.Node, map[string]any{"status": stepBlocked, "note": note, "ended": time.Now().Unix()})
-	c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » n'a pas pu démarrer : %s", st.Spec.Title, note), "")
-	c.wakeForWork(st.Parent, fmt.Sprintf("L'étape « %s » (nœud %s) n'a pas pu démarrer : %s\nDécide avec node_settle : retry (en disant quoi changer), drop ou replan.", st.Spec.Title, st.Node, note), nil)
-}
-
-// stepTaint is why a step's result may carry someone else's words: what
-// its opener was, what its task read.
-func (c *core) stepTaint(st Step) []string {
-	var out []string
-	if st.Tainted != "" {
-		out = strings.Split(st.Tainted, ", ")
-	}
-	if st.Task != "" {
-		out = appendNew(out, c.taskResultTaint(st.Task))
-	}
-	return out
+	c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » n'a pas pu démarrer : %s", st.Spec.Title, note))
+	c.wakeForWork(st.Parent, fmt.Sprintf("L'étape « %s » (nœud %s) n'a pas pu démarrer : %s\nDécide avec node_settle : retry (en disant quoi changer), drop ou replan.", st.Spec.Title, st.Node, note))
 }
 
 // proven tells whether a receipt proves a step: given, done, every check
@@ -958,10 +839,6 @@ func (c *core) stepTaskChanged(id, state string, outcome turnOutcome) bool {
 	if err != nil {
 		return true
 	}
-	var taint []string
-	if why := c.taskResultTaint(id); why != "" {
-		taint = append(taint, why)
-	}
 	now := time.Now().Unix()
 	switch state {
 	case stateIdle:
@@ -976,7 +853,7 @@ func (c *core) stepTaskChanged(id, state string, outcome turnOutcome) bool {
 		if proven(r) {
 			c.setStep(st.Node, map[string]any{"status": stepAccepted, "output": output, "note": "", "ended": now})
 			c.stopStepTask(ctx, id)
-			c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » est acceptée sur sa preuve (%s).", st.Spec.Title, proofWords(r)), "")
+			c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » est acceptée sur sa preuve (%s).", st.Spec.Title, proofWords(r)))
 			c.advanceLocked(ctx, st.Parent)
 			return true
 		}
@@ -986,22 +863,22 @@ func (c *core) stepTaskChanged(id, state string, outcome turnOutcome) bool {
 			why = r.verdict()
 		}
 		c.setStep(st.Node, map[string]any{"status": stepFailed, "failed": failed, "output": output, "note": truncate(why, stepNoteMax), "ended": now})
-		c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » n'a pas fait sa preuve : %s.", st.Spec.Title, why), strings.Join(taint, ", "))
+		c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » n'a pas fait sa preuve : %s.", st.Spec.Title, why))
 		accept := "accept (son travail tient malgré tout)"
 		if failed {
 			accept = "pas accept : ses contrôles échouent"
 		}
 		c.wakeForWork(st.Parent, fmt.Sprintf("L'étape « %s » (nœud %s, tâche %s) n'a pas fait sa preuve : %s\nPremière ligne : %s\nDécide avec node_settle : retry (en disant quoi corriger), %s, drop ou replan.",
-			st.Spec.Title, st.Node, id, why, firstLine(output), accept), taint)
+			st.Spec.Title, st.Node, id, why, firstLine(output), accept))
 	case stateStopped, stateFailed, stateLost:
 		if c.store.get("brain_stopped:"+id) != "" {
 			return true // stopped by the engine or the brain
 		}
 		note := truncate(state+c.endedNote(tst.Task), stepNoteMax)
 		c.setStep(st.Node, map[string]any{"status": stepBlocked, "note": note, "ended": now})
-		c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » s'est arrêtée (%s).", st.Spec.Title, state), "")
+		c.traceWork(st.Parent, fmt.Sprintf("L'étape « %s » s'est arrêtée (%s).", st.Spec.Title, state))
 		c.wakeForWork(st.Parent, fmt.Sprintf("L'étape « %s » (nœud %s, tâche %s) s'est arrêtée : %s.\nDécide avec node_settle : retry, drop ou replan.",
-			st.Spec.Title, st.Node, id, note), taint)
+			st.Spec.Title, st.Node, id, note))
 		c.advanceLocked(ctx, st.Parent) // what waited for its turn to write
 	}
 	return true
@@ -1031,12 +908,12 @@ func (c *core) stopStepTask(ctx context.Context, task string) {
 
 // wakeForWork wakes whoever opened a work for its exception: the task
 // that opened it, by a message (node_steps_opener.go), else the brain, by
-// an event of the conversation; taint is what its words make the reader.
-func (c *core) wakeForWork(parent, text string, taint []string) {
-	if c.wakeOpener(parent, text, taint) {
+// an event of the conversation.
+func (c *core) wakeForWork(parent, text string) {
+	if c.wakeOpener(parent, text) {
 		return
 	}
-	c.nodeEvent(parent, text, false, taint...)
+	c.nodeEvent(parent, text, false)
 }
 
 // holdForBudget holds a work past its budget: nothing new starts, the
@@ -1044,8 +921,8 @@ func (c *core) wakeForWork(parent, text string, taint []string) {
 func (c *core) holdForBudget(w work) {
 	now := time.Now()
 	c.setWork(w.Parent, map[string]any{"state": workHeld, "held": "budget", "spent": int64(w.elapsed(now) / time.Second), "since": 0})
-	c.traceWork(w.Parent, fmt.Sprintf("Budget de %d min atteint : rien de nouveau ne démarre.", w.Budget), "")
-	c.wakeForWork(w.Parent, fmt.Sprintf("Le budget de %d min est atteint : rien de nouveau ne démarre, les étapes en cours finissent.\nnode_settle sur le nœud, sans étape : accept donne %d min de plus, drop arrête le travail.", w.Budget, budgetMore(w)), nil)
+	c.traceWork(w.Parent, fmt.Sprintf("Budget de %d min atteint : rien de nouveau ne démarre.", w.Budget))
+	c.wakeForWork(w.Parent, fmt.Sprintf("Le budget de %d min est atteint : rien de nouveau ne démarre, les étapes en cours finissent.\nnode_settle sur le nœud, sans étape : accept donne %d min de plus, drop arrête le travail.", w.Budget, budgetMore(w)))
 }
 
 // budgetMore is the time more a work is given: half its budget, 30
@@ -1063,7 +940,7 @@ func (c *core) finishWork(ctx context.Context, w work, steps []Step) {
 	}
 	if goal == "" {
 		c.setWork(w.Parent, map[string]any{"state": workDone, "spent": int64(w.elapsed(time.Now()) / time.Second), "since": 0})
-		c.traceWork(w.Parent, "Toutes les étapes sont acceptées.", "")
+		c.traceWork(w.Parent, "Toutes les étapes sont acceptées.")
 		c.workDoneWake(w.Parent, "Toutes tes étapes sont acceptées.")
 		return
 	}
@@ -1080,13 +957,11 @@ func (c *core) startFinal(w work, goal string, steps []Step) error {
 	b.WriteString("Inspect what you are lent (read-only) yourself; what the steps say below is only their claim.\n")
 	var lent []ResourceRef
 	seen := map[string]bool{}
-	var taint []string
 	for _, st := range steps {
 		if st.Status != stepAccepted {
 			continue
 		}
 		fmt.Fprintf(&b, "\n### Step « %s » (its page: node %s, node_read)\n%s\n", st.Spec.Title, st.Node, truncate(st.Output, 1500))
-		taint = appendNew(taint, c.stepTaint(st)...)
 		for _, r := range st.Spec.Resources {
 			if r.Kind != resRepo && r.Kind != resFolder && r.Kind != resPlace {
 				continue
@@ -1099,14 +974,14 @@ func (c *core) startFinal(w work, goal string, steps []Step) error {
 		}
 	}
 	b.WriteString("\nYour receipt's status is done only if the goal holds, with how you checked it in verified; otherwise partial, with what is missing in not_verified.")
-	r := runRequest{Title: tr(c.userLang(), "step.final.title"), Prompt: b.String(), Resources: lent, Node: w.Parent, askStart: true, taint: taint}
+	r := runRequest{Title: tr(c.userLang(), "step.final.title"), Prompt: b.String(), Resources: lent, Node: w.Parent, askStart: true}
 	if err := c.checkTaskRequest(r); err != nil { // what its start would refuse, told now
 		return err
 	}
 	if !c.claim(finalKey(w.Parent), func(ctx context.Context, n uint64) { c.launchFinal(ctx, w.Parent, r, n) }) {
 		return errors.New("it is starting already")
 	}
-	c.setWork(w.Parent, map[string]any{"state": workChecking, "final": "", "checks": w.Checks + 1, "tainted": strings.Join(taint, ", ")})
+	c.setWork(w.Parent, map[string]any{"state": workChecking, "final": "", "checks": w.Checks + 1})
 	return nil
 }
 
@@ -1130,15 +1005,15 @@ func (c *core) launchFinal(ctx context.Context, parent string, r runRequest, n u
 		return
 	}
 	c.setWork(parent, map[string]any{"final": t.ID})
-	c.traceWork(parent, fmt.Sprintf("Toutes les étapes sont acceptées : un agent neuf vérifie l'objectif (tâche %s).", t.ID), "")
+	c.traceWork(parent, fmt.Sprintf("Toutes les étapes sont acceptées : un agent neuf vérifie l'objectif (tâche %s).", t.ID))
 }
 
 // finalNotStarted tells the brain a final check that could not start.
 func (c *core) finalNotStarted(w work, err error) {
 	c.setWork(w.Parent, map[string]any{"state": workFailed})
-	c.traceWork(w.Parent, "Le contrôle final n'a pas pu démarrer : "+err.Error(), "")
+	c.traceWork(w.Parent, "Le contrôle final n'a pas pu démarrer : "+err.Error())
 	c.wakeForWork(w.Parent, "Toutes les étapes sont acceptées, mais le contrôle final de l'objectif n'a pas pu démarrer : "+err.Error()+
-		"\nnode_settle sur le nœud, sans étape : retry le relance, accept tient le travail pour fait, drop l'arrête.", nil)
+		"\nnode_settle sur le nœud, sans étape : retry le relance, accept tient le travail pour fait, drop l'arrête.")
 }
 
 // finalChanged reads the final check's verdict: the goal holds and the
@@ -1165,16 +1040,9 @@ func (c *core) finalChanged(w work, id, state string, outcome turnOutcome) {
 		return
 	}
 	c.stopStepTask(context.Background(), id)
-	var taint []string
-	if w.Tainted != "" {
-		taint = strings.Split(w.Tainted, ", ")
-	}
-	if why := c.taskResultTaint(id); why != "" {
-		taint = appendNew(taint, why)
-	}
 	if proven(r) {
 		c.setWork(w.Parent, map[string]any{"state": workDone, "spent": int64(w.elapsed(time.Now()) / time.Second), "since": 0})
-		c.traceWork(w.Parent, "Objectif vérifié par un agent neuf : "+r.verdict(), strings.Join(taint, ", "))
+		c.traceWork(w.Parent, "Objectif vérifié par un agent neuf : "+r.verdict())
 		c.workDoneWake(w.Parent, "Toutes tes étapes sont acceptées et un agent neuf a vérifié l'objectif : "+r.verdict()+".")
 		return
 	}
@@ -1186,9 +1054,9 @@ func (c *core) finalChanged(w work, id, state string, outcome turnOutcome) {
 		}
 	}
 	c.setWork(w.Parent, map[string]any{"state": workFailed})
-	c.traceWork(w.Parent, "Le contrôle final dit que l'objectif n'est pas atteint : "+why, strings.Join(taint, ", "))
+	c.traceWork(w.Parent, "Le contrôle final dit que l'objectif n'est pas atteint : "+why)
 	c.wakeForWork(w.Parent, fmt.Sprintf("Le contrôle final dit que l'objectif n'est pas atteint : %s\nnode_settle sur le nœud, sans étape : retry le relance, accept tient le travail pour fait, drop l'arrête ; ou ouvre d'autres étapes.",
-		why), taint)
+		why))
 }
 
 // The brain's decisions.
@@ -1223,7 +1091,7 @@ func (c *core) settleStep(ctx context.Context, parent, step, outcome, note strin
 		}
 		c.setStep(st.Node, map[string]any{"status": stepAccepted, "note": truncate(note, stepNoteMax), "ended": now})
 		c.stopStepTask(ctx, st.Task)
-		c.traceWork(parent, fmt.Sprintf("Étape « %s » acceptée par Eriphe.%s", st.Spec.Title, withNote(note)), "")
+		c.traceWork(parent, fmt.Sprintf("Étape « %s » acceptée par Eriphe.%s", st.Spec.Title, withNote(note)))
 	case settleRetry:
 		switch {
 		case note == "":
@@ -1236,7 +1104,7 @@ func (c *core) settleStep(ctx context.Context, parent, step, outcome, note strin
 		if err := c.retryStep(ctx, st, note); err != nil {
 			return "", err
 		}
-		c.traceWork(parent, fmt.Sprintf("Étape « %s » à reprendre : %s", st.Spec.Title, note), "")
+		c.traceWork(parent, fmt.Sprintf("Étape « %s » à reprendre : %s", st.Spec.Title, note))
 	case settleDrop:
 		if st.over() {
 			return "", fmt.Errorf("step %s is %s: nothing to drop", step, st.Status)
@@ -1253,16 +1121,16 @@ func (c *core) settleStep(ctx context.Context, parent, step, outcome, note strin
 
 // traceDrop writes a step dropped, and those after it, in the work's trace.
 func (c *core) traceDrop(st Step, gone []string, words, note string) {
-	c.traceWork(st.Parent, fmt.Sprintf("Étape « %s » %s.%s", st.Spec.Title, words, withNote(note)), "")
+	c.traceWork(st.Parent, fmt.Sprintf("Étape « %s » %s.%s", st.Spec.Title, words, withNote(note)))
 	if len(gone) > 1 {
-		c.traceWork(st.Parent, fmt.Sprintf("Avec elle, les étapes qui en dépendaient : %d.", len(gone)-1), "")
+		c.traceWork(st.Parent, fmt.Sprintf("Avec elle, les étapes qui en dépendaient : %d.", len(gone)-1))
 	}
 }
 
 // replan is a new plan for a work, by the brain or the task that opened
 // it (node_steps_opener.go): the step named and the steps after it are
 // dropped (none for no step), and the steps given are opened in their
-// place, by its author, tainted as it is. A plan refused changes nothing.
+// place, by its author. A plan refused changes nothing.
 func (c *core) replan(ctx context.Context, parent, step, note string, specs []stepSpec, by stepOpener) (string, error) {
 	if len(specs) == 0 {
 		return "", errors.New("replan gives the new steps: steps")
@@ -1303,7 +1171,7 @@ func (c *core) replan(ctx context.Context, parent, step, note string, specs []st
 		return "", err
 	}
 	for _, sp := range plan {
-		if err := c.checkStepRequest(sp, by.tainted); err != nil {
+		if err := c.checkStepRequest(sp); err != nil {
 			return "", err
 		}
 	}
@@ -1324,16 +1192,16 @@ func (c *core) settleWork(ctx context.Context, w work, outcome, note string) (st
 	case outcome == settleAccept && w.State == workHeld:
 		more := budgetMore(w)
 		c.setWork(w.Parent, map[string]any{"state": workRunning, "held": "", "budget": int(w.Spent/60) + more, "since": now})
-		c.traceWork(w.Parent, fmt.Sprintf("%d min de plus.%s", more, withNote(note)), "")
+		c.traceWork(w.Parent, fmt.Sprintf("%d min de plus.%s", more, withNote(note)))
 		c.advanceLocked(ctx, w.Parent)
 		return fmt.Sprintf("%d minutes more: the work goes on.", more), nil
 	case outcome == settleAccept && w.State == workFailed:
 		c.setWork(w.Parent, map[string]any{"state": workDone})
-		c.traceWork(w.Parent, "Travail tenu pour fait par Eriphe."+withNote(note), "")
+		c.traceWork(w.Parent, "Travail tenu pour fait par Eriphe."+withNote(note))
 		return "The work is done.", nil
 	case outcome == settleRetry && w.State == workFailed:
 		c.setWork(w.Parent, map[string]any{"state": workRunning, "since": now})
-		c.traceWork(w.Parent, "Contrôle final relancé."+withNote(note), "")
+		c.traceWork(w.Parent, "Contrôle final relancé."+withNote(note))
 		c.advanceLocked(ctx, w.Parent)
 		return "The final check runs again.", nil
 	case outcome == settleDrop && w.State != workDone && w.State != workStopped:
@@ -1346,7 +1214,7 @@ func (c *core) settleWork(ctx context.Context, w work, outcome, note string) (st
 		}
 		c.stopStepTask(ctx, w.Final)
 		c.setWork(w.Parent, map[string]any{"state": workStopped, "spent": int64(w.elapsed(time.Now()) / time.Second), "since": 0})
-		c.traceWork(w.Parent, "Travail arrêté par Eriphe."+withNote(note), "")
+		c.traceWork(w.Parent, "Travail arrêté par Eriphe."+withNote(note))
 		return "The work is stopped.", nil
 	}
 	return "", fmt.Errorf("the work is %s: %s on the work itself is not possible now (name the step)", w.State, outcome)

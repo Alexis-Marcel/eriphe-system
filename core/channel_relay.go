@@ -210,9 +210,6 @@ func cardText(x convoCard, p proposal, lang string) string {
 	if o.Yes != "" {
 		text += "\n" + o.Yes
 	}
-	if p.Tainted != "" {
-		text += "\n(" + tr(lang, "notif.tainted") + ")"
-	}
 	return text + "\n\n" + tr(lang, "card.channel.change")
 }
 

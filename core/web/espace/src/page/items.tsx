@@ -34,7 +34,6 @@ export function usePageSlots(page: NodePage, latest: boolean, live = true): Slot
     const id = page.node.id;
     const items = page.items ?? [];
     const placed = new Set(page.placed ?? []);
-    const marked = !!page.node.external;
     const onRow = (line: number) => items.filter((it) => it.row === line);
     return {
       item: acts.item,
@@ -47,7 +46,7 @@ export function usePageSlots(page: NodePage, latest: boolean, live = true): Slot
               <Cards surface={`${id}--line-${l.line}`} refs={[l.target]} home={id} />
             </div>
           );
-        return <InlineYes refText={l.target} say where={{ surfaceId: `${id}--page`, componentId: `line-${l.line}` }} marked={marked} />;
+        return <InlineYes refText={l.target} say where={{ surfaceId: `${id}--page`, componentId: `line-${l.line}` }} />;
       },
       ref: (label: string, ln: number) => {
         const x = items.find((it) => it.line === ln && it.label === label && (it.misleading || it.unread)) ?? acts.ref(label, ln);
@@ -63,7 +62,7 @@ export function usePageSlots(page: NodePage, latest: boolean, live = true): Slot
             return (
               <>
                 {labels.map((x) => (
-                  <RefOpened key={x.label} id={id} x={x} marked={marked} cache={opened} />
+                  <RefOpened key={x.label} id={id} x={x} cache={opened} />
                 ))}
               </>
             );
@@ -106,7 +105,7 @@ function Unread() {
 
 // RefOpened is the item a reference names, opened below its row: read
 // once by eriphe-core, kept for the page's session (cache).
-function RefOpened({ id, x, marked, cache }: { id: string; x: PageItem; marked: boolean; cache: Map<string, OpenState> }) {
+function RefOpened({ id, x, cache }: { id: string; x: PageItem; cache: Map<string, OpenState> }) {
   const { t } = useWords();
   const key = `${id}\u0000${x.label}`;
   const [st, setSt] = useState<OpenState>(() => cache.get(key) ?? { open: true, loading: true });
@@ -131,7 +130,7 @@ function RefOpened({ id, x, marked, cache }: { id: string; x: PageItem; marked: 
   }, [cache, key, id, x.label, st.read, t]);
   return (
     <div className="a2-opened md-ref-opened" role="region" aria-label={x.text}>
-      <OpenedView st={st} marked={marked} named={x.text} />
+      <OpenedView st={st} named={x.text} />
     </div>
   );
 }

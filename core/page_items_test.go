@@ -82,7 +82,7 @@ func TestCardOnReferencedItemsWaitsOnceAtTheFoot(t *testing.T) {
 	move := func(ids ...string) map[string]any { return moveMail("sam@example.org", "archive", ids...) }
 	a := keptIn(t, c, node, "p1", "mcp__monitor__move", move("m1"))
 	b := keptIn(t, c, node, "p2", "mcp__monitor__move", move("m2"))
-	if len(a.Labels) != 1 || a.Labels[0] != (itemLabel{ID: "m1", Server: "monitor", Title: "Facture de novembre", Detail: "Sam <sam@example.org>", External: true}) {
+	if len(a.Labels) != 1 || a.Labels[0] != (itemLabel{ID: "m1", Server: "monitor", Title: "Facture de novembre", Detail: "Sam <sam@example.org>"}) {
 		t.Fatalf("m1's labels %+v", a.Labels)
 	}
 	if a.Node != node || a.Item != "m1" {
@@ -104,7 +104,7 @@ func TestCardOnReferencedItemsWaitsOnceAtTheFoot(t *testing.T) {
 	for _, ch := range p.choices("fr") {
 		lines = append(lines, ch.Text)
 	}
-	if !slices.Equal(lines, []string{"« Facture de novembre » · Sam <sam@example.org> ⚠", "« Les clés pour samedi » · Sam <sam@example.org> ⚠"}) {
+	if !slices.Equal(lines, []string{"« Facture de novembre » · Sam <sam@example.org>", "« Les clés pour samedi » · Sam <sam@example.org>"}) {
 		t.Errorf("its lines say %q: the mails as read, never the page's words", lines)
 	}
 	if strings.Contains(p.Text("fr")+strings.Join(lines, ""), "Pub") {
@@ -228,7 +228,7 @@ func TestCardLineTakesBrainCall(t *testing.T) {
 	a := c.keepCall(context.Background(), keeper{task: "b-1", pid: "p1", node: node, turn: true}, "mcp__monitor__rollback", map[string]any{"version": "1.0"})
 	ref := proposalRef(cardCalls, a.Batch)
 	other := mustNode(t, c, nodestore.New{Title: "Le retour en arrière", Body: "On en parle ici.\n"})
-	if _, err := c.authorWriteOn(other, onLast, byBrain, false, nodeAppend("[Revenir à la 1.0](card:"+ref+")")); err != nil {
+	if _, err := c.authorWriteOn(other, onLast, byBrain, nodeAppend("[Revenir à la 1.0](card:"+ref+")")); err != nil {
 		t.Fatal(err)
 	}
 	c.syncCards()
@@ -249,7 +249,7 @@ func TestOpenReferencedItem(t *testing.T) {
 	tw := newTestWebFor(t, c)
 	csrf := tw.setup()
 	code, out := gesture(t, tw, csrf, "POST", "/api/nodes/"+node+"/open", itemOpenIn{Ref: "M2"})
-	if code != http.StatusOK || out["title"] != "Les clés pour samedi" || out["from"] != "Sam <sam@example.org>" || out["body"] != "Le texte de m2" || out["misleading"] != true || out["external"] != true {
+	if code != http.StatusOK || out["title"] != "Les clés pour samedi" || out["from"] != "Sam <sam@example.org>" || out["body"] != "Le texte de m2" || out["misleading"] != true {
 		t.Fatalf("open m2: %d %v", code, out)
 	}
 	code, out = gesture(t, tw, csrf, "POST", "/api/nodes/"+node+"/open", itemOpenIn{Ref: "m1"})

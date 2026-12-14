@@ -35,8 +35,7 @@ import (
 //     opened item shows the card that waits on its line.
 //   - Shown: what the tool said, its fields as declared, else a title and
 //     a sender found as a row finds them (itemField) and a text said as
-//     the body; and the whole as JSON under « Détails », marked external
-//     when the server is not trusted; misleading when the page's words for
+//     the body; and the whole as JSON under « Détails »; misleading when the page's words for
 //     it do not say it (page_items.go). Nothing is kept: no version, no
 //     trace, nothing the brain reads. The page keeps it for its session.
 //
@@ -128,12 +127,11 @@ type itemOpenIn struct {
 
 // openOut is what an open shows.
 type openOut struct {
-	Title    string `json:"title,omitempty"`
-	From     string `json:"from,omitempty"`
-	Date     string `json:"date,omitempty"`
-	Body     string `json:"body,omitempty"`
-	Raw      string `json:"raw,omitempty"` // the whole, JSON
-	External bool   `json:"external,omitempty"`
+	Title string `json:"title,omitempty"`
+	From  string `json:"from,omitempty"`
+	Date  string `json:"date,omitempty"`
+	Body  string `json:"body,omitempty"`
+	Raw   string `json:"raw,omitempty"` // the whole, JSON
 	// Misleading: the page's words for the reference do not say the item
 	// read (page_items.go): shown with a warning.
 	Misleading bool `json:"misleading,omitempty"`
@@ -196,8 +194,7 @@ func (c *core) openRef(ctx context.Context, id, label, lang string) (openOut, in
 
 // readItem reads one item by its id with the tool that opens it: only a
 // free read that does not reach the open web runs, whoever asks (a click,
-// a card's words); its fields as the tool declares them, marked external
-// when its server is not trusted.
+// a card's words); its fields as the tool declares them.
 func (c *core) readItem(ctx context.Context, o *itemOpener, id any, lang string) (openOut, int, string) {
 	name := claudeToolName(o.u.name, o.t.Name)
 	input := map[string]any{o.id: id}
@@ -219,7 +216,6 @@ func (c *core) readItem(ctx context.Context, o *itemOpener, id any, lang string)
 		return openOut{}, http.StatusBadGateway, fmt.Sprintf(tr(lang, "act.failed"), truncate(oneLine(resultText(res)), 200))
 	}
 	out := openFields(resultValue(res), o.decl)
-	out.External = !c.trustedServers()[o.u.name]
 	return out, http.StatusOK, ""
 }
 

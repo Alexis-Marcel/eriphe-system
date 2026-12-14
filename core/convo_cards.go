@@ -147,7 +147,6 @@ type proposal struct {
 	ID      int64
 	Pending bool   // still waits for the user
 	Outcome string // when not pending: approved, rejected or gone
-	Tainted string // why it may carry what someone else wrote, if it may
 	Why     string
 	Fields  []cardField // the parameters of a call to approve
 	text    func(lang string) string
@@ -210,18 +209,6 @@ func (c *core) proposalOf(kind string, id int64) proposal {
 		return k.read(c, p)
 	}
 	return p
-}
-
-// externalWhy is why an intention may carry what someone else
-// wrote: drawn from external content, or flagged by the scanner.
-func externalWhy(trust, flags, ref string) string {
-	switch {
-	case trust == trustExternal:
-		return "external:" + ref
-	case flags != "":
-		return "flags:" + flags
-	}
-	return ""
 }
 
 // ruleText is a notification rule in a line.
@@ -612,9 +599,8 @@ func (s *Store) cardAnswer(seq int) string {
 // clicks: the message is the user's own (not an event), through a channel
 // that guarantees it is them (not one the user did not trust, where
 // anyone may write), a plain yes or no and nothing else, without a file; it comes
-// right after a message of the brain's, recent, written in a clean turn,
-// that shows exactly one card, still waiting; and that proposal does not
-// come from external content.
+// right after a message of the brain's, recent,
+// that shows exactly one card, still waiting.
 func (c *core) resolveByText(ctx context.Context, seq int) (convoCard, bool) {
 	var none convoCard
 	// In the message's own node: the card above it in its exchange (node_turn.go).
@@ -634,15 +620,12 @@ func (c *core) resolveByText(ctx context.Context, seq int) (convoCard, bool) {
 	if !ok || me.Time.Sub(brain.Time) > cardTextAnswer {
 		return none, false
 	}
-	if c.store.msgTaint(brain.Seq) != "" {
-		return none, false // written in a tainted turn: the buttons only
-	}
 	cards, err := c.cardsWhere(`seq = ?`, brain.Seq)
 	if err != nil || len(cards) != 1 {
 		return none, false
 	}
 	x, p := c.liveCard(cards[0])
-	if x.State != cardPending || p.Tainted != "" || x.Kind == cardAccess || x.Kind == cardCalls {
+	if x.State != cardPending || x.Kind == cardAccess || x.Kind == cardCalls {
 		return none, false // an access card comes at any moment, a calls card is answered where it waits: a yes may be for something else, so their buttons only
 	}
 	x, err = c.decideCard(ctx, x.ID, yes, byText)

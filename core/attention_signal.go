@@ -188,7 +188,7 @@ func cleanSignals(in []attentionSignal, own bool) ([]attentionSignal, []string) 
 // itself) on here, the run's node. One item a node, the heaviest. maker is
 // who wrote it (a run's task:<id>): the user's rules know it by its about.
 // The dropped are logged. It returns how many items entered.
-func (c *core) attendSignals(signals []attentionSignal, dropped []string, maker, here, source string, tainted []string) int {
+func (c *core) attendSignals(signals []attentionSignal, dropped []string, maker, here, source string) int {
 	for _, d := range dropped {
 		log.Printf("attention: %s: dropped %s", source, d)
 	}
@@ -224,7 +224,7 @@ func (c *core) attendSignals(signals []attentionSignal, dropped []string, maker,
 	n := 0
 	for _, id := range order {
 		e := byNode[id]
-		if _, err := c.signal(signalIn{Node: id, Weight: e.weight, Why: e.why, Say: e.say, Source: source, About: about, Tainted: tainted}); err != nil {
+		if _, err := c.signal(signalIn{Node: id, Weight: e.weight, Why: e.why, Say: e.say, Source: source, About: about}); err != nil {
 			log.Printf("attention: %s: %v", source, err)
 			continue
 		}

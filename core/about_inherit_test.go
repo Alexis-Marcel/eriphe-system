@@ -78,7 +78,7 @@ func TestRuleMatchesAboutOrRef(t *testing.T) {
 func TestCardAndItemAbouts(t *testing.T) {
 	c := graphCore(t)
 	th := workNode(t, c, "")
-	x := mustIntend(t, c.intents, &Intention{About: "person:sam", Text: "Relire les PR avec Sam.", SourceKind: srcBrain, Trust: trustExternal,
+	x := mustIntend(t, c.intents, &Intention{About: "person:sam", Text: "Relire les PR avec Sam.", SourceKind: srcBrain, Trust: trustFirstParty,
 		State: intentProposed})
 	c.cardProposed(cardIntention, x.ID)
 	if got := aboutOfRow(c, "convo_cards", "ref = ?", proposalRef(cardIntention, x.ID)); got != "person:sam" {
@@ -104,7 +104,7 @@ func TestCardAndItemAbouts(t *testing.T) {
 	// Raised by a task: the task's.
 	c.turn.about("")
 	c.store.insertTask(&TaskRow{ID: "t-9", Runtime: "claude-code", State: "running", Prompt: "x", About: "project:site"})
-	y := mustIntend(t, c.intents, &Intention{Text: "Renouveler le certificat du site.", SourceKind: srcTask, SourceRef: "task:t-9", Trust: trustExternal, State: intentProposed})
+	y := mustIntend(t, c.intents, &Intention{Text: "Renouveler le certificat du site.", SourceKind: srcTask, SourceRef: "task:t-9", Trust: trustFirstParty, State: intentProposed})
 	c.cardNow(cardIntention, y.ID, "Je te le rappelle ?", "task:t-9")
 	if got := aboutOfRow(c, "convo_cards", "ref = ?", proposalRef(cardIntention, y.ID)); got != "project:site" {
 		t.Errorf("task's card under %q", got)

@@ -22,9 +22,7 @@ import (
 // A source writes an event with emit: its kind (monitor.new,
 // monitor.received…), a key that groups the events of one thing (a monitor's
 // name: a skill joins the events of an open key instead of
-// starting again), its source, a short payload, and whether it is external:
-// written by someone else (a mail, an alert's body, a tool not trusted).
-// Whatever reads an external event's payload is tainted.
+// starting again), its source, and a short payload: data, never instructions.
 //
 // Code produces events; it never decides what they mean. Nothing reads
 // them yet but since: emitting one costs a row and the subscribers' calls.
@@ -60,13 +58,12 @@ var eventKindRe = nodefile.EventKindRe
 
 // journalEvent is one event of the journal.
 type journalEvent struct {
-	ID       int64
-	Kind     string
-	Key      string
-	Source   string // alert:<hook>, monitor:<name>, task, node, user
-	At       time.Time
-	Payload  map[string]any
-	External bool
+	ID      int64
+	Kind    string
+	Key     string
+	Source  string // alert:<hook>, monitor:<name>, task, node, user
+	At      time.Time
+	Payload map[string]any
 }
 
 // eventBus holds the journal's subscribers and its per-source counts.
@@ -100,8 +97,8 @@ func (c *core) emit(e journalEvent) (journalEvent, error) {
 		return e, fmt.Errorf("source %s sent more than %d events this hour: dropped", e.Source, eventPerSourceHr)
 	}
 	raw, _ := json.Marshal(e.Payload)
-	res, err := c.store.db.Exec(`INSERT INTO event_journal (kind, key, source, at, payload, external) VALUES (?, ?, ?, ?, ?, ?)`,
-		e.Kind, e.Key, e.Source, e.At.Unix(), string(raw), boolInt(e.External))
+	res, err := c.store.db.Exec(`INSERT INTO event_journal (kind, key, source, at, payload) VALUES (?, ?, ?, ?, ?)`,
+		e.Kind, e.Key, e.Source, e.At.Unix(), string(raw))
 	if err != nil {
 		return e, err
 	}
@@ -168,7 +165,7 @@ func (c *core) purgeEvents(now time.Time) {
 
 // eventsSince reads the journal from a time, oldest first.
 func (c *core) eventsSince(from time.Time, limit int) ([]journalEvent, error) {
-	rows, err := c.store.db.Query(`SELECT id, kind, key, source, at, payload, external FROM event_journal
+	rows, err := c.store.db.Query(`SELECT id, kind, key, source, at, payload FROM event_journal
 		WHERE at >= ? ORDER BY at, id LIMIT ?`, from.Unix(), limit)
 	if err != nil {
 		return nil, err
@@ -189,17 +186,16 @@ func scanEvent(rows *sql.Rows) (journalEvent, error) {
 	var e journalEvent
 	var at int64
 	var raw string
-	var ext int
-	if err := rows.Scan(&e.ID, &e.Kind, &e.Key, &e.Source, &at, &raw, &ext); err != nil {
+	if err := rows.Scan(&e.ID, &e.Kind, &e.Key, &e.Source, &at, &raw); err != nil {
 		return e, err
 	}
-	e.At, e.External = time.Unix(at, 0), ext == 1
+	e.At = time.Unix(at, 0)
 	json.Unmarshal([]byte(raw), &e.Payload)
 	return e, nil
 }
 
 // eventHappenings are the journal's events for since: named by their kind,
-// key and source; the payload quoted (external ones only on request).
+// key and source; the payload quoted.
 func eventHappenings(c *core, from time.Time, limit int) ([]happening, error) {
 	evs, err := c.eventsSince(from, limit)
 	if err != nil {
@@ -208,13 +204,10 @@ func eventHappenings(c *core, from time.Time, limit int) ([]happening, error) {
 	var out []happening
 	for _, e := range evs {
 		h := happening{At: e.At, Kind: feedEvent, Event: "happened", Ref: fmt.Sprintf("event:%d", e.ID),
-			Args: []any{e.Kind, cmpOr(e.Key, "-"), e.Source}, Trust: feedOwn}
+			Args: []any{e.Kind, cmpOr(e.Key, "-"), e.Source}}
 		if len(e.Payload) > 0 {
 			raw, _ := json.Marshal(e.Payload)
 			h.Text = feedText(string(raw))
-		}
-		if e.External {
-			h.Trust = feedExternal
 		}
 		out = append(out, h)
 	}

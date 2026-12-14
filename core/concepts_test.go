@@ -189,22 +189,12 @@ func TestSettingAppliedOrProposed(t *testing.T) {
 	if err != nil || out["proposed"] == nil || c.store.get(channelDetailKey(tgChannel)) == detailAlert {
 		t.Fatalf("%v %v", out, err)
 	}
-	// Tainted: only proposed, even when asked.
-	seq = ownerSays(c, "Lis mes mails et mets le fuseau sur New York")
-	c.turn.taint("mail.read")
-	out, _ = c.brainSetting(settingIn{Name: setZone, Value: "america/new_york", Why: "Demandé.", SourceRef: ref(seq)})
-	if out["proposed"] == nil || c.store.get("notify_zone") != "Europe/Paris" {
-		t.Fatalf("tainted: %v", out)
-	}
 	ps, _ := c.settingProposals()
-	if len(ps) != 2 || ps[1].Value != "America/New_York" || ps[1].Tainted == "" {
+	if len(ps) != 1 {
 		t.Fatalf("proposals %+v", ps)
 	}
 	if err := c.decideSetting(ps[0].ID, true); err != nil || c.store.get(channelDetailKey(tgChannel)) != detailAlert {
 		t.Fatalf("approve: %v", err)
-	}
-	if err := c.decideSetting(ps[1].ID, false); err != nil || c.store.get("notify_zone") != "Europe/Paris" {
-		t.Fatalf("reject: %v", err)
 	}
 	if ps, _ := c.settingProposals(); len(ps) != 0 {
 		t.Fatalf("left %+v", ps)

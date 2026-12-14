@@ -146,12 +146,11 @@ func (c *core) freeCall(claudeName string, input map[string]any) bool {
 
 // freeAhead tells whether a free call may skip the policy, allowed in
 // advance to the brain or made by eriphe-core itself with no one's yes (a
-// block's source; a monitor is approved: monitorWhy): not a read of the
-// open web, which must see the turn's taint as WebFetch does. A write
-// always goes through the policy.
+// block's source; a monitor is approved: monitorWhy): not a read of a tool
+// that goes on the web. A write always goes through the policy.
 func (c *core) freeAhead(claudeName string, input map[string]any) bool {
 	f := c.pool.facts(claudeName, input)
-	return f.read && f.free() && !f.noAccount && !f.openWorld
+	return f.read && f.free() && !f.noAccount && !f.web
 }
 
 // readsFreely tells whether a task is an assistant's whose role reads freely.
@@ -322,11 +321,10 @@ func (c *core) proxyCall(ctx context.Context, taskID string, grant []string, u *
 	}
 	// A node's file goes as its bytes, once the call is allowed with its
 	// reference (tool_files.go).
-	args, external, err := c.withNodeFiles(c.fileArgs(u, u.tool(tool)), args)
+	args, err := c.withNodeFiles(c.fileArgs(u, u.tool(tool)), args)
 	if err != nil {
 		return toolError(err.Error())
 	}
-	c.filesRead(taskID, external) // an external node's file: as reading it, before the call
 	brain := taskID == c.brainTaskID()
 	var took spent
 	if brain && !onlyReads(u.tool(tool), f) {
@@ -335,7 +333,6 @@ func (c *core) proxyCall(ctx context.Context, taskID string, grant []string, u *
 			return toolError(why) // the brain's budget (brain_budget.go)
 		}
 	}
-	c.calledCatalog(taskID, u.name, tool) // what a task reads taints it, and the brain's turn (turn_taint.go)
 	start := time.Now()
 	res, err := u.call(ctx, tool, args)
 	log.Printf("task %s: %s.%s %dms err=%v", taskID, u.name, tool, time.Since(start).Milliseconds(), err != nil)
@@ -434,15 +431,14 @@ type serverInfo struct {
 	URL    string `json:"url,omitempty"`
 	Auth   string `json:"auth"`   // bearer, oauth, none or local
 	Access string `json:"access"` // what Eriphe may do on it (access.go)
-	// TrustedContent: the user marked it trusted (tool_trust.go): what it
-	// returns is theirs, and reading it taints nothing.
-	TrustedContent bool       `json:"trusted_content,omitempty"`
-	Status         string     `json:"status"`
-	Error          string     `json:"error,omitempty"`
-	Connect        string     `json:"connect,omitempty"` // what the user runs when it needs an authorization
-	RedirectURI    string     `json:"redirect_uri,omitempty"`
-	ToolCount      int        `json:"tool_count"`
-	Tools          []toolInfo `json:"tools,omitempty"`
+	// GoesOnWeb: its reads are the web researches' own (tool_web.go).
+	GoesOnWeb   bool       `json:"goes_on_web,omitempty"`
+	Status      string     `json:"status"`
+	Error       string     `json:"error,omitempty"`
+	Connect     string     `json:"connect,omitempty"` // what the user runs when it needs an authorization
+	RedirectURI string     `json:"redirect_uri,omitempty"`
+	ToolCount   int        `json:"tool_count"`
+	Tools       []toolInfo `json:"tools,omitempty"`
 	// Version is what the server says it is; Want, for one of Eriphe's own
 	// tools that is not eriphe-core's version, the one it must be.
 	Version string `json:"version,omitempty"`
@@ -463,13 +459,12 @@ type toolInfo struct {
 // each tool with a short description.
 func (c *core) listServers(only string, withTools bool) []serverInfo {
 	out := []serverInfo{}
-	trusted := c.trustedServers()
 	for name, s := range c.conf().Servers {
 		if only != "" && name != only {
 			continue
 		}
 		info := serverInfo{Name: name, Named: s.Title, Use: s.Use, Kind: "remote", URL: s.URL, Auth: s.authKind(),
-			Access: s.level(), TrustedContent: trusted[name], Status: statusConnecting, Source: sourceWorkspace}
+			Access: s.level(), GoesOnWeb: c.store.goesOnWeb(name), Status: statusConnecting, Source: sourceWorkspace}
 		if _, ok := c.base.Servers[name]; ok {
 			info.Source = sourceConfig
 		}

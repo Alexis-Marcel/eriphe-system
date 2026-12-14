@@ -41,17 +41,13 @@ func (c *core) workOpener(parent string) string {
 }
 
 // wakeOpener hands text to the task that opened the work, as a message
-// it reads when it wakes; taint is what the words carry, taken by the
-// task as a read. False when no living task opened it.
-func (c *core) wakeOpener(parent, text string, taint []string) bool {
+// it reads when it wakes. False when no living task opened it.
+func (c *core) wakeOpener(parent, text string) bool {
 	task := c.workOpener(parent)
 	if task == "" {
 		return false
 	}
-	for _, why := range taint {
-		c.taskRead(task, why)
-	}
-	head, _ := c.nodeHead(parent)
+	head := c.nodeHead(parent)
 	if err := c.store.addInbox(task, "message", map[string]any{"text": "[Tes étapes, " + head + "] " + text}); err != nil {
 		return false
 	}
@@ -63,7 +59,7 @@ func (c *core) wakeOpener(parent, text string, taint []string) bool {
 // and, with a goal, checked by a fresh agent. The brain is not woken: the
 // node's status says it, and the task's own end will.
 func (c *core) workDoneWake(parent, how string) {
-	c.wakeOpener(parent, how+" Écris le bilan dans ton nœud, puis finis ton tour.", nil)
+	c.wakeOpener(parent, how+" Écris le bilan dans ton nœud, puis finis ton tour.")
 }
 
 // waitsForSteps tells a task that sleeps on a work it opened, still
@@ -99,7 +95,7 @@ func (c *core) taskSettle(ctx context.Context, w nodeWriter, in settleIn) (map[s
 		return nil, errors.New("you settle only the steps you opened (node_steps): " + id + " is not your work")
 	}
 	if outcome == settleReplan {
-		note, err := c.replan(ctx, id, step, strings.TrimSpace(in.Note), in.Steps, stepOpener{author: w.author, task: w.task, tainted: c.taskTaint(w.task)})
+		note, err := c.replan(ctx, id, step, strings.TrimSpace(in.Note), in.Steps, stepOpener{author: w.author, task: w.task})
 		return map[string]any{"note": note}, err
 	}
 	note, err := c.settleStep(ctx, id, step, outcome, in.Note)

@@ -20,8 +20,7 @@ import (
 // (connection_places.go): Modifier for a branch, Supprimer to delete one,
 // Envoyer for the default branch or a tag. What is decided is the lend, at
 // launch, as for any access (lent_access.go): a case never is refused; a
-// free one needs a clean start (lend.go); one on approval, or a free one
-// otherwise, the user's yes on the start's card (task_start.go). What the
+// free one goes; one on approval needs the user's yes on the start's card (task_start.go). What the
 // task reads afterwards changes nothing, and nothing waits in a command:
 // what is not lent is refused at once, with its reason. The token that goes
 // in is short-lived, for that one repository and those rights only: a
@@ -80,7 +79,6 @@ func repoOf(raw string) string {
 // repoFacts is what the decision needs to know of the task.
 type repoFacts struct {
 	Repos   []repoGrant // the GitHub repositories lent to it
-	Clean   bool        // a clean start (lend.go)
 	Granted func(repo, category string) bool
 	// Case is a repository's value of a case (repoCase); nil: never.
 	Case func(repo, category string) string
@@ -129,19 +127,17 @@ func decideRepo(repo, category string, f repoFacts) repoDecision {
 		return repoDecision{decideDeny, repo + " is lent to this task for read: it cannot push there"}
 	case value == gridNever:
 		return repoDecision{decideDeny, what + " of " + repo + " is never allowed to Eriphe (its rules, Settings → Tools → GitHub)"}
-	case value == gridFree && f.Clean:
-		return repoDecision{decideAllow, what + " of " + repo + ", free, on the user's own start"}
+	case value == gridFree:
+		return repoDecision{decideAllow, what + " of " + repo + ", free"}
 	case f.Granted != nil && f.Granted(repo, category):
 		return repoDecision{decideAllow, "approved by the user at launch"}
-	case value == gridApproval:
-		return repoDecision{decideAsk, what + " of " + repo + " is on approval"}
 	}
-	return repoDecision{decideAsk, what + " of " + repo + " on a start that is not the user's own"}
+	return repoDecision{decideAsk, what + " of " + repo + " is on approval"}
 }
 
 // repoFacts is what is known of a task when a use is decided.
 func (c *core) repoFacts(t *TaskRow) repoFacts {
-	facts := repoFacts{Repos: lentRepos(t.Resources), Clean: c.store.get(lentByUserKey(t.ID)) != "", Case: c.repoCase}
+	facts := repoFacts{Repos: lentRepos(t.Resources), Case: c.repoCase}
 	facts.Granted = func(repo, category string) bool { return c.store.repoGranted(t.ID, repo, category) }
 	return facts
 }
@@ -170,9 +166,6 @@ func isGitHubServer(name string, s Server) bool {
 	}
 	return name == "github"
 }
-
-// taskTaintKey marks a task started on a tainted turn of the brain.
-func taskTaintKey(id string) string { return "task_taint:" + id }
 
 // grantRepo keeps the user's yes on a start's card, for one case of a
 // repository, for the rest of the task.

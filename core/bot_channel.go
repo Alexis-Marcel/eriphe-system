@@ -42,8 +42,8 @@ import (
 //     there (channel_relay.go). "Alerts only" sends a nudge and a link
 //     instead of the words, and no button that approves.
 //   - In. A text from the linked account joins the conversation as the
-//     user's own message, marked with the channel's label: a clean turn,
-//     because the sender's id is checked. Files and voice notes are not
+//     user's own message, marked with the channel's label:
+//     the sender's id is checked. Files and voice notes are not
 //     read: a short note says so.
 //   - Cards. A proposal of the brain's that goes with a message sent there
 //     comes with Oui / Non (bot_channel_cards.go), answered from the linked

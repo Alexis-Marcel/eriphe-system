@@ -4,14 +4,12 @@ import { useWords } from "../i18n";
 import type { Show } from "./model";
 
 // Words are what the orb says, in its bubble (Orb.tsx) or the phone's line
-// (Line.tsx): Eriphe's few lines, marked when written after reading
-// external content, never replaced; the home's answer whole, as Markdown;
+// (Line.tsx): Eriphe's few lines; the home's answer whole, as Markdown;
 // that it works; that it could not answer, and the way to try again.
 // « Voir plus » unfolds the whole answer in place, as Markdown; ✕ closes
 // what stays until the user moves on.
 export function Words({ show, dismiss, unfold }: { show: Show; dismiss: () => void; unfold: () => void }) {
   const { t } = useWords();
-  const ext = <span className="orb-ext" role="img" title={t("espace.orb.external")} aria-label={t("espace.orb.external")} />;
   const x = <Close onClick={dismiss} label={t("espace.orb.close")} />;
   switch (show.mode) {
     case "work":
@@ -51,7 +49,6 @@ export function Words({ show, dismiss, unfold }: { show: Show; dismiss: () => vo
           <>
             <div className="orb-answer">
               <Markdown text={show.full ? show.words.full! : show.words.text} newTab={t("espace.a2.newtab")} />
-              {show.words.external && ext}
             </div>
             {x}
           </>
@@ -61,7 +58,6 @@ export function Words({ show, dismiss, unfold }: { show: Show; dismiss: () => vo
         <>
           <p className="orb-text">
             {show.words.text}
-            {show.words.external && ext}
             {show.words.more && show.words.full && (
               <>
                 {" "}

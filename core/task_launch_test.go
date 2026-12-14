@@ -166,25 +166,6 @@ func TestLaunchRefused(t *testing.T) {
 	}
 }
 
-// Rights do not move: on a tainted turn, what a skill lends by default
-// goes through the same start as the same resources named, and the task
-// is tainted as any other.
-func TestLaunchTaintedStart(t *testing.T) {
-	c := launchCore(t)
-	c.turn.taint("mail.search_messages")
-	withSkill, _ := launched(t, c, map[string]any{"ask": "Range.", "skill": "tri"})
-	named, _ := launched(t, c, map[string]any{"ask": "Range.", "agent": "kimi",
-		"resources": []any{map[string]any{"kind": "tool", "ref": "notes"}}})
-	a, b := c.startState(withSkill), c.startState(named)
-	if a["start"] != "waits_for_card" || a["start"] != b["start"] || fmt.Sprint(a["asks"]) != fmt.Sprint(b["asks"]) {
-		t.Fatalf("a skill's lend starts as %v, the same named as %v", a, b)
-	}
-	if len(c.taskTaint(withSkill.ID)) == 0 {
-		t.Fatal("a launch on a tainted turn is not tainted")
-	}
-	t.Logf("start: %v", a)
-}
-
 // A task the brain launches works in the node it names: its surroundings
 // give that node's children and links, and nothing beside it.
 func TestLaunchSurroundingsInNode(t *testing.T) {

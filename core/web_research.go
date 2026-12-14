@@ -15,7 +15,8 @@ import (
 
 // web_research: what a task asks of the web (task_wall.go). Another task
 // searches, with the Internet and the question only: no node, no graph, no
-// tool lent, no skill. Its last message is its report, given back to who
+// skill, no tool but the free reads of those the user said go on the web
+// (tool_web.go). Its last message is its report, given back to who
 // asked and kept in its node's trace, and it is closed.
 //
 // A question goes to a search engine; an address goes to whoever wrote it,
@@ -106,7 +107,7 @@ func (c *core) startResearch(ctx context.Context, asker, question string) (strin
 	if err := c.checkWebAddresses(asker, question); err != nil {
 		return "", err
 	}
-	task, err := c.startTask(ctx, "worker", runRequest{Title: fmt.Sprintf(tr(c.userLang(), "web.research.title"), firstLine(question)), Prompt: question, Agent: agent, web: true},
+	task, err := c.startTask(ctx, "worker", runRequest{Title: fmt.Sprintf(tr(c.userLang(), "web.research.title"), firstLine(question)), Prompt: question, Agent: agent, Resources: c.webTools(agent), web: true},
 		deviceTaskSpec{AppendSystemPrompt: webVoice, HarnessTools: []string{webSearchTool, webFetchTool}})
 	if err != nil {
 		return "", err
@@ -116,8 +117,23 @@ func (c *core) startResearch(ctx context.Context, asker, question string) (strin
 		c.stopByBrain(ctx, task.ID)
 		return "", err
 	}
-	c.traceTask(asker, c.taskAuthor(asker), fmt.Sprintf(tr(c.userLang(), "web.research.asked"), question), c.writeTaint(asker))
+	c.traceTask(asker, c.taskAuthor(asker), fmt.Sprintf(tr(c.userLang(), "web.research.asked"), question))
 	return task.ID, nil
+}
+
+// webTools are what a research is lent: the free reads of the tools the user
+// said go on the web. One marked by its own hint only may hold their data.
+func (c *core) webTools(agent string) []ResourceRef {
+	if _, a, err := c.conf().agent(agent); err != nil || !harnessOf(a.Runtime).MCP {
+		return nil
+	}
+	var out []ResourceRef
+	for _, t := range c.lentTools() {
+		if web, by := c.store.toolWeb(t.server); web && by == webByUser && c.freeCall(claudeToolName(t.server, t.tool), nil) {
+			out = append(out, ResourceRef{Kind: resTool, Ref: t.server + "." + t.tool})
+		}
+	}
+	return out
 }
 
 // webAgent is the agent that searches: the asker's, else the first whose
@@ -208,8 +224,7 @@ func (c *core) researchChanged(id, state string, failed bool) bool {
 // trace, and tells the asker when it no longer waits for it.
 func (c *core) endResearch(id, asker, end, report string) {
 	if node := c.taskNode(asker); end == researchDone && node != "" && c.nodes != nil {
-		c.taskRead(asker, webSearchTool) // read by another for it, the web all the same
-		if err, _ := c.fileText(node, "task:"+id, report, true, false); err != nil {
+		if err, _ := c.fileText(node, "task:"+id, report, false); err != nil {
 			log.Printf("research %s: its report in node %s: %v", id, node, err)
 		}
 	}
@@ -377,7 +392,7 @@ func (c *core) askAddress(asker, raw string) {
 	if c.store.db.QueryRow(`SELECT id FROM access_asks WHERE task_id = ? AND input = ? AND state = ?`, asker, string(kept), startProposed).Scan(&id) == nil {
 		return
 	}
-	c.newAccessAsk(accessQuestion{TaskID: asker, Call: webFetchTool + " " + string(fields), Input: string(kept), Tainted: c.writeTaint(asker)})
+	c.newAccessAsk(accessQuestion{TaskID: asker, Call: webFetchTool + " " + string(fields), Input: string(kept)})
 }
 
 // addressTold tells the task that asked for an address what the user

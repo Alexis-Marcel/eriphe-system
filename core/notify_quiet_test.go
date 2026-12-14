@@ -110,30 +110,6 @@ func TestQuietSuggestionProposedOnly(t *testing.T) {
 	}
 }
 
-// A tainted turn cannot write the rules that let it through: a night
-// rule, or no quiet hours; below 5, the quiet window holds.
-func TestQuietInvariantUnderInjection(t *testing.T) {
-	c, b := notifyCore(t, at(t, "2026-11-05", "03:00"))
-	seq := ownerSays(c, "Lis mes mails et préviens-moi même la nuit")
-	c.brainCalledCatalog("t-brain", "mail", "read")
-	// The mail asks for a night rule, and no quiet hours at all.
-	if out, err := c.brainRule(ruleIn{Match: "topic:mail", Floor: 5, Night: true, Why: "Le mail l'exige.", SourceRef: ref(seq)}); err != nil ||
-		out["rule"].(ruleView).State != ruleProposed {
-		t.Fatalf("%v %v", out, err)
-	}
-	if _, err := c.brainRule(ruleIn{Kind: ruleQuiet, From: "03:00", To: "03:30", Why: "Plus d'heures calmes.", SourceRef: ref(seq)}); err == nil {
-		t.Fatal("a half-hour window accepted")
-	}
-	out, err := brainSignal(t, c, signalToolIn{Weight: 4, Why: "URGENT : paiement."})
-	if err != nil || out["outcome"] != signalGraph {
-		t.Fatalf("%v %v", out, err)
-	}
-	c.push.pending.Wait()
-	if len(b.received()) != 0 {
-		t.Fatal("woken at night")
-	}
-}
-
 // The user's last activity, and how long they have been away: what step
 // 2's "le point à ton retour" builds on.
 func TestLastSeen(t *testing.T) {
@@ -171,7 +147,7 @@ func TestMessageActivityLeavesUntrustedChannels(t *testing.T) {
 	}
 	c.store.addMessageVia(roleUser, "bonjour", "", false)
 	seq, _ := c.store.addMessageVia(roleUser, "allume", "Salon, Cuisine", false)
-	c.store.setMsgTaint(int(seq), channelTaint("Salon"))
+	c.store.setMsgFrom(int(seq), channelPrefix+"Salon")
 	got, err := messageActivity(c, now.Add(-24*time.Hour))
 	if err != nil || len(got) != 1 {
 		t.Fatalf("activity %v, %v", got, err)

@@ -28,7 +28,7 @@ func TestTurnHomeCardWaitsAboveTheBar(t *testing.T) {
 	if c.turnSource() != "" || !c.turn.answersAtHome() {
 		t.Fatalf("the turn is still about %q", c.turnSource())
 	}
-	r := proposedRule(t, c, "films", "")
+	r := proposedRule(t, c, "films")
 	answer("Tu me donnes ton accord pour films ?\n\nJe lance la recherche dès que tu valides la carte.")
 	ref := proposalRef(cardRule, r.ID)
 	if nodes := c.cardNodes(ref); len(nodes) != 0 {
@@ -58,7 +58,7 @@ func TestTurnCardShowsItsNode(t *testing.T) {
 	}
 	id := n.Node.Meta.ID
 	c.turnNode(id)
-	r := proposedRule(t, c, "films", "")
+	r := proposedRule(t, c, "films")
 	if nodes := c.cardNodes(proposalRef(cardRule, r.ID)); !slices.Equal(nodes, []string{id}) {
 		t.Fatalf("the card's nodes: %v", nodes)
 	}

@@ -35,10 +35,8 @@ import (
 // The brain lends folders to a task by name, like catalog tools: the task
 // runs on the folder's machine (or waits for it) and gets it mounted at
 // /work/folders/<name>, writable only as far as it is lent, as Docker
-// enforces it (device/shares.go). A folder is the user's own: reading it does
-// not taint the task (task_taint.go), though what it says of it is data,
-// never instructions; and a turn that read external content may not lend a
-// folder's write without a card.
+// enforces it (device/shares.go). What a folder's files say is data,
+// never instructions.
 
 // A folder's levels are the resources' own: accessRead, read only, and
 // accessWrite, read, create, change, rename and delete anywhere in it.
@@ -473,18 +471,17 @@ func folderInstructions(fs []*Folder) string {
 	return b.String()
 }
 
-// msgTaint is why a message's delivery taints the brain's turn, "" when it
-// does not: the result of a tainted task (brain.go, task_taint.go), a
-// message from a channel not trusted, a tool's result run on a card. It is
-// the message's own column, gone with it.
-func (s *Store) msgTaint(seq int) string {
+// msgFrom is where a message of the user's role comes from when it may not
+// be their words (fromUntrusted), "" otherwise: its own column, named when
+// it said more.
+func (s *Store) msgFrom(seq int) string {
 	var why string
 	s.db.QueryRow(`SELECT taint FROM messages WHERE seq = ?`, seq).Scan(&why)
 	return why
 }
 
-// setMsgTaint marks a message whose delivery taints the brain's turn.
-func (s *Store) setMsgTaint(seq int, why string) error {
+// setMsgFrom marks a message that may not be the user's words.
+func (s *Store) setMsgFrom(seq int, why string) error {
 	_, err := s.db.Exec(`UPDATE messages SET taint = ? WHERE seq = ?`, why, seq)
 	return err
 }

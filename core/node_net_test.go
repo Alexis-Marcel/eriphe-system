@@ -187,7 +187,7 @@ func TestNetFilesUnaskedWordsInTheirNode(t *testing.T) {
 		id := d.Node.Meta.ID
 		seq := c.event(x, id)
 		x.store.markDelivered(int(seq))
-		x.turn.goOn(int(seq), int(seq), 0, nil)
+		x.turn.goOn(int(seq), int(seq), 0)
 		if msgs, _ := x.store.queryMessages(`SELECT `+messageCols+` FROM messages WHERE seq = ?`, seq); len(msgs) == 1 && x.store.isUserAct(msgs[0]) {
 			x.turn.answersUser()
 		}
@@ -204,22 +204,6 @@ func TestNetFilesUnaskedWordsInTheirNode(t *testing.T) {
 		if got, _ := x.nodes.Read(id, 0); got.Node.Text() != c.body {
 			t.Errorf("%s: the doc was replaced: %q", c.name, got.Node.Text())
 		}
-	}
-}
-
-// In a tainted turn the node is external, its title the user's words, not
-// marked; a neutral one when the request may not be the user's words.
-func TestNetTaintedTurn(t *testing.T) {
-	c, answer := netCore(t, "Résume ce mail", "")
-	c.turn.taint("mail.read")
-	answer(longAnswer)
-	m := lastBrainMessage(t, c)
-	sum, err := c.nodes.Get(m.Filed)
-	if err != nil || !sum.External || sum.Title != "Résume ce mail" || sum.TitleExternal() {
-		t.Fatalf("node %+v %v", sum, err)
-	}
-	if title, trusted := c.netTitle(0, 0); trusted || !strings.Contains(title, time.Now().Format("2006-01-02")) {
-		t.Errorf("neutral title %q (trusted %v)", title, trusted)
 	}
 }
 
@@ -246,7 +230,7 @@ func TestNetFilesNothingWithoutATurn(t *testing.T) {
 			c.store.addNodeMessage(roleBrain, longAnswer, "", "", true)
 			c.store.addNodeMessage(roleBrain, "Fait.", "", "", true)
 		}
-		c.turn.load(kept, true) // eriphe-core restarted with the turn it kept, or none
+		c.turn.load(kept) // eriphe-core restarted with the turn it kept, or none
 		report("t-brain", deviceReport{State: stateIdle, Events: []EventRow{
 			{Seq: 1, Time: time.Now(), Type: "text", Data: map[string]any{"text": longAnswer}},
 			{Seq: 2, Time: time.Now(), Type: "turn_end", Data: map[string]any{"subtype": "success", "result": longAnswer}}}})

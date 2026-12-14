@@ -14,7 +14,7 @@ import (
 const askBody = "Une question.\n\n[Oui](ask:)\n"
 
 // The brain and a task open nodes by one path (openNode): a work node,
-// its body checked as their write, external when they are tainted, the
+// its body checked as their write, the
 // brain's under the parent it names, a task's under its own node.
 func TestOneNodeOpen(t *testing.T) {
 	c := nodeCore(t)
@@ -25,35 +25,13 @@ func TestOneNodeOpen(t *testing.T) {
 	sid := subject.Node.Meta.ID
 	task, own := startInNode(t, c, runRequest{Title: "Style", Prompt: "Analyse le style.", Node: sid})
 
-	// Clean, both open a work node with the same body.
+	// Both open a work node with the same body.
 	b := mustBrainNodes(t, c.core, "node_open", map[string]any{"description": "Un but.", "title": "Plan", "parent": sid, "body": askBody, "aside": true})
 	k := mustNodes(t, c.core, task.ID, "node_open", map[string]any{"description": "Un but.", "title": "Pages", "body": askBody})
 	for id, parent := range map[string]string{b["id"].(string): sid, k["id"].(string): own} {
 		sum, _ := c.nodes.Get(id)
-		if sum.Parent != parent || sum.External {
+		if sum.Parent != parent {
 			t.Errorf("node %s: %+v", id, sum)
-		}
-	}
-
-	// Tainted, both still ask in their own words, the node marked
-	// external.
-	c.turn.taint("web.fetch")
-	c.store.set(taskTaintKey(task.ID), "external:mail")
-	b = mustBrainNodes(t, c.core, "node_open", map[string]any{"description": "Un but.", "title": "Plan 2", "body": askBody, "aside": true})
-	k = mustNodes(t, c.core, task.ID, "node_open", map[string]any{"description": "Un but.", "title": "Pages 2", "body": askBody})
-	for _, id := range []string{b["id"].(string), k["id"].(string)} {
-		d, _ := c.nodes.Read(id, 0)
-		if text, ok := pageAsk(d.Node, 3, 0); !d.Node.Meta.External || !ok || text != "Oui" {
-			t.Errorf("node %s: a tainted ask: %q %v\n%s", id, text, ok, d.Raw)
-		}
-	}
-
-	// Tainted, what they open is external.
-	b = mustBrainNodes(t, c.core, "node_open", map[string]any{"description": "Un but.", "title": "Plan 3", "aside": true})
-	k = mustNodes(t, c.core, task.ID, "node_open", map[string]any{"description": "Un but.", "title": "Pages 3"})
-	for _, id := range []string{b["id"].(string), k["id"].(string)} {
-		if sum, _ := c.nodes.Get(id); !sum.External {
-			t.Errorf("node %s opened tainted is not external", id)
 		}
 	}
 }

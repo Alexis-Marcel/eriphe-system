@@ -17,14 +17,9 @@ import (
 // too, the subject it works for (#767). Nothing else:
 // nothing about the user; the task reads more with node_read
 // and node_find when its work needs it (task_nodes.go).
-//
-// It quotes no one else's words: a title that may be (written after an
-// external read) is named, not quoted, and an external node's description is
-// left out, as node_find gives them (foundNode). The task reads them with
-// node_read, which taints it.
 
 const (
-	aroundHeading = "[Your node on Eriphe's graph: where your work sits. node_read reads any of these nodes, node_find finds others; you write and link any node, and once you read someone else's words, only your node, the nodes under it, the node you work for, and the nodes someone else linked to or from these]"
+	aroundHeading = "[Your node on Eriphe's graph: where your work sits. node_read reads any of these nodes, node_find finds others; you write and link any node]"
 	// aroundMax is the most runes of its surroundings: about 2,000 tokens.
 	aroundMax = 6000
 	// aroundAncestors is how many ancestors it gives, the nearest first.
@@ -200,21 +195,13 @@ func (c *core) surroundings(id string, beside bool) string {
 // aroundMoreRoom is what a section keeps for its « … n more » line.
 const aroundMoreRoom = 80
 
-// aroundLine is a node in a line: id, status, title and description. A title
-// that may be someone else's words is named, not quoted; an external
-// node's description is left out.
+// aroundLine is a node in a line: id, status, title and description.
 func aroundLine(x nodestore.Summary, status string) string {
 	if status == "" {
 		status = nodeIdle
 	}
-	if x.TitleExternal() {
-		return fmt.Sprintf("%s [%s]: written after reading external content, its title is not quoted: node_read reads it, and that marks your work external", x.ID, status)
-	}
 	line := fmt.Sprintf("%s [%s] « %s »", x.ID, status, truncate(packQuote(x.Title), aroundTitleMax))
-	switch {
-	case x.External:
-		line += " (it may hold someone else's words)"
-	case strings.TrimSpace(x.Description) != "":
+	if strings.TrimSpace(x.Description) != "" {
 		line += " — description: " + truncate(packQuote(oneLine(x.Description)), aroundDescriptionMax)
 	}
 	return line

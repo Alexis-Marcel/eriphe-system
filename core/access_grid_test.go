@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
 
@@ -130,47 +129,11 @@ func TestAccountGrids(t *testing.T) {
 	}
 }
 
-// The brain: Free is free on a clean turn; on a tainted one every Free
-// above Read is the user's, and Read stays free. Never and On approval do
-// not move. The turn the user starts is clean again.
-func TestBrainFreeWriteFollowsTheTurn(t *testing.T) {
-	c := newMailCore(t, accessFree)
-	read, write := "mcp__mail__search_messages", "mcp__mail__move"
-	for tool, want := range map[string]string{read: decideAllow, write: decideAllow} {
-		if got, why := c.decideBrainCall(tool, nil, nil); got != want {
-			t.Errorf("clean: %s = %q (%s)", tool, got, why)
-		}
-	}
-	c.turn.taint("mail.search_messages")
-	if got, _ := c.decideBrainCall(read, nil, nil); got != decideAllow {
-		t.Errorf("tainted: a read = %q", got)
-	}
-	if got, why := c.decideBrainCall(write, nil, nil); got != decideAsk || why != uncleanReason {
-		t.Errorf("tainted: a write = %q (%s)", got, why)
-	}
-	// "Always allow" is a Free exception: it follows the same rule.
-	c = newMailCore(t, accessReads)
-	if err := c.store.allowAction("mail", write, ""); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := c.decideBrainCall(write, nil, nil); got != decideAllow {
-		t.Errorf("remembered, clean: %q", got)
-	}
-	c.turn.taint("mail.search_messages")
-	if got, _ := c.decideBrainCall(write, nil, nil); got != decideAsk {
-		t.Errorf("remembered, tainted: %q", got)
-	}
-	c.turn.start(1, 1, 0)
-	if got, _ := c.decideBrainCall(write, nil, nil); got != decideAllow {
-		t.Errorf("the user's next turn: %q", got)
-	}
-}
-
 // The gap this closes: a Free write is never allowed in advance nor called
-// without a ticket, so it cannot skip the turn's taint.
+// without a ticket, so it goes through the policy.
 func TestBrainFreeWriteNeedsThePolicy(t *testing.T) {
 	c := newMailCore(t, accessFree)
-	if got := strings.Join(c.brainFreeReads(), ","); got != "mcp__mail__search_messages" {
+	if got := strings.Join(c.brainFreeReads(), ","); got != "mcp__mail__fetch_page,mcp__mail__search_messages" {
 		t.Errorf("allowed in advance: %s", got)
 	}
 	if c.freeCall("mcp__mail__move", nil) {
@@ -181,83 +144,22 @@ func TestBrainFreeWriteNeedsThePolicy(t *testing.T) {
 	}
 }
 
-// A Free read of the open web (openWorldHint not false) is not allowed in
-// advance: on a tainted turn it is the user's, as WebFetch is, and the
-// proxy calls it only on a ticket.
-func TestBrainOpenWorldReadFollowsTheTurn(t *testing.T) {
-	c := newMailCore(t, accessFree)
-	fetch := "mcp__mail__fetch_page"
-	if slices.Contains(c.brainFreeReads(), fetch) {
-		t.Error("an open-web read is allowed in advance")
-	}
-	if c.freeAhead(fetch, nil) {
-		t.Error("an open-web read skips the policy")
-	}
-	if got, why := c.decideBrainCall(fetch, nil, nil); got != decideAllow {
-		t.Errorf("clean: %q (%s)", got, why)
-	}
-	c.turn.taint("mail.search_messages")
-	if got, why := c.decideBrainCall(fetch, nil, nil); got != decideAsk || why != uncleanReason {
-		t.Errorf("tainted: %q (%s)", got, why)
-	}
-	if got, _ := c.decideBrainCall("mcp__mail__search_messages", nil, nil); got != decideAllow {
-		t.Errorf("tainted: a closed read = %q", got)
-	}
-	f := c.pool.facts(fetch, nil)
-	f.unclean, f.granted = true, true
-	if got, _ := decideWith(fetch, nil, f, nil); got != decideAllow {
-		t.Errorf("granted: %q", got)
-	}
-}
-
-// Eriphe-core never reads the open web by itself for a block's source,
-// whose arguments may come from a tainted turn and no one approved; a
-// monitor, approved on its card, may.
-func TestOpenWorldIsNoSource(t *testing.T) {
+// Eriphe-core never reads a tool that goes on the web by itself for a
+// block's source, whose arguments no one approved; a monitor, approved on
+// its card, may.
+func TestWebToolIsNoSource(t *testing.T) {
 	c, _, _ := pollCore(t)
 	if why := c.sourceWhy(monitorSpec{Server: "monitor", Tool: "status"}); why != "" {
 		t.Fatalf("a closed read: %s", why)
 	}
-	if why := c.sourceWhy(monitorSpec{Server: "monitor", Tool: "page"}); !strings.Contains(why, "open web") {
+	if err := c.store.setToolWeb("monitor", true, webByUser); err != nil {
+		t.Fatal(err)
+	}
+	if why := c.sourceWhy(monitorSpec{Server: "monitor", Tool: "page"}); why == "" {
 		t.Errorf("an open-web read: %q", why)
 	}
 	if why := c.monitorWhy(monitorSpec{Server: "monitor", Tool: "page"}); why != "" {
 		t.Errorf("a monitor of an open-web read: %q", why)
-	}
-}
-
-// A server the user trusts keeps its reads of the open web free: allowed
-// in advance, on a tainted turn, and as a monitor's or block's source.
-func TestTrustedOpenWorldReadIsFree(t *testing.T) {
-	c := newMailCore(t, accessFree)
-	fetch := "mcp__mail__fetch_page"
-	if err := c.setServerTrust("mail", true, trustByUser); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(c.brainFreeReads(), fetch) || !c.freeAhead(fetch, nil) {
-		t.Error("a trusted server's open-web read is not free")
-	}
-	c.turn.taint("web.fetch")
-	if got, why := c.decideBrainCall(fetch, nil, nil); got != decideAllow {
-		t.Errorf("tainted: %q (%s)", got, why)
-	}
-	m, _, _ := pollCore(t)
-	if err := m.setServerTrust("monitor", true, trustByUser); err != nil {
-		t.Fatal(err)
-	}
-	if why := m.sourceWhy(monitorSpec{Server: "monitor", Tool: "page"}); why != "" {
-		t.Errorf("a trusted source: %s", why)
-	}
-}
-
-// A task: the rule is read at launch, and holds whatever it reads since.
-func TestTaskFreeWriteFollowsItsStart(t *testing.T) {
-	c := newMailCore(t, accessFree)
-	if got := ask(t, c, "t-1", "mail", "search_messages", "move"); got["search_messages"] != "allowed" || got["move"] != "allowed" {
-		t.Errorf("a clean start: %v", got)
-	}
-	if got := ask(t, c, "t-alone", "mail", "search_messages", "move"); got["search_messages"] != "allowed" || got["move"] != "user" {
-		t.Errorf("no clean start: %v", got)
 	}
 }
 
@@ -485,40 +387,5 @@ func TestConnectionPages(t *testing.T) {
 		if got := connectionPage("x", "", tc.p, tc.auth, tc.source); got != tc.want {
 			t.Errorf("%+v = %q, want %q", tc, got, tc.want)
 		}
-	}
-}
-
-// A catalog call that has not run reads nothing: the brain's write waiting
-// for its decision, or one a card asked and that was refused at once, does
-// not taint its own turn (it did before: its tool_use was counted as a
-// read, and a Free write after the user's "oui" got a card). One that ran
-// does.
-func TestUnrunCallsDoNotTaint(t *testing.T) {
-	c := newMailCore(t, accessFree)
-	c.store.insertTask(&TaskRow{ID: "t-brain", Kind: "brain", Runtime: "claude-code", State: stateWaitingPermission, Prompt: "brain"})
-	write := "mcp__mail__move"
-	in := map[string]any{"ids": []any{"m1"}, "to": "archive"}
-	other := map[string]any{"ids": []any{"m2"}, "to": "archive"}
-	c.store.addEvents("t-brain", []EventRow{
-		// Asked earlier in the turn, refused at once for a card.
-		{Seq: 1, Type: "tool_use", Data: map[string]any{"name": write, "input": other}},
-		{Seq: 2, Type: "permission", Data: map[string]any{"id": "p2", "tool_name": write, "input": other}},
-		{Seq: 3, Type: "permission_answer", Data: map[string]any{"id": "p2", "allow": false}},
-		// The call being decided.
-		{Seq: 4, Type: "tool_use", Data: map[string]any{"name": write, "input": in}},
-		{Seq: 5, Type: "permission", Data: map[string]any{"id": "p5", "tool_name": write, "input": in}},
-	})
-	waiting := []map[string]any{{"id": "p5", "tool_name": write, "input": in}}
-	if got, _ := c.eventsTaint("t-brain", 0, nil, pendingFetches(waiting)); len(got) != 0 {
-		t.Fatalf("calls that never ran taint the turn: %v", got)
-	}
-	// Without the call waiting counted, it is a read as before.
-	if got, _ := c.eventsTaint("t-brain", 0, nil, nil); !slices.Contains(got, write) {
-		t.Fatalf("a call not known to wait: %v", got)
-	}
-	// A read that ran taints.
-	c.store.addEvents("t-brain", []EventRow{{Seq: 6, Type: "tool_use", Data: map[string]any{"name": "mcp__mail__search_messages", "input": map[string]any{}}}})
-	if got, _ := c.eventsTaint("t-brain", 0, nil, pendingFetches(waiting)); !slices.Contains(got, "mcp__mail__search_messages") || slices.Contains(got, write) {
-		t.Fatalf("a read that ran: %v", got)
 	}
 }

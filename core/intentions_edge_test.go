@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -36,14 +35,5 @@ func TestIntentionEdges(t *testing.T) {
 	m.changeIntention(day.ID, intentionChange{State: intentDone}, "owner", "")
 	if got, err := m.becomeDue(day.ID, "clock", ""); got != nil || err != nil {
 		t.Fatalf("becomeDue on a closed one: %+v %v", got, err)
-	}
-	// Told once, an external intention is named, not quoted, in later packets.
-	ext := mustIntend(t, m, &Intention{Text: "SECRET Payer le fournisseur", RemindAt: clock.t.Add(-time.Minute), SourceKind: srcTask,
-		Trust: trustExternal})
-	m.tickIntentions()
-	p, _ := m.wakePacket()
-	m.surfaced(p.Due, "test")
-	if p, _ = m.wakePacket(); len(p.Pending) != 1 || p.Pending[0].ID != ext.ID || strings.Contains(p.render(), "SECRET") {
-		t.Fatalf("pending external quoted:\n%s", p.render())
 	}
 }

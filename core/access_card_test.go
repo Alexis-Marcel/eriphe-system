@@ -37,7 +37,6 @@ func accessCards(t *testing.T, c *core) int {
 
 // waitingTask is a worker lent the whole mail, started cleanly.
 func waitingTask(c *core, id string) {
-	c.store.set(lentByUserKey(id), "1")
 	c.store.insertTask(&TaskRow{ID: id, Kind: "worker", Device: "box", Agent: "sonnet", Runtime: "claude-code", Prompt: "Trie les mails",
 		State: stateWaitingPermission, Tools: "mail", Resources: []ResourceRef{{Kind: resTool, Ref: "mail", Access: accessWrite}}})
 }
@@ -190,7 +189,6 @@ func TestAccessCardNotifies(t *testing.T) {
 // nor because it reads.
 func TestHoldIsNotAGrant(t *testing.T) {
 	c := newMailCore(t, accessReads)
-	c.store.set(lentByUserKey("t-1"), "1")
 	c.store.insertTask(&TaskRow{ID: "t-1", Kind: "worker", Device: "box", Agent: "sonnet", Runtime: "claude-code", Prompt: "x",
 		State: stateWaitingPermission, Tools: "mail", Resources: []ResourceRef{
 			{Kind: resTool, Ref: "mail.move", Access: accessWrite, Hold: true},
@@ -225,7 +223,6 @@ func TestHoldOfAToolWithADot(t *testing.T) {
 	u.tools = append(u.tools, &mcp.Tool{Name: "issues.create"})
 	u.mu.Unlock()
 	task := &TaskRow{ID: "t-1", Resources: []ResourceRef{{Kind: resTool, Ref: "mail.issues.create", Hold: true}}}
-	c.store.set(lentByUserKey("t-1"), "1")
 	if got, why := c.decideTask(task, claudeToolName("mail", "issues.create"), nil); got != decideAsk || why != heldReason {
 		t.Errorf("held = %q (%s)", got, why)
 	}
@@ -293,7 +290,7 @@ func TestBlockingCardsGoToTelegram(t *testing.T) {
 	c.newAccessAsk(accessQuestion{TaskID: "t-1", Permission: "p-1", Need: accessNeed{"mail", catChange, ""}})
 	seq, _ := c.store.addMessage(roleBrain, "Je lance la tâche.", true)
 	c.store.updateTask("t-1", map[string]any{"state": statePending, "desired": desiredHeld})
-	if err := c.holdTask(&TaskRow{ID: "t-1"}, []startNeed{{Server: "mail", Category: catSend}}, nil, true); err != nil {
+	if err := c.holdTask(&TaskRow{ID: "t-1"}, []startNeed{{Server: "mail", Category: catSend}}, true); err != nil {
 		t.Fatal(err)
 	}
 	c.attachTurnCards(int(seq))
@@ -316,7 +313,7 @@ func TestBlockingCardsGoToTelegram(t *testing.T) {
 // card, and a yes grants them. A read asks nothing.
 func TestLaunchAsksWhatIsLent(t *testing.T) {
 	c := newMailCore(t, "")
-	needs := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail"}}, true)
+	needs := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail"}})
 	var got []string
 	for _, n := range needs {
 		got = append(got, n.Category)
@@ -324,10 +321,10 @@ func TestLaunchAsksWhatIsLent(t *testing.T) {
 	if s := strings.Join(got, ","); s != "change,send" {
 		t.Fatalf("needs = %s", s)
 	}
-	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail.search_messages"}}, true); len(n) != 0 {
+	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail.search_messages"}}); len(n) != 0 {
 		t.Errorf("a read: %+v", n)
 	}
-	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail.move", Hold: true}}, true); len(n) != 0 {
+	if n := c.accessStartNeeds([]ResourceRef{{Kind: resTool, Ref: "mail.move", Hold: true}}); len(n) != 0 {
 		t.Errorf("a held tool: %+v", n)
 	}
 	if s := startText(needs, "en"); !strings.Contains(s, "change, send in mail") {
@@ -335,7 +332,7 @@ func TestLaunchAsksWhatIsLent(t *testing.T) {
 	}
 	waitingTask(c, "t-1")
 	c.store.updateTask("t-1", map[string]any{"state": statePending, "desired": desiredHeld})
-	if err := c.holdTask(&TaskRow{ID: "t-1"}, needs, nil, true); err != nil {
+	if err := c.holdTask(&TaskRow{ID: "t-1"}, needs, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.decideTaskStart(1, true); err != nil {
@@ -347,15 +344,12 @@ func TestLaunchAsksWhatIsLent(t *testing.T) {
 	}
 }
 
-// Free above Read needs a clean start: otherwise it is asked at launch too.
-func TestLaunchOfFreeFollowsTheStart(t *testing.T) {
+// Free asks nothing at launch, whoever starts the task.
+func TestLaunchOfFreeAsksNothing(t *testing.T) {
 	c := newMailCore(t, accessFree)
 	lent := []ResourceRef{{Kind: resTool, Ref: "mail"}}
-	if n := c.accessStartNeeds(lent, true); len(n) != 0 {
-		t.Errorf("a clean start: %+v", n)
-	}
-	if n := c.accessStartNeeds(lent, false); len(n) == 0 {
-		t.Error("a tainted start asks nothing")
+	if n := c.accessStartNeeds(lent); len(n) != 0 {
+		t.Errorf("asked: %+v", n)
 	}
 }
 
@@ -367,7 +361,7 @@ func TestBrainCardIsForOneCall(t *testing.T) {
 	in := map[string]any{}
 	c.store.addEvents("b-1", []EventRow{{Seq: 1, Time: time.Now(), Type: "permission",
 		Data: map[string]any{"id": "p-1", "tool_name": "mcp__mail__move", "input": in}}})
-	if err := c.askBrainAccess(ctx, &TaskRow{ID: "b-1"}, "p-1", "mcp__mail__move", in, nil); err != nil {
+	if err := c.askBrainAccess(ctx, &TaskRow{ID: "b-1"}, "p-1", "mcp__mail__move", in); err != nil {
 		t.Fatal(err)
 	}
 	if told, allow := answeredAllow(t, c, "b-1", "p-1"); !told || allow {
@@ -385,7 +379,7 @@ func TestBrainCardIsForOneCall(t *testing.T) {
 	if text := waitEvent(t, c, "est exécutée"); !strings.Contains(text, "mcp__mail__move") {
 		t.Errorf("event: %q", text)
 	}
-	if got, _ := c.decideBrainCall("mcp__mail__move", in, nil); got != decideAsk {
+	if got, _ := c.decide("mcp__mail__move", in); got != decideAsk {
 		t.Errorf("the next call: %q", got)
 	}
 }
@@ -412,7 +406,7 @@ func brainCalls(t *testing.T, c *core, pid, tool string, in map[string]any) {
 	st, _ := c.store.task("b-1")
 	c.store.addEvents("b-1", []EventRow{{Seq: st.LastSeq + 1, Time: time.Now(), Type: "permission",
 		Data: map[string]any{"id": pid, "tool_name": tool, "input": in}}})
-	if err := c.askBrainAccess(context.Background(), &TaskRow{ID: "b-1"}, pid, tool, in, nil); err != nil {
+	if err := c.askBrainAccess(context.Background(), &TaskRow{ID: "b-1"}, pid, tool, in); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -516,24 +510,4 @@ func TestDrawerShowsGrants(t *testing.T) {
 	if _, body, _ := tw.do("GET", "/tasks/t-1", nil, nil); !strings.Contains(body, "supprimer, mail sam@example.org") {
 		t.Errorf("no grant in the drawer: %s", body)
 	}
-}
-
-// A read of the open web on a tainted turn: a card, the brain told and
-// not held, and a yes runs that call.
-func TestBrainOpenWorldReadCard(t *testing.T) {
-	c := newMailCore(t, accessFree)
-	c.store.insertTask(&TaskRow{ID: "b-1", Kind: "brain", Device: "box", Runtime: "claude-code", State: stateWaitingPermission})
-	c.turn.taint("mail.search_messages")
-	in := map[string]any{}
-	if got, why := c.decideBrainCall("mcp__mail__fetch_page", in, nil); got != decideAsk || !accessReason(why) {
-		t.Fatalf("tainted: %q (%s)", got, why)
-	}
-	brainCalls(t, c, "p-1", "mcp__mail__fetch_page", in)
-	if told, allow := answeredAllow(t, c, "b-1", "p-1"); !told || allow {
-		t.Fatalf("the brain is held: told %v, allow %v", told, allow)
-	}
-	if _, err := c.decideCard(context.Background(), accessCard(t, c, "fetch").ID, true, "web"); err != nil {
-		t.Fatal(err)
-	}
-	waitEvent(t, c, "est exécutée")
 }

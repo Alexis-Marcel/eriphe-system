@@ -219,7 +219,7 @@ func TestBrainDeliveryScalesBudget(t *testing.T) {
 func TestTurnBudgetCardFollowUp(t *testing.T) {
 	c := graphCore(t)
 	c.turn.start(1, 1, 0)
-	c.turn.goOn(2, 2, 0, nil) // the card's outcome, delivered as an event
+	c.turn.goOn(2, 2, 0) // the card's outcome, delivered as an event
 	c.turn.answersUser()
 	c.turn.delivered(1)
 	line := map[string]any{"id": "n1", "expect": "h", "old": "attend ton oui", "new": "C'est envoyé."}
@@ -343,7 +343,7 @@ func TestBrainBudgetHoldsTheBrainOnly(t *testing.T) {
 		if _, msg := callOn(t, cs, "node_read", map[string]any{"id": id}); msg != "" {
 			t.Fatalf("a read after the budget: %s", msg)
 		}
-		c.turn.goOn(2, 2, 0, nil)
+		c.turn.goOn(2, 2, 0)
 		if msg := edit(cs, ""); msg != "" {
 			t.Fatalf("the brain %s: the next delivery's first edit: %s", name, msg)
 		}

@@ -630,7 +630,7 @@ func TestWebAttention(t *testing.T) {
 		if !held {
 			// The stream is under way: the task is held, its card made.
 			tw.c.store.insertTask(&TaskRow{ID: "t-held", Kind: "worker", Title: "Fix the menu", State: statePending, Desired: desiredHeld})
-			tw.c.holdTask(&TaskRow{ID: "t-held", Title: "Fix the menu"}, []startNeed{{Server: "nas", Category: "use"}}, nil, false)
+			tw.c.holdTask(&TaskRow{ID: "t-held", Title: "Fix the menu"}, []startNeed{{Server: "nas", Category: "use"}}, false)
 			held = true
 		}
 		switch event {

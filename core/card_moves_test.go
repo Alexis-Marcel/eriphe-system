@@ -31,7 +31,7 @@ func TestProposalMoves(t *testing.T) {
 	tw, _ := newIntentsWeb(t)
 	c := tw.c
 	_, seq, ch := c.watchProposals(0)
-	r := proposedRule(t, c, "facture", "")
+	r := proposedRule(t, c, "facture")
 	brainSays(c, "Je ne te préviens plus des factures ?")
 	ref := proposalRef(cardRule, r.ID)
 	moved := func(what string) {
@@ -50,7 +50,7 @@ func TestProposalMoves(t *testing.T) {
 	moved("a new card")
 
 	// Decided where no card is told (its own page): found when read.
-	r2 := proposedRule(t, c, "banque", "")
+	r2 := proposedRule(t, c, "banque")
 	brainSays(c, "Et celle-là ?")
 	ref = proposalRef(cardRule, r2.ID)
 	moved("another card")
@@ -81,7 +81,7 @@ func TestProposalMoves(t *testing.T) {
 func TestProposalsEvent(t *testing.T) {
 	tw, csrf := newIntentsWeb(t)
 	c := tw.c
-	r := proposedRule(t, c, "facture", "")
+	r := proposedRule(t, c, "facture")
 	brainSays(c, "Je ne te préviens plus des factures ?")
 	ref := proposalRef(cardRule, r.ID)
 

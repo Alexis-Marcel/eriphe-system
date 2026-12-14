@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Icon } from "../a2ui/icons";
 import { InlineYes } from "../a2ui/inline";
 import { actYes, composeAct, type ActItem, type NodePage, type PageAct } from "../data/api";
 import { useWords } from "../i18n";
@@ -200,12 +199,6 @@ function DoLine({ id, k, l, a, left, card, ran }: { id: string; k: string; l: Pa
   return (
     <span className={`a2-inline md-do${a.item ? " md-do-row" : ""}`} data-line={l.line} data-n={a.n ?? 0} aria-label={say}>
       {said}
-      {a.tainted && (
-        <span className="a2-inline-ext" title={t("espace.a2.proposal.tainted")}>
-          <Icon name="warning" />
-          <span className="sr-only">{t("espace.a2.proposal.tainted")}</span>
-        </span>
-      )}
       <span className="a2-inline-what" title={t(a.item ? "espace.md.do.row" : "espace.md.do.what")}>
         {say}
       </span>

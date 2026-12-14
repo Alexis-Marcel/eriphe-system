@@ -12,8 +12,7 @@ import (
 // default (every folder shared there, Free and Free until the user says
 // otherwise), and a folder may set a case of its own, above or below it. A
 // folder shared read-only on its machine greys Modifier: never, whatever
-// is set. Free goes in the user's own clean turn; On approval, and a
-// change on a start that is not clean, is asked on the task's start card;
+// is set. Free never asks; On approval is asked on the task's start card;
 // Never is refused when the task is lent.
 
 // folderCases are the cases of a machine's folder.
@@ -107,8 +106,8 @@ func (c *core) setFolderCase(name, category, value string) error {
 }
 
 // folderNeeds are the folders a task is lent that need the user's yes at
-// its start: a case On approval, or a change on a start that is not clean.
-func (c *core) folderNeeds(list []ResourceRef, clean bool) []startNeed {
+// its start: a case On approval.
+func (c *core) folderNeeds(list []ResourceRef) []startNeed {
 	var out []startNeed
 	for _, e := range list {
 		if e.Kind != resFolder {
@@ -122,11 +121,8 @@ func (c *core) folderNeeds(list []ResourceRef, clean bool) []startNeed {
 		if e.Access == accessWrite {
 			cat = catChange
 		}
-		switch v := c.folderCase(f, cat); {
-		case v == gridApproval:
+		if c.folderCase(f, cat) == gridApproval {
 			out = append(out, startNeed{Folder: f.Name, Access: e.Access, Category: cat, Reason: "folder " + cat + " on approval"})
-		case v == gridFree && cat == catChange && !clean:
-			out = append(out, startNeed{Folder: f.Name, Access: e.Access, Category: cat, Reason: "folder change lent on an unclean start"})
 		}
 	}
 	return out

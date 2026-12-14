@@ -234,7 +234,7 @@ const voiceUrgentKey = "voice_urgent"
 func (c *core) voiceUrgent() bool { return c.store.get(voiceUrgentKey) == "on" }
 
 // voiceText is what the voice says: written by the code, never the
-// notification's text nor anything external. An urgent skill's fixed
+// notification's text. An urgent skill's fixed
 // message (the user's own words, approved with the skill) only when the
 // user turned voice_for_urgent on.
 func (c *core) voiceText(n pushNote) string {

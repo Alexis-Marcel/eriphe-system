@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -25,9 +24,6 @@ import (
 // code, never cut: whole in the node's trace, and as the node's doc when
 // the task wrote none. The brain is woken with a short message (title,
 // state, first line) that points to the node (idleEvent).
-//
-// A task tainted at start, or by what it read, writes external: its node
-// and the blocks it writes are marked so by code, in the same version.
 
 const taskNodeSchema = `CREATE TABLE IF NOT EXISTS task_nodes (
 	task  TEXT PRIMARY KEY,
@@ -82,7 +78,7 @@ func (c *core) nodeParent(id string) error {
 }
 
 // openTaskNode opens a worker task's node, a child of parent ("" for the
-// top), titled as the task, external when the task starts tainted.
+// top), titled as the task.
 func (c *core) openTaskNode(t *TaskRow, r runRequest) error {
 	if c.nodes == nil {
 		return nil
@@ -112,7 +108,7 @@ func (c *core) openTaskNode(t *TaskRow, r runRequest) error {
 		origin = &cp
 	}
 	nw := nodestore.New{Title: truncate(oneLine(title), nodefile.TitleMax-1), Parent: strings.TrimSpace(r.Node),
-		Description: workDescription(r.Contract, r.Prompt), External: len(r.taint) > 0, OpenedBy: origin, Author: c.taskAuthor(t.ID)}
+		Description: workDescription(r.Contract, r.Prompt), OpenedBy: origin, Author: c.taskAuthor(t.ID)}
 	neutralDescription := fmt.Sprintf(tr(c.userLang(), "tasknode.description"), t.ID)
 	if nw.Description == "" { // no objective, no prompt: every node has a description
 		nw.Description = neutralDescription
@@ -180,7 +176,7 @@ func (c *core) fileTaskReport(task string, r *checkedReceipt) string {
 		return ""
 	}
 	c.store.db.Exec(`UPDATE task_nodes SET filed = ? WHERE task = ?`, hash, task)
-	traceErr, docErr := c.fileText(id, c.taskAuthor(task), report, c.writeTaint(task) != "", true)
+	traceErr, docErr := c.fileText(id, c.taskAuthor(task), report, true)
 	problem := ""
 	switch {
 	case traceErr != nil:
@@ -214,51 +210,15 @@ func traceParts(text string, max int) []string {
 }
 
 // traceTask writes a line in a task's node's trace: what Eriphe or the
-// user settled for it (answer_task, a release's card). tainted, when
-// the line may carry someone else's words, marks the node external.
-func (c *core) traceTask(task, author, line, tainted string) {
+// user settled for it (answer_task, a release's card).
+func (c *core) traceTask(task, author, line string) {
 	id := c.taskNode(task)
 	if id == "" || c.nodes == nil {
 		return
 	}
-	if tainted != "" {
-		c.markNodeExternal(id, author) // before the line: never words without the mark
-	}
 	if err := c.nodes.AppendTrace(id, author, line); err != nil {
 		log.Printf("task %s: node %s: trace: %v", task, id, err)
 	}
-}
-
-// markRead, set by a test, runs between markNodeExternal's read and its
-// write.
-var markRead func(id string)
-
-// markNodeExternal marks a node external: it holds someone else's words.
-// It is called before those words are written. A write made meanwhile (a
-// conflict) is no reason to lose the mark: it is tried again on the new
-// version.
-func (c *core) markNodeExternal(id, author string) {
-	for try := 0; try < 3; try++ {
-		d, err := c.nodes.Read(id, 0)
-		if err != nil || d.Node.Meta.External {
-			return
-		}
-		if markRead != nil {
-			markRead(id)
-		}
-		_, err = c.nodes.Change(id, d.Version.Hash, author, func(n *nodefile.Node) error {
-			n.Meta.External = true
-			return nil
-		})
-		if errors.Is(err, nodestore.ErrConflict) {
-			continue
-		}
-		if err != nil {
-			log.Printf("node %s: external: %v", id, err)
-		}
-		return
-	}
-	log.Printf("node %s: external: not marked, written over three times in a row", id)
 }
 
 // firstLine is a text's first line that says something, short.
@@ -283,15 +243,4 @@ func checksLine(lang string, checks []taskCheck, reply string) string {
 		return fmt.Sprintf(tr(lang, "tasknode.checksreply"), strings.Join(names, ", "), reply)
 	}
 	return fmt.Sprintf(tr(lang, "tasknode.checks"), strings.Join(names, ", "))
-}
-
-// answerTaint is why what the brain answers a task may carry what someone
-// else wrote: its turn's taint, and the task's own when its result is
-// tainted (the question it answers came from there).
-func (c *core) answerTaint(task string) string {
-	why := c.turnTaint()
-	if t := c.taskResultTaint(task); t != "" && !slices.Contains(why, t) {
-		why = append(why, t)
-	}
-	return strings.Join(why, ", ")
 }

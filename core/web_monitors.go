@@ -42,13 +42,11 @@ type monitorView struct {
 	Events   int // over 30 days
 	Skills   []string
 	Change   string // a change the brain proposed, in words
-	Tainted  string
-	Listen   bool // an incoming address
+	Listen   bool   // an incoming address
 }
 
 type monitorEventView struct {
 	When, Kind, Words string
-	External          bool
 }
 
 // monitorForm is the add or edit form, as typed.
@@ -76,7 +74,7 @@ type monitorPage struct {
 func (w *web) monitorView(m *monitor, lang string, now time.Time) monitorView {
 	v := monitorView{Name: m.Name, State: m.State, Does: m.Spec.Text(lang), Waiting: m.Look.Waiting, Error: m.Look.Error,
 		Failing: m.Look.Failed, Events: w.c.monitorEventCount(m.Name, now.Add(-30*24*time.Hour)), Skills: w.c.skillsFollowing(m.Name),
-		Tainted: m.Tainted, Listen: m.Spec.Way == wayListen}
+		Listen: m.Spec.Way == wayListen}
 	if m.Look.Checked > 0 {
 		v.LastLook = time.Unix(m.Look.Checked, 0).In(now.Location()).Format("2006-01-02 15:04")
 	}
@@ -136,7 +134,7 @@ func (w *web) handleMonitor(rw http.ResponseWriter, r *http.Request, s *session)
 	d := monitorPage{Monitor: w.monitorView(m, lang, now), Tools: w.c.monitorSources(), Form: formOf(m.Name, m.Spec)}
 	for _, e := range w.c.monitorEvents(m.Name, monitorEventsShown) {
 		d.Events = append(d.Events, monitorEventView{When: e.At.In(now.Location()).Format("2006-01-02 15:04"), Kind: e.Kind,
-			Words: monitorEventWords(e), External: e.External})
+			Words: monitorEventWords(e)})
 	}
 	w.render(rw, r, s, "settings", "", page{Title: "settings.monitors", Nav: "settings", Tab: "monitors", View: "monitor", Data: d})
 }

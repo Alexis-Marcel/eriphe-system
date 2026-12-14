@@ -39,9 +39,6 @@ import (
 //     the workspace draws at most a few tiles, the furthest past their
 //     threshold first, and never one for a node that waits for the user
 //     (graph/glance.ts).
-//   - Its label is the page's words: in a callout marked external, or a
-//     node that is, they may be someone else's, and the tile's words say
-//     so (labelExternal).
 
 const nodeGlanceSchema = `CREATE TABLE IF NOT EXISTS node_glance (
 	node   TEXT PRIMARY KEY,
@@ -53,7 +50,7 @@ const nodeGlanceSchema = `CREATE TABLE IF NOT EXISTS node_glance (
 	series TEXT NOT NULL DEFAULT '[]', -- its recent values, [[unix, value], …]
 	shown  INTEGER NOT NULL DEFAULT 0, -- past its threshold
 	seen   INTEGER NOT NULL DEFAULT 0, -- opened since it crossed
-	ext    INTEGER NOT NULL DEFAULT 0  -- its line is in a callout or node external: its label may be someone else's words
+	ext    INTEGER NOT NULL DEFAULT 0  -- unused
 );`
 
 func init() { extraSchema = append(extraSchema, nodeGlanceSchema) }
@@ -85,7 +82,6 @@ type glanceState struct {
 	Series [][2]float64 // [unix, value]
 	Shown  bool
 	Seen   bool
-	Ext    bool
 }
 
 // graphGlance is a node's glance as the workspace gets it, on its row:
@@ -93,16 +89,15 @@ type glanceState struct {
 // its unit: percent or amount), its threshold, its recent values, whether
 // it is past its threshold (shown) and seen since.
 type graphGlance struct {
-	Label         string    `json:"label"`
-	LabelExternal bool      `json:"labelExternal,omitempty"`
-	Unit          string    `json:"unit"`
-	Value         float64   `json:"value"`
-	Ref           float64   `json:"ref"`
-	Delta         float64   `json:"delta"`
-	Threshold     float64   `json:"threshold"`
-	Series        []float64 `json:"series"`
-	Shown         bool      `json:"shown,omitempty"`
-	Seen          bool      `json:"seen,omitempty"`
+	Label     string    `json:"label"`
+	Unit      string    `json:"unit"`
+	Value     float64   `json:"value"`
+	Ref       float64   `json:"ref"`
+	Delta     float64   `json:"delta"`
+	Threshold float64   `json:"threshold"`
+	Series    []float64 `json:"series"`
+	Shown     bool      `json:"shown,omitempty"`
+	Seen      bool      `json:"seen,omitempty"`
 }
 
 // stepGlance is a glance's state after its figure was read as v at now,
@@ -155,7 +150,7 @@ func (st glanceState) view(g nodefile.Glance) *graphGlance {
 	for i, p := range st.Series {
 		series[i] = p[1]
 	}
-	return &graphGlance{Label: g.Label, LabelExternal: st.Ext, Unit: cmpOr(g.Unit, nodefile.GlancePercent), Value: st.Value, Ref: ref,
+	return &graphGlance{Label: g.Label, Unit: cmpOr(g.Unit, nodefile.GlancePercent), Value: st.Value, Ref: ref,
 		Delta: g.Variation(st.Value, ref), Threshold: g.Threshold, Series: series, Shown: st.Shown, Seen: st.Seen}
 }
 
@@ -168,7 +163,7 @@ func (c *core) loadGlance(id string) (glanceState, bool) {
 // glancesOf are the glances kept in node_glance, by node.
 func (c *core) glancesOf(where string, args ...any) map[string]glanceState {
 	out := map[string]glanceState{}
-	rows, err := c.store.db.Query(`SELECT node, spec, day, first, prev, value, series, shown, seen, ext FROM node_glance `+where, args...)
+	rows, err := c.store.db.Query(`SELECT node, spec, day, first, prev, value, series, shown, seen FROM node_glance `+where, args...)
 	if err != nil {
 		return out
 	}
@@ -176,12 +171,12 @@ func (c *core) glancesOf(where string, args ...any) map[string]glanceState {
 	for rows.Next() {
 		var st glanceState
 		var id, series string
-		var shown, seen, ext int
-		if rows.Scan(&id, &st.Spec, &st.Day, &st.First, &st.Prev, &st.Value, &series, &shown, &seen, &ext) != nil {
+		var shown, seen int
+		if rows.Scan(&id, &st.Spec, &st.Day, &st.First, &st.Prev, &st.Value, &series, &shown, &seen) != nil {
 			continue
 		}
 		json.Unmarshal([]byte(series), &st.Series)
-		st.Shown, st.Seen, st.Ext = shown == 1, seen == 1, ext == 1
+		st.Shown, st.Seen = shown == 1, seen == 1
 		out[id] = st
 	}
 	return out
@@ -203,10 +198,10 @@ func (c *core) saveGlance(id string, st glanceState) {
 	if st.Series == nil {
 		series = []byte("[]")
 	}
-	c.store.db.Exec(`INSERT INTO node_glance (node, spec, day, first, prev, value, series, shown, seen, ext) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	c.store.db.Exec(`INSERT INTO node_glance (node, spec, day, first, prev, value, series, shown, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (node) DO UPDATE SET spec = excluded.spec, day = excluded.day, first = excluded.first, prev = excluded.prev, value = excluded.value,
-		  series = excluded.series, shown = excluded.shown, seen = excluded.seen, ext = excluded.ext`,
-		id, st.Spec, st.Day, st.First, st.Prev, st.Value, string(series), boolInt(st.Shown), boolInt(st.Seen), boolInt(st.Ext))
+		  series = excluded.series, shown = excluded.shown, seen = excluded.seen`,
+		id, st.Spec, st.Day, st.First, st.Prev, st.Value, string(series), boolInt(st.Shown), boolInt(st.Seen))
 }
 
 // nodeGlance is a node's glance as its row gives it; nil when it has none.
@@ -266,7 +261,6 @@ func (c *core) noteGlance(id string, now time.Time) {
 		st = glanceState{Spec: string(raw)} // new, or changed: from this value
 	}
 	st = stepGlance(st, lg.Glance, lg.Value, now, c.userZone(), slices.Contains(c.view().Open, id))
-	st.Ext = lg.External
 	c.saveGlance(id, st)
 	c.keepGlance(id, st.view(lg.Glance))
 }

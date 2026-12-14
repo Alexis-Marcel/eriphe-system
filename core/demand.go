@@ -17,7 +17,7 @@ import (
 //   - keepCall keeps the call as it came (access_asks), on a card of its
 //     own (its batch), and answers nothing: its keeper says it was not
 //     run. What differs between the brain and a run is only in keeper:
-//     where it is answered, its node, its taint, its run.
+//     where it is answered, its node, its run.
 //   - On items its node's page references (page_items.go), or a node's
 //     sources list (by their ids in its input), it waits on their lines
 //     (item_cards.go); calls that do the same thing to other items of the
@@ -37,7 +37,6 @@ type keeper struct {
 	task, pid string
 	run       int64  // a skill's run; 0: the brain
 	node      string // the node it works in: its turn's, its run's; "" for none
-	taint     string // what someone else wrote that it read
 	turn      bool   // the brain in its turn: the card goes with its message
 }
 
@@ -93,9 +92,9 @@ func (c *core) newDemand(ctx context.Context, k keeper, node string, labels []it
 		b, _ := json.Marshal(labels)
 		ls = string(b)
 	}
-	res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, permission_id, server, category, account, call, input, tainted, created, run, node, item, labels)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, k.task, k.pid, n.Server, n.Category, n.Account, tool+" "+string(fields), raw,
-		k.taint, time.Now().Unix(), k.run, node, item, ls)
+	res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, permission_id, server, category, account, call, input, created, run, node, item, labels)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, k.task, k.pid, n.Server, n.Category, n.Account, tool+" "+string(fields), raw,
+		time.Now().Unix(), k.run, node, item, ls)
 	id, err := rowsID(res, err)
 	if err != nil {
 		log.Printf("demand: %s: %v", tool, err)

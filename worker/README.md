@@ -56,8 +56,8 @@ under the same tags): the updaters of machines installed before pull it, and a d
 - [`eriphe-file`](base/eriphe-file) (`/usr/local/bin`), a task's files as nodes of the graph
   (a task with a node of its own, `eriphe-nodes`, only). A Node.js script, no npm package:
   - `eriphe-file put <path> --title T --description D [--tags a,b] [--parent <id>]` makes a node
-    carrying the file, under a node where the task works (its own without `--parent`), and prints
-    `{"node", "title", "parent", "type", "size", "external"}`: a page shows it with `![[title]]`;
+    carrying the file, under any node (its own without `--parent`), and prints
+    `{"node", "title", "parent", "type", "size"}`: a page shows it with `![[title]]`;
   - `eriphe-file put --replace <id> <path>` gives a node new content, the old one kept in its
     history;
   - `eriphe-file get <id> [path] [--archived]` writes the file a node carries at `path` (a folder,
@@ -68,15 +68,14 @@ under the same tags): the updaters of machines installed before pull it, and a d
   webm, mov), checked against its bytes; 500 MiB at most. The bytes are streamed both ways
   through the task's device (`ERIPHE_FILES_URL`, the task's secret), never whole in memory and
   never through the model. eriphe-core decides ([core/README.md](../core/README.md), A task's
-  files): a task writes where it works, gets any node's file as `node_read` reads it, and what it
-  puts once it read someone else's content is external.
+  files): a task writes any node, and gets any node's file as `node_read` reads it.
 - [`eriphe-capture`](base/eriphe-capture) (`/usr/local/bin`), a web page as an image for the graph
   (most sites refuse being framed): `eriphe-capture <url> [out.png] [--parent <id>]`. A Node.js
   script, no npm package: it drives Debian's `chromium-headless-shell` over its DevTools pipe, with a
   1280×800 window, a 45 s limit, a profile of its own thrown away after (no cookie, no sign-in:
   only the egress relay's credentials are given), downloads refused, dialogs dismissed, http(s)
   only. It gives the PNG with `eriphe-file put --capture <url>` and prints `{"node", "title"}`: a
-  file node under the task's node (or `--parent`), external, named « Capture · example.org/docs »
+  file node under the task's node (or `--parent`), named « Capture · example.org/docs »
   from a short plain address (else from the node it goes under), which the task shows in its page
   with `![[title]]`. The browser is not in the image (about
   290 MB unpacked, 103 packages): the first capture on a machine installs it with

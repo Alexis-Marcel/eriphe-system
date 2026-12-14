@@ -57,9 +57,6 @@ type pool struct {
 	// toolsListed is told when what a server lists, lent or held, changed
 	// (tool_pins.go listingSig); it must return fast.
 	toolsListed func(server string)
-	// trusted tells a server the user trusts (tool_trust.go): its reads of
-	// the open web are free like its others (access.go).
-	trusted func(server string) bool
 
 	mu      sync.Mutex
 	ctx     context.Context // set by run; servers added later start in it

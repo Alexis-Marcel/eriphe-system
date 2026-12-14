@@ -56,7 +56,7 @@ func TestMonitorPath(t *testing.T) {
 // approvedMonitor is a monitor the brain proposed and the user approved.
 func approvedMonitor(t *testing.T, c *core, name string, s monitorSpec) *monitor {
 	t.Helper()
-	if _, err := c.proposeMonitor(name, s, nil); err != nil {
+	if _, err := c.proposeMonitor(name, s); err != nil {
 		t.Fatal(err)
 	}
 	m, err := c.monitorNamed(name)
@@ -91,7 +91,7 @@ func TestMonitorChanged(t *testing.T) {
 	}
 	lookAt(c, now.Add(4*time.Minute+monitorConfirm))
 	es := eventsOf(t, c, evMonitorChanged)
-	if len(es) != 1 || es[0].Key != "getout-prod" || !es[0].External {
+	if len(es) != 1 || es[0].Key != "getout-prod" {
 		t.Fatalf("events %+v", es)
 	}
 	if v := valueText(es[0].Payload["value"]); v != `["5xx"]` || es[0].Payload["was"] != "[]" {
@@ -286,7 +286,7 @@ func TestMonitorCross(t *testing.T) {
 		{Server: "monitor", Tool: "status", Cond: condCross, Path: "data.cpu"},
 		{Server: "monitor", Tool: "status", Cond: condCross, Path: "data.cpu", Above: &limit, Below: &low},
 	} {
-		if _, err := c.proposeMonitor("x", s, nil); err == nil {
+		if _, err := c.proposeMonitor("x", s); err == nil {
 			t.Errorf("%+v was written", s)
 		}
 	}
@@ -331,11 +331,11 @@ func TestMonitorOnlyFreeReads(t *testing.T) {
 		{Server: "monitor", Tool: "status", Cond: condNew},
 		{Server: "monitor", Tool: "status", Path: "a..b"},
 	} {
-		if _, err := c.proposeMonitor("x", s, nil); err == nil {
+		if _, err := c.proposeMonitor("x", s); err == nil {
 			t.Errorf("%+v was written", s)
 		}
 	}
-	if _, err := c.proposeMonitor("Pas Bon", monitorSpec{Server: "monitor", Tool: "status"}, nil); err == nil {
+	if _, err := c.proposeMonitor("Pas Bon", monitorSpec{Server: "monitor", Tool: "status"}); err == nil {
 		t.Error("a bad name was written")
 	}
 	approvedMonitor(t, c, "etat", monitorSpec{Server: "monitor", Tool: "status", Args: map[string]any{"service": "web"}, Every: 1})
@@ -351,18 +351,18 @@ func TestMonitorOnlyFreeReads(t *testing.T) {
 	}
 }
 
-// The brain only proposes: a new monitor waits for its card (tainted said),
+// The brain only proposes: a new monitor waits for its card,
 // no drops it, yes turns it on; a change of an approved one waits too, the
 // old one looking meanwhile.
 func TestMonitorCard(t *testing.T) {
 	c, _, now := pollCore(t)
 	spec := monitorSpec{Server: "monitor", Tool: "status", Every: 5, Path: "data.state"}
-	if _, err := c.proposeMonitor("etat", spec, []string{"mail"}); err != nil {
+	if _, err := c.proposeMonitor("etat", spec); err != nil {
 		t.Fatal(err)
 	}
 	m, _ := c.monitorNamed("etat")
 	p := c.proposalOf(cardMonitor, m.ID)
-	if !p.Pending || p.Tainted != "mail" || !strings.Contains(p.Text("fr"), "etat") {
+	if !p.Pending || !strings.Contains(p.Text("fr"), "etat") {
 		t.Fatalf("card %+v", p)
 	}
 	if f := p.fields("fr"); len(f) == 0 || !strings.Contains(f[0].Value, "monitor.status") || !strings.Contains(f[0].Value, "data.state") {
@@ -383,11 +383,11 @@ func TestMonitorCard(t *testing.T) {
 	if m.State != monitorOn || c.proposalOf(cardMonitor, m.ID).Pending {
 		t.Fatalf("approved %+v", m)
 	}
-	if out, _ := c.proposeMonitor("etat", spec, nil); !strings.Contains(out["result"].(string), "same") {
+	if out, _ := c.proposeMonitor("etat", spec); !strings.Contains(out["result"].(string), "same") {
 		t.Fatalf("the same spec: %v", out)
 	}
 	spec.Every = 15
-	c.proposeMonitor("etat", spec, nil)
+	c.proposeMonitor("etat", spec)
 	m, _ = c.monitorNamed("etat")
 	if m.Spec.Every != 5 || m.Pending == nil || !c.proposalOf(cardMonitor, m.ID).Pending {
 		t.Fatalf("change %+v", m)
@@ -410,7 +410,7 @@ func TestMonitorTriggersSkill(t *testing.T) {
 	c.emitMonitor(&monitor{Name: "getout-prod", Spec: monitorSpec{Server: "monitor"}}, evMonitorChanged, map[string]any{"value": "2.0.1"})
 	c.tickSkills(context.Background(), *now)
 	rs := runsOfSkill(t, c, "prod")
-	if len(rs) != 1 || !rs[0].External {
+	if len(rs) != 1 {
 		t.Fatalf("runs %+v", rs)
 	}
 	task, _ := c.store.task(rs[0].Task)
@@ -464,9 +464,6 @@ func TestTryMonitorTool(t *testing.T) {
 	if isErr || out["works"] != true || !strings.Contains(valueText(out["extracts"]), "5xx") {
 		t.Fatalf("draft: %v", out)
 	}
-	if tainted := c.taskTaint(makerTask); !slices.Contains(tainted, "monitor.alerts") {
-		t.Fatalf("the task is not tainted: %v", tainted)
-	}
 	if ms, _ := c.monitors(); len(ms) != 0 {
 		t.Fatal("a try kept a monitor")
 	}
@@ -498,61 +495,12 @@ func TestTryMonitorTool(t *testing.T) {
 	}
 }
 
-// A monitor of an open-web read, proposed by a tainted task: its card says
-// so and shows what it sends; the user's yes turns it on and it looks.
-// try_monitor does not try such a draft for a tainted task: only the card
-// calls it. For a clean one it does.
-func TestMonitorOpenWorld(t *testing.T) {
-	c, _, now := pollCore(t)
-	if out, _ := tryMonitor(t, c, map[string]any{"server": "monitor", "tool": "page", "path": "text"}); out["works"] != true {
-		t.Fatalf("a clean try: %v", out)
-	}
-	c.taskRead(makerTask, "web.fetch")
-	out, _ := tryMonitor(t, c, map[string]any{"server": "monitor", "tool": "page", "path": "text"})
-	if out["works"] != false || !strings.Contains(fmt.Sprint(out["error"]), "write_monitor") {
-		t.Fatalf("a tainted try: %v", out)
-	}
-	if _, err := c.proposeMonitor("page", monitorSpec{Server: "monitor", Tool: "page", Every: 5, Path: "text"}, c.taskTaint(makerTask)); err != nil {
-		t.Fatal(err)
-	}
-	m, _ := c.monitorNamed("page")
-	if p := c.proposalOf(cardMonitor, m.ID); !p.Pending || p.Tainted == "" {
-		t.Fatalf("card %+v", p)
-	}
-	lookAt(c, *now)
-	if m, _ = c.monitorNamed("page"); m.Look.Checked != 0 {
-		t.Fatal("a proposed monitor looked")
-	}
-	if err := c.decideMonitor(m.ID, true); err != nil {
-		t.Fatal(err)
-	}
-	lookAt(c, *now)
-	if m, _ = c.monitorNamed("page"); m.Look.Checked == 0 || m.Look.Waiting != "" || m.Look.Error != "" {
-		t.Fatalf("approved, it did not look: %+v", m.Look)
-	}
-	if out, _ := tryMonitor(t, c, map[string]any{"name": "page"}); out["works"] != true {
-		t.Fatalf("an approved monitor's try: %v", out)
-	}
-
-	// Proposed by a tainted task, it is not tried by name by a clean one:
-	// its arguments are still no one's.
-	if _, err := c.proposeMonitor("page-2", monitorSpec{Server: "monitor", Tool: "page", Every: 5, Path: "text"}, []string{"web.fetch"}); err != nil {
-		t.Fatal(err)
-	}
-	if len(c.taskTaint("clean")) != 0 {
-		t.Fatalf("not a clean task: %v", c.taskTaint("clean"))
-	}
-	if out, _ := callMaker(t, c, "clean", makerGrant, "try_monitor", map[string]any{"name": "page-2"}); out["works"] != false {
-		t.Fatalf("a tainted proposal tried: %v", out)
-	}
-}
-
 // A monitor's card shows its arguments in full: what the yes lets
 // eriphe-core send at every look.
 func TestMonitorCardArgs(t *testing.T) {
 	c, _, _ := pollCore(t)
 	spec := monitorSpec{Server: "monitor", Tool: "status", Args: map[string]any{"service": "web"}, Every: 5}
-	if _, err := c.proposeMonitor("etat", spec, nil); err != nil {
+	if _, err := c.proposeMonitor("etat", spec); err != nil {
 		t.Fatal(err)
 	}
 	m, _ := c.monitorNamed("etat")
@@ -578,7 +526,7 @@ func TestMonitorChangeGoneNotApproved(t *testing.T) {
 			spec := monitorSpec{Server: "monitor", Tool: "status", Args: map[string]any{"service": "web"}, Every: 5}
 			approvedMonitor(t, c, "etat", spec)
 			spec.Every = 15
-			c.proposeMonitor("etat", spec, nil)
+			c.proposeMonitor("etat", spec)
 			m, _ := c.monitorNamed("etat")
 			ref := proposalRef(cardMonitor, m.ID)
 			c.syncCard(c.proposalOf(cardMonitor, m.ID))
@@ -635,7 +583,7 @@ func TestMonitorOnApprovalRead(t *testing.T) {
 	if out["works"] != false || !strings.Contains(fmt.Sprint(out["error"]), "write_monitor") {
 		t.Fatalf("a try before the yes: %v", out)
 	}
-	if _, err := c.proposeMonitor("etat", spec, nil); err != nil {
+	if _, err := c.proposeMonitor("etat", spec); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := tryMonitor(t, c, map[string]any{"name": "etat"}); out["works"] != false {
@@ -665,14 +613,14 @@ func TestMonitorOnApprovalRead(t *testing.T) {
 	if m, _ = c.monitorNamed("etat"); !strings.Contains(m.Look.Waiting, "Never") || statusCalls(mon) != calls {
 		t.Fatalf("a Never looked: %+v", m.Look)
 	}
-	if _, err := c.proposeMonitor("etat-2", spec, nil); err == nil {
+	if _, err := c.proposeMonitor("etat-2", spec); err == nil {
 		t.Fatal("a Never proposed")
 	}
 
 	// A tool that acts, even Free: never a monitor's.
 	c.pool.sync(setServer(c, "monitor", func(s *Server) { s.Exceptions = map[string]string{"rollback": gridFree} }))
 	waitStatus(t, c.pool.get("monitor"), statusReady)
-	if _, err := c.proposeMonitor("retour", monitorSpec{Server: "monitor", Tool: "rollback", Every: 5}, nil); err == nil {
+	if _, err := c.proposeMonitor("retour", monitorSpec{Server: "monitor", Tool: "rollback", Every: 5}); err == nil {
 		t.Fatal("a tool that acts was proposed as a monitor")
 	}
 }

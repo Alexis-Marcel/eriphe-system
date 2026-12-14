@@ -55,7 +55,7 @@ func (c *core) saveMonitor(name string, s monitorSpec) error {
 	if state == monitorProposed {
 		state = monitorOn
 	}
-	_, err = c.store.db.Exec(`UPDATE monitors SET state = ?, spec = ?, pending = '', look = '{}', next_at = 0, tainted = '', updated = ? WHERE id = ?`,
+	_, err = c.store.db.Exec(`UPDATE monitors SET state = ?, spec = ?, pending = '', look = '{}', next_at = 0, updated = ? WHERE id = ?`,
 		state, string(raw), now, m.ID)
 	c.settleCards(cardMonitor) // the brain's proposal on it, dropped
 	return err
@@ -173,8 +173,7 @@ func triedLent(grant []string, lent []ResourceRef, s monitorSpec) bool {
 // tryMonitorSaid is a task's try (skill_maker.go): a monitor of the
 // user's (by name), or a draft spec, called once with nothing kept nor
 // written. For a monitor that has looked, it also says whether a look now
-// would find a change. It reads only what the task is lent (grant), and a
-// server not trusted taints the task, as a call of its tool would.
+// would find a change. It reads only what the task is lent (grant).
 func (c *core) tryMonitorSaid(ctx context.Context, task string, grant []string, lent []ResourceRef, name string, s monitorSpec) (map[string]any, error) {
 	var m *monitor
 	if name != "" && s.Server == "" {
@@ -189,17 +188,10 @@ func (c *core) tryMonitorSaid(ctx context.Context, task string, grant []string, 
 	}
 	if s.Way == wayPoll && s.Tool != "" && (m == nil || m.State == monitorProposed) && c.monitorWhy(s) == "" {
 		// A try is a call before any yes. A read on approval waits for the
-		// user's on its card; a draft that reads the open web with arguments
-		// no one approved, written or tried on a tainted turn, too.
+		// user's on its card.
 		if !c.freeCall(claudeToolName(s.Server, s.Tool), s.Args) {
 			return map[string]any{"works": false, "error": fmt.Sprintf("%s.%s is a read on approval: it is not tried before the user's yes, propose it with write_monitor, the user's yes on its card turns it on", s.Server, s.Tool)}, nil
 		}
-		if c.sourceWhy(s) != "" && (len(c.taskTaint(task)) > 0 || (m != nil && m.Tainted != "")) {
-			return map[string]any{"works": false, "error": fmt.Sprintf("%s.%s reads the open web and you read outside content: it is not tried, propose it with write_monitor, the user's yes on its card turns it on", s.Server, s.Tool)}, nil
-		}
-	}
-	if s.Way == wayPoll && c.monitorWhy(s) == "" && !c.trustsServer(s.Server) {
-		c.taskRead(task, s.source())
 	}
 	t, err := c.tryLook(ctx, s)
 	if err != nil {
@@ -238,7 +230,7 @@ func (c *core) tryMonitorSaid(ctx context.Context, task string, grant []string, 
 
 // monitorEvents are a monitor's last events, newest first.
 func (c *core) monitorEvents(name string, limit int) []journalEvent {
-	rows, err := c.store.db.Query(`SELECT id, kind, key, source, at, payload, external FROM event_journal
+	rows, err := c.store.db.Query(`SELECT id, kind, key, source, at, payload FROM event_journal
 		WHERE source = ? ORDER BY id DESC LIMIT ?`, "monitor:"+name, limit)
 	if err != nil {
 		return nil

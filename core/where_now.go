@@ -15,7 +15,7 @@ import (
 // the quiet hours. notify's where then puts the
 // line it chooses first; without it the router keeps its order. The code
 // still decides: the lines off, the quiet hours and the user's rules win
-// over a where, and a tainted turn neither adds a line nor escalates.
+// over a where.
 
 type whereNowIn struct{}
 
@@ -67,11 +67,11 @@ func (c *core) whereNow(now time.Time) map[string]any {
 	}
 	out := map[string]any{"lines": lines, "devices": devices, "quiet_hours": sig.Quiet}
 	// What waits for the user, wherever they are: the nodes waiting for
-	// their answer (a title that may be someone else's words not quoted).
+	// their answer.
 	var waiting []nodeFound
 	for _, x := range c.activeNodes(packNodes) {
 		if x.Status == nodeWaits {
-			waiting = append(waiting, c.foundNode(x, false, nil))
+			waiting = append(waiting, c.foundNode(x, nil))
 		}
 	}
 	if len(waiting) > 0 {

@@ -168,9 +168,6 @@ func newScenarioWith(t *testing.T, ctx context.Context, live *liveBrain) *scenar
 	c := newCore(cfg, store)
 	openGraph(t, c)
 	c.useNodes(c.nodes)
-	for _, s := range []string{"maison", "agenda", "prod"} {
-		c.setServerTrust(s, true, trustByUser)
-	}
 	tools := &scenarioTools{}
 	c.pool.dial = func(ctx context.Context, u *upstream) (mcp.Transport, error) {
 		ct, st := mcp.NewInMemoryTransports()
@@ -1269,16 +1266,16 @@ func mailLines(mails []map[string]any, ids ...string) (rows, refs string) {
 	return rows, refs
 }
 
-// writeMails writes a page of mails in a new node, as the brain does
-// (tainted: after a read of someone else's words), and gives its id.
-func (sc *scenario) writeMails(title, body string, tainted bool) (string, error) {
+// writeMails writes a page of mails in a new node, as the brain does, and
+// gives its id.
+func (sc *scenario) writeMails(title, body string) (string, error) {
 	c := sc.c
 	d, err := c.nodes.Create(nodestore.New{Title: title, Author: byBrain})
 	if err != nil {
 		return "", err
 	}
 	id := d.Node.Meta.ID
-	if _, err := c.authorWrite(id, d.Version.Hash, byBrain, tainted, func(n *nodefile.Node) error { return n.AuthorBody(body) }); err != nil {
+	if _, err := c.authorWrite(id, d.Version.Hash, byBrain, func(n *nodefile.Node) error { return n.AuthorBody(body) }); err != nil {
 		return "", err
 	}
 	return id, nil
@@ -1292,7 +1289,7 @@ func (sc *scenario) writeMails(title, body string, tainted bool) (string, error)
 func (sc *scenario) handleRows(rw http.ResponseWriter, r *http.Request) {
 	c := sc.c
 	rows, refs := mailLines(boite, "b1", "b2", "b3", "b4")
-	id, err := sc.writeMails("Tri de la boîte", "La boîte, à trier.\n\n"+rows+"\n"+refs, false)
+	id, err := sc.writeMails("Tri de la boîte", "La boîte, à trier.\n\n"+rows+"\n"+refs)
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -1394,7 +1391,7 @@ func (sc *scenario) handleBilan(rw http.ResponseWriter, r *http.Request) {
 	body := "1 réponse attendue : Sam, avant vendredi. 1 hameçonnage dans le lot à jeter.\n\n" +
 		"**Pour info** · La facture d'électricité est arrivée (62 €, prélevés le 5 décembre). Le club avance l'entraînement de samedi à 9 h.\n\n" +
 		"## À traiter\n\n" + todo + "\n## À jeter\n\n" + trash + "\n## Pour info\n\n" + info + "\n" + refs + more + last
-	id, err := sc.writeMails("Mes mails du jour", body, true)
+	id, err := sc.writeMails("Mes mails du jour", body)
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -1566,7 +1563,7 @@ func (sc *scenario) handleConso(rw http.ResponseWriter, r *http.Request) {
 func (sc *scenario) handleCourrier(rw http.ResponseWriter, r *http.Request) {
 	c := sc.c
 	rows, refs := mailLines(courrier, "c1", "c2", "c3", "c4")
-	id, err := sc.writeMails("Courrier", "Le courrier du jour.\n\n"+rows+"\n"+refs, true)
+	id, err := sc.writeMails("Courrier", "Le courrier du jour.\n\n"+rows+"\n"+refs)
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return

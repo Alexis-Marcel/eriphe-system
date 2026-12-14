@@ -34,7 +34,6 @@
 .trust::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .t-owner { color: var(--accent-text); }
 .t-first_party { color: var(--muted); }
-.t-external { color: var(--warn); }
 .intent-text { font-size: .98rem; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
 .intent-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .78rem; color: var(--faint); }
 .intent-meta .mono { font-size: .74rem; }

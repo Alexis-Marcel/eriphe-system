@@ -27,7 +27,7 @@ func TestArchiveWithdrawsItsCards(t *testing.T) {
 	other := node("Garage", "")
 	view := func(title string) string { // a card of no node of its own
 		t.Helper()
-		return proposalRef(cardRule, proposedRule(t, c, title, "").ID)
+		return proposalRef(cardRule, proposedRule(t, c, title).ID)
 	}
 	mine := view("Mes mails")
 	answer(longAnswer) // shown, with the brain's message

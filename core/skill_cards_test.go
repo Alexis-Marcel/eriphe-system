@@ -11,7 +11,7 @@ import (
 // startedRun fires a skill on one alert and returns its run.
 func startedRun(t *testing.T, c *core, now *time.Time, skill string) *skillRun {
 	t.Helper()
-	c.emit(journalEvent{Kind: evMonitorReceived, Key: "getout", Source: "alert:1", External: true, At: *now, Payload: map[string]any{"detail": "5xx"}})
+	c.emit(journalEvent{Kind: evMonitorReceived, Key: "getout", Source: "alert:1", At: *now, Payload: map[string]any{"detail": "5xx"}})
 	c.tickSkills(context.Background(), *now)
 	rs := runsOfSkill(t, c, skill)
 	if len(rs) != 1 || rs[0].Task == "" {
@@ -81,7 +81,7 @@ func TestSkillRunCallsCard(t *testing.T) {
 	}
 	p, ok := runCard(c, cardCalls)
 	if !ok || len(p.Fields) != 2 || p.Fields[0].Name != "version" || p.Fields[0].Value != "2.0.0" || rawCall(p.Fields) == nil || !strings.Contains(rawCall(p.Fields).Value, "2.0.0") ||
-		p.Tainted == "" || !strings.Contains(p.Text("fr"), "rollback") || !strings.Contains(p.Why, "prod") || !p.Fields[0].Detail {
+		!strings.Contains(p.Text("fr"), "rollback") || !strings.Contains(p.Why, "prod") || !p.Fields[0].Detail {
 		t.Fatalf("card %+v", p)
 	}
 	if ns, _ := c.notificationsWhere(`source = ?`, notifyFromSkill); len(ns) != 0 {

@@ -22,7 +22,7 @@ function ownerGraph(): GraphNode[] {
     row("sj", "Suivre mes journées", { links: ["day"], created: at(700) }),
     row("day", "Ma journée", { links: ["sj"], maintained: ["journee"], created: at(699) }),
     row("sm", "Suivre mes mails", { links: ["mails"], created: at(698) }),
-    row("mails", "Mes mails", { links: ["sm"], maintained: ["tri-mails"], external: true, created: at(697) }),
+    row("mails", "Mes mails", { links: ["sm"], maintained: ["tri-mails"], created: at(697) }),
     row("si", "Suivre mes investissements", { links: ["invest"], created: at(696) }),
     row("invest", "Mon portefeuille", { links: ["si"], maintained: ["portefeuille"], created: at(695) }),
     row("tools", "Outils à revoir", { created: at(694) }),

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,8 +41,7 @@ func TestBrainSessionOutgrownStartsFresh(t *testing.T) {
 	waiting, _ := c.store.addUserMessage("Et le budget ?", nil, "")
 	ask := c.newAccessAsk(accessQuestion{TaskID: "t-brain", Need: accessNeed{Server: "mail", Category: catSend},
 		Call: "mail__send []", Input: `{}`})
-	c.turn.goOn(0, 0, 0, nil)
-	c.turn.taint("mail.read") // the turn read an untrusted tool, and goes on over events
+	c.turn.goOn(0, 0, 0)
 
 	// Two ticks while its device stops it: nothing is delivered.
 	for range 2 {
@@ -79,9 +77,6 @@ func TestBrainSessionOutgrownStartsFresh(t *testing.T) {
 	}
 	if !strings.HasPrefix(next.Prompt, "Tu démarres dans une session neuve") || !strings.Contains(next.Prompt, "Rappelle-moi le devis") {
 		t.Fatalf("not fresh with the pack: %q", next.Prompt)
-	}
-	if _, _, _, tainted := c.turn.snapshot(); !slices.Contains(tainted, "mail.read") {
-		t.Fatalf("the turn's taint was lost: %v", tainted)
 	}
 	if !c.proposalOf(cardAccess, ask).Pending {
 		t.Fatal("the card was lost")

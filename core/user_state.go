@@ -74,8 +74,7 @@ func lastAbsenceIn(ts []time.Time, now time.Time) (absence, bool) {
 
 // busySource tells until when the user is busy at now, from times only,
 // never an event's title. None is wired yet: reading a connected calendar
-// on every turn would cost a call to its server each time, and its events
-// are external content, which would taint every turn. A source that keeps
+// on every turn would cost a call to its server each time. A source that keeps
 // free/busy times on its own (synced, not read in the turn) joins here.
 type busySource func(c *core, now time.Time) (until time.Time, ok bool)
 

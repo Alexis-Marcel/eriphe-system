@@ -3,8 +3,8 @@ import { closePage, depthOf, openPage, step, store, talkTo, useGraph } from "../
 import { useWords } from "../i18n";
 import { Page } from "../page/Page";
 import { shownNodes } from "./files";
-import { listOrder, waits } from "./model";
-import { MaintainedMark, NodeTitle, UnaskedMark } from "./Title";
+import { listOrder, waits, titleOf } from "./model";
+import { MaintainedMark, UnaskedMark } from "./Title";
 
 // The workspace on a small screen (#633): the graph as a simple list, each
 // subject and its bubbles under it, in the order they were made; a tap
@@ -58,11 +58,11 @@ export function List({ live }: { live: boolean }) {
           const d = depthOf(nodes, x.id);
           const yours = waits(x);
           return (
-            <li key={x.id} className={`ls-row d${Math.min(d, 3)} ${x.status}${x.external ? " external" : ""}`}>
+            <li key={x.id} className={`ls-row d${Math.min(d, 3)} ${x.status}`}>
               <button type="button" onClick={() => step(store, openPage, x.id, false)}>
                 <i className={`dot${yours ? " yours" : x.status === "running" ? " run" : ""}`} role={yours ? "img" : undefined} aria-label={yours ? t("espace.waits") : undefined} />
                 <b>
-                  <NodeTitle x={x} fallback={external} />
+                  {titleOf(x, external)}
                 </b>
                 {x.maintained?.length ? <MaintainedMark by={x.maintained} /> : null}
                 {x.unasked && <UnaskedMark />}

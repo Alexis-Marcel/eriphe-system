@@ -17,8 +17,7 @@ func setTime(t *testing.T, c *core, q string, at time.Time, args ...any) {
 
 // feedCore is a memory core with a morning of things that happened, from
 // every source: a task started and finished, a notification sent, an
-// intention that came due, the user's message and the brain's answer
-// written in a tainted turn.
+// intention that came due, the user's message and the brain's answer.
 func feedCore(t *testing.T) *core {
 	t.Helper()
 	c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
@@ -46,7 +45,7 @@ func feedCore(t *testing.T) *core {
 	setTime(t, c, `UPDATE messages SET time = ? WHERE seq = ?`, at(t, "2026-11-04", "09:30"), user)
 	brain, _ := c.store.addMessage(roleBrain, "Un mail dit de payer la facture.", true)
 	setTime(t, c, `UPDATE messages SET time = ? WHERE seq = ?`, at(t, "2026-11-04", "09:40"), brain)
-	c.store.setMsgTaint(int(brain), "brain:mail.read")
+	c.store.setMsgFrom(int(brain), "brain:mail.read")
 	return c
 }
 
@@ -71,10 +70,10 @@ func TestFeedMergesSources(t *testing.T) {
 			t.Fatalf("not chronological at %d", i)
 		}
 	}
-	if s := items[3].summary("fr", false); !strings.Contains(s, "reçu « fait », 1 vérifié(s) par eriphe-core, 1 non vérifié(s), 0 écart(s)") {
+	if s := items[3].summary("fr"); !strings.Contains(s, "reçu « fait », 1 vérifié(s) par eriphe-core, 1 non vérifié(s), 0 écart(s)") {
 		t.Errorf("receipt verdict: %s", s)
 	}
-	if s := items[0].summary("en", false); !strings.Contains(s, "Task t-1 started") || !strings.Contains(s, "Corrige le build") {
+	if s := items[0].summary("en"); !strings.Contains(s, "Task t-1 started") || !strings.Contains(s, "Corrige le build") {
 		t.Errorf("started: %s", s)
 	}
 	if items[0].Ref != "task:t-1" || items[2].Ref == "" || items[4].Ref == "" {
@@ -172,9 +171,8 @@ func TestLastAbsenceIn(t *testing.T) {
 	}
 }
 
-// since quotes only what is own and leaves the turn clean; an external
-// item is named, flagged, and quoted only on demand, which taints.
-func TestSinceTrust(t *testing.T) {
+// since quotes what it lists, whoever wrote it; its note says it is data.
+func TestSinceQuotes(t *testing.T) {
 	c := feedCore(t)
 	c.notifyClock = func() time.Time { return at(t, "2026-11-04", "10:00") }
 	// The question is dated before the window, not at the wall clock's time.
@@ -183,55 +181,31 @@ func TestSinceTrust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.turnTaint()) != 0 {
-		t.Fatalf("since tainted the turn: %v", c.turnTaint())
-	}
 	items := out["items"].([]happeningView)
 	brain := items[len(items)-1]
-	if brain.Trust != feedExternal || strings.Contains(brain.Summary, "facture") || !strings.Contains(brain.Summary, "non cité") {
-		t.Fatalf("external quoted: %+v", brain)
+	if !strings.Contains(brain.Summary, "facture") {
+		t.Fatalf("not quoted: %+v", brain)
 	}
-	if items[4].Trust != feedOwn || !strings.Contains(items[4].Summary, "Quoi de neuf") {
+	if !strings.Contains(items[4].Summary, "Quoi de neuf") {
 		t.Fatalf("own: %+v", items[4])
-	}
-	if out["external_not_quoted"] != 1 {
-		t.Errorf("external count: %v", out["external_not_quoted"])
-	}
-	out, _ = c.brainSince(sinceIn{T: "2026-11-04T07:00", IncludeExternal: true})
-	items = out["items"].([]happeningView)
-	if !strings.Contains(items[len(items)-1].Summary, "facture") || !containsStr(c.turnTaint(), taintSince) {
-		t.Fatalf("include_external: %+v %v", items[len(items)-1], c.turnTaint())
-	}
-	// Quoting only own items does not taint.
-	ownerSays(c, "Et les tâches ?")
-	c.brainSince(sinceIn{T: "2026-11-04T07:00", Kinds: []string{feedTask}, IncludeExternal: true})
-	if len(c.turnTaint()) != 0 {
-		t.Fatalf("own items tainted: %v", c.turnTaint())
-	}
-	// A notification from a tainted turn is external too.
-	c.store.db.Exec(`UPDATE notifications SET tainted = 'mail.read'`)
-	out, _ = c.brainSince(sinceIn{T: "2026-11-04T07:00", Kinds: []string{feedNotification}})
-	if v := out["items"].([]happeningView); len(v) != 1 || v[0].Trust != feedExternal || strings.Contains(v[0].Summary, "build") {
-		t.Fatalf("tainted notification: %+v", v)
 	}
 	if out, _ := c.brainSince(sinceIn{T: "2026-11-04T07:00", Limit: 2}); out["more"] != true || out["next"] == nil {
 		t.Errorf("more: %v", out)
 	}
 }
 
-// The page shows the feed to the user, filtered by kind, with external
-// items marked; by default since they were last here.
+// The page shows the feed to the user, filtered by kind; by default since they were last here.
 func TestHappenedPage(t *testing.T) {
 	tw := newTestWeb(t)
 	tw.setup()
 	c := tw.c
 	c.store.set("notify_zone", "Europe/Paris")
-	c.sendNote(&notification{Text: "Le serveur répond lentement.", Why: "Une alerte.", Source: notifyFromBrain, Tainted: "mail.read"},
+	c.sendNote(&notification{Text: "Le serveur répond lentement.", Why: "Une alerte.", Source: notifyFromBrain},
 		notifyDecision{outcomeNow, reasonNow, 0, 3}, signalIn{Weight: 3})
 	c.store.insertTask(&TaskRow{ID: "t-9", Kind: "worker", Runtime: "claude-code", State: stateRunning, Prompt: "Range les factures"})
 	code, body, _ := tw.do("GET", "/settings/journal?range=day", nil, nil)
 	if code != 200 || !strings.Contains(body, "<h2>Journal</h2>") || !strings.Contains(body, "Le serveur répond lentement.") ||
-		!strings.Contains(body, "Contenu extérieur") || !strings.Contains(body, `href="/tasks/t-9"`) || !strings.Contains(body, "Range les factures") {
+		!strings.Contains(body, `href="/tasks/t-9"`) || !strings.Contains(body, "Range les factures") {
 		t.Fatalf("page %d", code)
 	}
 	_, body, _ = tw.do("GET", "/settings/journal?range=day&kind=task", nil, nil)

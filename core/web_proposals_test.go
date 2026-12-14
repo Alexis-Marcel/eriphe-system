@@ -14,7 +14,7 @@ import (
 func TestEspaceProposal(t *testing.T) {
 	tw, csrf := newIntentsWeb(t)
 	c := tw.c
-	r := proposedRule(t, c, "facture", "")
+	r := proposedRule(t, c, "facture")
 	brainSays(c, "Je ne te préviens plus des factures avant le brief ?")
 	x := cardOf(t, c, cardRule, r.ID)
 	ref := proposalRef(cardRule, r.ID)

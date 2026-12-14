@@ -11,8 +11,8 @@ import (
 // A repository's own agent skills (.claude/skills, .agents/skills,
 // .opencode/skills): instructions, and often scripts, that the agents load
 // by themselves from the clone. They are loaded only from the user's own
-// repositories, or from one the user said they trust (a repo resource's
-// trust_skills); the device turns them off otherwise (device/skills.go). The
+// repositories, or from one lent with trust_skills, which the user approves on the
+// task's start card (skillsNeeds); the device turns them off otherwise (device/skills.go). The
 // spec tells the device with repo_skills.
 //
 // The user's own repository is one the user reached GitHub through:
@@ -60,4 +60,18 @@ func (c *core) ownRepo(ctx context.Context, ref string) (bool, error) {
 		return false, nil // no GitHub at all: nothing is known to be the user's
 	}
 	return false, err
+}
+
+// skillsNeeds asks for the skills of a repository that is not the user's,
+// lent with trust_skills: instructions and scripts someone else wrote.
+func (c *core) skillsNeeds(ctx context.Context, repo *ResourceRef) []startNeed {
+	if repo == nil || !repo.TrustSkills {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if own, _ := c.ownRepo(ctx, repo.Ref); own {
+		return nil
+	}
+	return []startNeed{{Repo: repo.Ref, Skills: true, Reason: "the skills of a repository that is not the user's"}}
 }

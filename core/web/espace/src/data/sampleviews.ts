@@ -22,7 +22,7 @@ const mails: Mail[] = [
 ];
 
 const mailItems: Record<string, SampleItem> = Object.fromEntries(
-  mails.map((m) => [m.label, { id: m.id, title: m.subject, from: m.from, date: ago(m.min), body: m.body, external: true, raw: JSON.stringify({ id: m.id, subject: m.subject, from: m.from }) }]),
+  mails.map((m) => [m.label, { id: m.id, title: m.subject, from: m.from, date: ago(m.min), body: m.body, raw: JSON.stringify({ id: m.id, subject: m.subject, from: m.from }) }]),
 );
 
 const sam = "Bonjour Sam,\n\nMerci pour le devis. 4 200 € posé me va, et lundi 7 décembre aussi.\nPeux-tu m'envoyer le bon à signer ?\n\nBonne soirée";
@@ -56,7 +56,6 @@ const mailsView: SampleView = {
       items: ["aWQtMQ"],
       kind: "calls",
       state: "pending",
-      tainted: true,
       node: "mails",
       text: "Envoyer la réponse à Sam · compte perso",
       fields: [
@@ -70,7 +69,6 @@ const mailsView: SampleView = {
       items: ["aWQtMg"],
       kind: "calls",
       state: "pending",
-      tainted: true,
       node: "mails",
       text: "Créer l'événement « Dentiste » jeudi 26 novembre, 10 h 30 – 11 h 15",
       fields: [

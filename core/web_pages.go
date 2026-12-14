@@ -284,7 +284,7 @@ func (w *web) handleSend(rw http.ResponseWriter, r *http.Request, s *session) {
 	// Said to a node, it belongs to it (node_turn.go), and so do its
 	// files, each a file node on arrival (message_files.go): the user's own.
 	node := w.c.nodeSaid(r.PostFormValue("node"))
-	kept, err := w.c.keepMessageFiles(in, node, false)
+	kept, err := w.c.keepMessageFiles(in, node)
 	if err != nil {
 		w.sendError(rw, r, err)
 		return

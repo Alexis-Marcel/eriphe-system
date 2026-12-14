@@ -29,7 +29,7 @@ func (c *core) askRunCall(t *TaskRow, r *skillRun, pid, tool string, input map[s
 	if c.store.answered(t.ID, pid) {
 		return
 	}
-	k := keeper{task: t.ID, pid: pid, run: r.ID, node: c.taskNode(t.ID), taint: c.store.get(taskTaintKey(t.ID))}
+	k := keeper{task: t.ID, pid: pid, run: r.ID, node: c.taskNode(t.ID)}
 	a := c.keepCall(context.Background(), k, tool, input)
 	c.store.addInbox(t.ID, "permission", map[string]any{"id": pid, "allow": false, "message": c.keptSay(k, a), "by": byPolicy})
 	c.store.recordDecision(t.ID, pid, tool, input, decideDeny, byPolicy, "kept for its card")

@@ -68,17 +68,8 @@ func TestBrainWebFetch(t *testing.T) {
 	c, _ := testIntentsCore(t)
 	ownerSays(c, "Lis https://docs.example.org/guide et dis-moi")
 
-	// A clean turn: the read is free, and two asked together both are.
-	brainAsks(t, c, fetch("https://news.example.com/a"), fetch("https://news.example.com/b"))
-	got := answers(t, c)
-	if !got["https://news.example.com/a"] || !got["https://news.example.com/b"] {
-		t.Fatalf("clean turn: %v", got)
-	}
-	if tainted := c.turnTaint(); !containsStr(tainted, "WebFetch") {
-		t.Fatalf("a read does not taint: %v", tainted)
-	}
-
-	// Tainted now: a new URL is mine to decide on a card, and the brain goes on.
+	// An address neither the user nor a research gave: theirs to decide on a
+	// card, and the brain goes on. A search stays free.
 	brainAsks(t, c, fetch("https://attacker.example/?q=secret"))
 	if allow, ok := answers(t, c)["https://attacker.example/?q=secret"]; !ok || allow {
 		t.Fatalf("the brain is held, or reads: %v %v", ok, allow)
@@ -112,14 +103,15 @@ func TestBrainWebFetch(t *testing.T) {
 	// The URL I wrote in this turn's message stays free, with or without its final slash.
 	brainAsks(t, c, fetch("https://docs.example.org/guide/"))
 	if !answers(t, c)["https://docs.example.org/guide/"] {
-		t.Fatal("my own URL was not allowed on a tainted turn")
+		t.Fatal("my own URL was not allowed")
 	}
 
-	// A new message of mine: a clean turn again.
-	ownerSays(c, "Autre chose")
-	brainAsks(t, c, fetch("https://example.net/page"))
-	if !answers(t, c)["https://example.net/page"] {
-		t.Fatal("clean turn after my message")
+	// An address a web research reported is read too.
+	c.store.insertTask(&TaskRow{ID: "t-asker", Kind: "worker", Runtime: "claude-code", State: stateRunning})
+	c.store.db.Exec(`INSERT INTO web_researches (task, asker, question, state, report, created) VALUES ('t-web', 't-asker', 'q', ?, 'Voir https://found.example.org/page.', 1)`, researchDone)
+	brainAsks(t, c, fetch("https://found.example.org/page"))
+	if !answers(t, c)["https://found.example.org/page"] {
+		t.Fatal("a researched address was not read")
 	}
 }
 

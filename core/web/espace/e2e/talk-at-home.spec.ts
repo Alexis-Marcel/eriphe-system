@@ -104,7 +104,7 @@ test("a card raised for a question about something else is in front at once", as
   });
   await atHome(page);
 
-  await page.locator('.gr-node:not(.external) .gr-core[aria-label^="Substack"]').click();
+  await page.locator('.gr-node:not(.unasked) .gr-core[aria-label^="Substack"]').click();
   const substack = page.locator('article.pg[aria-label="Substack"]');
   await expect(substack).toBeVisible();
   const input = page.locator(".cs-bar input");

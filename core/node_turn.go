@@ -266,20 +266,14 @@ func (c *core) nodeSaid(id string) string {
 	return ""
 }
 
-// nodeHead is how an event names a node: its id and its title, marked
-// « titre extérieur » when it may be someone else's words; taint is then
-// what quoting it makes the turn that reads the event (nodeRef), as
-// node_read does.
-func (c *core) nodeHead(id string) (head, taint string) {
+// nodeHead is how an event names a node: its id and its title.
+func (c *core) nodeHead(id string) string {
 	if c.nodes != nil {
 		if sum, err := c.nodes.Get(id); err == nil {
-			if sum.TitleExternal() {
-				return fmt.Sprintf("[nœud %s, titre extérieur « %s »]", id, packQuote(sum.Title)), nodeRef(id)
-			}
-			return fmt.Sprintf("[nœud %s « %s »]", id, sum.Title), ""
+			return fmt.Sprintf("[nœud %s « %s »]", id, sum.Title)
 		}
 	}
-	return fmt.Sprintf("[nœud %s]", id), ""
+	return fmt.Sprintf("[nœud %s]", id)
 }
 
 // The cards of a node: those raised in a turn about it, and those of its
@@ -456,17 +450,17 @@ func (c *core) cardState(ref string) string {
 }
 
 // callToBrain tells the brain how a call kept on its card went (run on a
-// yes, or refused), taint being what its words make the turn. A card
+// yes, or refused). A card
 // linked to a node makes it an event of that node: the turn that reads it
 // is about the node (nodesDelivered), and what it raises next is the
 // node's. It is the user's act (nodeEvent): what the brain says of it
 // answers them.
-func (c *core) callToBrain(a accessQuestion, text, taint string) {
+func (c *core) callToBrain(a accessQuestion, text string) {
 	node := a.Node
 	if ids := c.cardNodes(askRef(a)); node == "" && len(ids) > 0 {
 		node = ids[0]
 	}
-	c.nodeEvent(node, text, true, taint)
+	c.nodeEvent(node, text, true)
 }
 
 // brainRunTask starts the task the brain asks for in the node it names,
@@ -474,16 +468,13 @@ func (c *core) callToBrain(a accessQuestion, text, taint string) {
 // it is for, and opens a child itself when its result is a thing of its
 // own (#863). At the home (no node, or the turn's archived) it opens a
 // node of its own at the top, the node of its subject. Its start's card goes with
-// the brain's message, it is tainted by the turn, it is about the node it
+// the brain's message, it is about the node it
 // works under, and its end reaches the brain as an event pointing to its
 // node (task_node.go). Its prompt is built from the launch: the ask and
 // the skill's method (task_launch.go).
 func (c *core) brainRunTask(ctx context.Context, launch launchRequest) (map[string]any, error) {
 	in, err := c.launchOf(launch)
 	if err != nil {
-		return nil, err
-	}
-	if err := c.taintedResources(in); err != nil { // resources.go, the skill's defaults included
 		return nil, err
 	}
 	in.Node = strings.TrimSpace(in.Node)
@@ -499,7 +490,7 @@ func (c *core) brainRunTask(ctx context.Context, launch launchRequest) (map[stri
 	if t := c.taskHere(in.Node); t != nil && !launch.Fresh && c.takenUp(launch, t) {
 		return nil, c.errTaskHere(t) // task_rest.go
 	}
-	in.askStart, in.byBrain, in.taint = true, true, c.turnTaint()
+	in.askStart, in.byBrain = true, true
 	t, err := c.runTask(ctx, in)
 	if err != nil {
 		return nil, err

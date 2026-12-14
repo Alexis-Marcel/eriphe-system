@@ -98,7 +98,6 @@ func TestTaskFilePutGet(t *testing.T) {
 	f := newTaskFiles(t)
 	c := f.c
 	c.store.insertTask(&TaskRow{ID: "t-none", Kind: "worker", Runtime: "claude-code", State: stateRunning, Device: "pc"})
-	elsewhere := mustNode(t, c, nodestore.New{Title: "Ailleurs"})
 	video := mp4Bytes(10_000)
 	reel := fileQuery("ext", "mp4", "title", "Reel du lundi", "description", "Le Reel de 42 s.", "tags", "reel, video")
 
@@ -184,22 +183,10 @@ func TestTaskFilePutGet(t *testing.T) {
 		}
 	}
 
-	// Once it read someone else's words, it keeps to where it works
-	// (task_write.go): no file elsewhere.
-	c.taskRead("t-file", "web")
-	for name, q := range map[string]url.Values{
-		"not where it works": fileQuery("ext", "mp4", "title", "Reel", "description", "y", "parent", elsewhere),
-		"replace elsewhere":  fileQuery("ext", "mp4", "replace", elsewhere),
-	} {
-		if code, out := f.put(t, "t-file", "device-secret", q, bytes.NewReader(video)); code != http.StatusForbidden {
-			t.Errorf("%s, tainted: %d %v, want 403", name, code, out)
-		}
-	}
 }
 
 // A task gets only what node_read gives it: no unknown node, no archived
-// one unless it asks, nothing from a node without a file; an external
-// node's file taints it before it is given.
+// one unless it asks, nothing from a node without a file.
 func TestTaskFileGetRules(t *testing.T) {
 	f := newTaskFiles(t)
 	c := f.c
@@ -231,76 +218,14 @@ func TestTaskFileGetRules(t *testing.T) {
 			t.Errorf("%s: %d, want %d", x.name, resp.StatusCode, x.want)
 		}
 	}
-	if taint := c.taskTaint("t-file"); len(taint) != 0 {
-		t.Fatalf("tainted by its own reads: %v", taint)
-	}
 	resp := f.get(t, "t-file", mail, "")
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("Eriphe-External") != "1" {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("external: %d %v", resp.StatusCode, resp.Header)
-	}
-	if taint := c.taskTaint("t-file"); !slices.Contains(taint, nodeRef(mail)) {
-		t.Fatalf("an external file does not taint: %v", taint)
 	}
 	// A task that is over gets nothing.
 	c.store.db.Exec(`UPDATE tasks SET state = ? WHERE id = 't-file'`, stateStopped)
 	if resp := f.get(t, "t-file", mail, ""); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("finished task: %d", resp.StatusCode)
-	}
-}
-
-// What a tainted task puts is external, new or replaced; a capture always
-// is, named by its page's address when it is plain.
-func TestTaskFileExternal(t *testing.T) {
-	f := newTaskFiles(t)
-	c := f.c
-	code, out := f.put(t, "t-file", "device-secret", fileQuery("ext", "png", "capture", "https://www.example.org/docs/"), bytes.NewReader(capturedPNG))
-	if code != http.StatusOK || out["title"] != "Capture · example.org/docs" || out["external"] != true {
-		t.Fatalf("capture: %d %v", code, out)
-	}
-	sum, _ := c.nodes.Get(out["node"].(string))
-	if !sum.External || sum.TitleExternal() || sum.Parent != f.node {
-		t.Fatalf("capture node %+v", sum)
-	}
-	// Embedded by its title, as the answer says, the page shows it.
-	shot := out["title"].(string)
-	d, _ := c.nodes.Read(f.node, 0)
-	if _, err := c.nodes.Change(f.node, d.Version.Hash, "task:t-file", func(n *nodefile.Node) error { return n.AuthorBody("![[" + shot + "]]\n") }); err != nil {
-		t.Fatal(err)
-	}
-	p, err := f.tw.w.nodePageOf(f.node, 0, "fr")
-	if ref := p.Refs[shot]; err != nil || ref.ID != out["node"] || ref.File == nil || !ref.File.Image {
-		t.Fatalf("capture embedded: refs %+v %v", p.Refs, err)
-	}
-	// An address that is not plain: named by its node, as before.
-	if _, out := f.put(t, "t-file", "device-secret", fileQuery("ext", "png", "capture", "https://example.org/search?q=x"), bytes.NewReader(capturedPNG)); out["title"] != "Capture · Prod" {
-		t.Errorf("capture of a query: %v", out)
-	}
-	if code, _ := f.put(t, "t-file", "device-secret", fileQuery("ext", "mp4", "capture", "https://example.org/"), bytes.NewReader(mp4Bytes(10))); code != http.StatusUnsupportedMediaType {
-		t.Errorf("a capture that is not an image: %d", code)
-	}
-	// Its own put, untainted: not external.
-	code, out = f.put(t, "t-file", "device-secret", fileQuery("ext", "mp4", "title", "Reel", "description", "Le Reel"), bytes.NewReader(mp4Bytes(10)))
-	reel, _ := out["node"].(string)
-	if code != http.StatusOK || out["external"] != false {
-		t.Fatalf("untainted put: %d %v", code, out)
-	}
-
-	c.taskRead("t-file", "WebFetch") // it read the web
-	code, out = f.put(t, "t-file", "device-secret", fileQuery("ext", "mp4", "title", "Reel tiré du web", "description", "Un Reel"), bytes.NewReader(mp4Bytes(10)))
-	if code != http.StatusOK || out["external"] != true {
-		t.Fatalf("tainted put: %d %v", code, out)
-	}
-	if sum, _ := c.nodes.Get(out["node"].(string)); !sum.External || !sum.TitleExternal() {
-		t.Fatalf("tainted node %+v", sum)
-	}
-	if code, out = f.put(t, "t-file", "device-secret", fileQuery("ext", "mp4", "replace", reel), bytes.NewReader(mp4Bytes(20))); code != http.StatusOK || out["external"] != true {
-		t.Fatalf("tainted replace: %d %v", code, out)
-	}
-	// A capture's title from its address is the task's: not trusted once
-	// it is tainted.
-	_, out = f.put(t, "t-file", "device-secret", fileQuery("ext", "png", "capture", "https://example.org/a"), bytes.NewReader(capturedPNG))
-	if sum, _ := c.nodes.Get(out["node"].(string)); !sum.TitleExternal() {
-		t.Errorf("tainted capture title trusted: %+v", sum)
 	}
 }
 

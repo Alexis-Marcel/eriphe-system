@@ -16,7 +16,7 @@ import (
 
 // Triggered skills (skill_triggers.go): an approved, enabled skill with a
 // when runs by itself, as a task in the background, never as a turn of the
-// conversation. The brain is not woken and its turn is not tainted: what a
+// conversation. The brain is not woken and knows nothing of it: what a
 // run has to say reaches the user as a notification, and what it would do
 // goes through the grid and its cards, as any task's.
 //
@@ -29,8 +29,7 @@ import (
 //   - A time trigger runs at its times, in the user's zone; times missed while
 //     eriphe-core was down make one run; a new trigger waits for its next time.
 //   - Its task is lent the skill's tools, with no start card (the user
-//     approved the skill and what it says); an external event taints it from
-//     its start, so its writes then ask a card.
+//     approved the skill and what it says).
 //   - Its task works in a node: the home node its skill names (node:,
 //     which it maintains: it reads and writes it, notes the items of its
 //     sources and opens a child for what needs work; it may act on any
@@ -276,32 +275,30 @@ func (c *core) tickTimeSkill(ctx context.Context, sk triggeredSkill, now time.Ti
 
 // skillRun is one run of a skill.
 type skillRun struct {
-	ID       int64
-	Skill    string
-	SHA      string
-	Key      string
-	Events   []int64
-	Task     string
-	State    string
-	Note     string
-	External bool
-	Created  time.Time
-	Ended    time.Time
+	ID      int64
+	Skill   string
+	SHA     string
+	Key     string
+	Events  []int64
+	Task    string
+	State   string
+	Note    string
+	Created time.Time
+	Ended   time.Time
 }
 
-const skillRunCols = `id, skill, sha, key, events, task, state, note, external, created, ended`
+const skillRunCols = `id, skill, sha, key, events, task, state, note, created, ended`
 
 func scanSkillRun(row interface{ Scan(...any) error }) (*skillRun, error) {
 	var r skillRun
 	var events string
-	var ext int
 	var created int64
 	var ended sql.NullInt64
-	if err := row.Scan(&r.ID, &r.Skill, &r.SHA, &r.Key, &events, &r.Task, &r.State, &r.Note, &ext, &created, &ended); err != nil {
+	if err := row.Scan(&r.ID, &r.Skill, &r.SHA, &r.Key, &events, &r.Task, &r.State, &r.Note, &created, &ended); err != nil {
 		return nil, err
 	}
 	json.Unmarshal([]byte(events), &r.Events)
-	r.External, r.Created = ext == 1, time.Unix(created, 0)
+	r.Created = time.Unix(created, 0)
 	if ended.Valid {
 		r.Ended = time.Unix(ended.Int64, 0)
 	}
@@ -362,18 +359,9 @@ func (c *core) startSkillRun(ctx context.Context, sk triggeredSkill, key string,
 			events = append(events, e)
 		}
 	}
-	external, kinds := false, []string{}
-	for _, e := range events {
-		if e.External {
-			external = true
-			if !containsStr(kinds, e.Kind) {
-				kinds = append(kinds, e.Kind)
-			}
-		}
-	}
 	raw, _ := json.Marshal(ids)
-	res, err := c.store.db.Exec(`INSERT INTO skill_runs (skill, sha, key, events, state, external, created) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		sk.Name, sk.SHA, key, string(raw), skillRunOpen, boolInt(external), now.Unix())
+	res, err := c.store.db.Exec(`INSERT INTO skill_runs (skill, sha, key, events, state, created) VALUES (?, ?, ?, ?, ?, ?)`,
+		sk.Name, sk.SHA, key, string(raw), skillRunOpen, now.Unix())
 	if err != nil {
 		log.Printf("skill %s: run: %v", sk.Name, err)
 		return
@@ -391,24 +379,17 @@ func (c *core) startSkillRun(ctx context.Context, sk triggeredSkill, key string,
 	alias := skillRunAlias(key, events)
 	home := ""
 	if node := sk.Trigger.Node; node != "" {
-		title, outside, err := c.homeNode(node)
+		title, err := c.homeNode(node)
 		if err != nil {
 			c.endRun(runID, skillRunRefused, err.Error())
 			return
 		}
 		home = title
-		if outside && !external { // its title may be someone else's words: the run starts external
-			external, kinds = true, append(kinds, nodeRef(node))
-			c.store.db.Exec(`UPDATE skill_runs SET external = 1 WHERE id = ?`, runID)
-		}
 	}
 	r := runRequest{Title: "Skill " + sk.Name, Prompt: skillRunPrompt(sk, home, events, now), Agent: sk.Manifest.Uses.Model, about: alias,
-		askStart: false, approvedInAdvance: true, cleanStart: !external, inNode: sk.Trigger.Node, origin: skillOrigin(sk.Name, events), skill: sk.Name}
+		askStart: false, approvedInAdvance: true, inNode: sk.Trigger.Node, origin: skillOrigin(sk.Name, events), skill: sk.Name}
 	for _, t := range sk.Manifest.Uses.Tools {
 		r.Resources = append(r.Resources, ResourceRef{Kind: "tool", Ref: t})
-	}
-	if external {
-		r.taint = []string{"skill events: " + strings.Join(kinds, ", ")}
 	}
 	t, err := c.startTask(ctx, "worker", r, deviceTaskSpec{AppendSystemPrompt: skillVoice(c.userLang())})
 	if err != nil {
@@ -417,11 +398,6 @@ func (c *core) startSkillRun(ctx context.Context, sk triggeredSkill, key string,
 		return
 	}
 	c.store.db.Exec(`UPDATE skill_runs SET task = ? WHERE id = ?`, t.ID, runID)
-	if external {
-		c.store.set(taskTaintKey(t.ID), "started on external events: "+strings.Join(kinds, ", "))
-	} else {
-		c.store.set(lentByUserKey(t.ID), "1") // the user's own skill, on their own events (lend.go)
-	}
 	log.Printf("skill %s: run %d started, task %s, %d event(s)", sk.Name, runID, t.ID, len(events))
 }
 
@@ -437,7 +413,7 @@ func (c *core) endRun(id int64, state, note string) {
 }
 
 func (c *core) journalEvent(id int64) (journalEvent, bool) {
-	rows, err := c.store.db.Query(`SELECT id, kind, key, source, at, payload, external FROM event_journal WHERE id = ?`, id)
+	rows, err := c.store.db.Query(`SELECT id, kind, key, source, at, payload FROM event_journal WHERE id = ?`, id)
 	if err != nil {
 		return journalEvent{}, false
 	}
@@ -464,20 +440,19 @@ func skillVoice(lang string) string {
 }
 
 // homeNode is the title of the home node a skill's runs work in and
-// maintain, and whether it may hold someone else's words; an error
-// when it is gone or archived. Any node may be a skill's home.
-func (c *core) homeNode(id string) (title string, external bool, err error) {
+// maintain; an error when it is gone or archived. Any node may be a skill's home.
+func (c *core) homeNode(id string) (title string, err error) {
 	if c.nodes == nil {
-		return "", false, errors.New("the graph is not open on this eriphe-core")
+		return "", errors.New("the graph is not open on this eriphe-core")
 	}
 	sum, err := c.nodes.Get(id)
 	switch {
 	case err != nil:
-		return "", false, fmt.Errorf("its node %s: %w", id, err)
+		return "", fmt.Errorf("its node %s: %w", id, err)
 	case !sum.Archived.IsZero():
-		return "", false, fmt.Errorf("its node %s is archived", id)
+		return "", fmt.Errorf("its node %s is archived", id)
 	}
-	return sum.Title, sum.External, nil
+	return sum.Title, nil
 }
 
 // skillRunPrompt is a run's prompt: the skill, the home node it works
@@ -568,24 +543,18 @@ func (c *core) joinWaiting(ctx context.Context, r *skillRun) bool {
 		return false
 	}
 	var events []journalEvent
-	external := false
 	for _, e := range mine {
 		r.Events = append(r.Events, e.Event)
 		if ev, ok := c.journalEvent(e.Event); ok {
 			events = append(events, ev)
-			external = external || ev.External
 		}
 	}
 	if _, err := c.answer(ctx, r.Task, "", "De nouveaux événements sont arrivés.\n"+eventsText(events), nil, byBrain); err != nil {
 		log.Printf("skill %s: run %d: join: %v", r.Skill, r.ID, err)
 		return false
 	}
-	if external && !r.External {
-		c.store.set(taskTaintKey(r.Task), "got external events")
-		r.External = true
-	}
 	raw, _ := json.Marshal(r.Events)
-	c.store.db.Exec(`UPDATE skill_runs SET events = ?, external = ? WHERE id = ?`, string(raw), boolInt(r.External), r.ID)
+	c.store.db.Exec(`UPDATE skill_runs SET events = ? WHERE id = ?`, string(raw), r.ID)
 	c.dequeue(mine)
 	return true
 }
@@ -616,12 +585,8 @@ func (c *core) tellRun(r *skillRun, text string, rc *receipt) {
 	if len(cards) > 0 {
 		note += fmt.Sprintf("\n· %d card(s) kept for the user's yes", len(cards))
 	}
-	var taint []string
-	if why := c.taskResultTaint(r.Task); why != "" {
-		taint = []string{why}
-	}
 	source := "skill:" + r.Skill
-	c.attendSignals(signals, dropped, "task:"+r.Task, c.taskNode(r.Task), source, taint)
+	c.attendSignals(signals, dropped, "task:"+r.Task, c.taskNode(r.Task), source)
 	weight := c.signalledBy(r.Task)
 	for _, s := range signals {
 		weight = max(weight, s.Weight)

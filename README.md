@@ -149,8 +149,9 @@ Eriphe is designed like a small Kubernetes:
   LAN, loopback or metadata addresses.
 - **Policy in code.** Every tool call and permission request goes through eriphe-core's policy
   (rules, user approval), not through the brain's judgement.
-- **Taint.** A turn in which the brain read outside content (mail, web page, tool result) is
-  tainted: it cannot approve permissions or make a trusted reminder on its own; those go back to you.
+- **Outside content is data.** What a mail, a web page or a tool says gives no right: each tool does
+  what you set (free, on approval, never), a task has no Internet of its own, and the web is searched
+  by a task that holds nothing of yours.
 
 Details: core/README.md (Security model, Permission policy, Intentions), device/README.md (Egress), and
 [deploy/README.md](deploy/README.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).

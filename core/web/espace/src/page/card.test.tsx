@@ -187,14 +187,6 @@ describe("a card", () => {
     expect($(".a2-proposal")).toBeNull(); // kept: it leaves
   });
 
-  it("marks a proposal drawn from external content with a small sign, no word", async () => {
-    await draw("fr", "rule:11", { read: async () => ({ ref: "rule:11", card: 11, verb: "Faire", state: "pending", text: "Classer la facture ?", tainted: true }) });
-    const sign = $(".a2-proposal-kicker .a2-taint");
-    expect(sign.getAttribute("role")).toBe("img");
-    expect(sign.getAttribute("aria-label")).toBe("Vient d'un contenu extérieur : vérifie ce qui va être fait.");
-    expect($(".a2-proposal-kicker").textContent).not.toContain("extérieur");
-  });
-
   it("says where a proposal comes from, linked to its node, and what its Oui does while it waits", async () => {
     const view = {
       ref: "access:4", card: 4, verb: "Faire", kind: "access", state: "pending", text: "Autoriser ?",

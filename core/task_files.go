@@ -37,10 +37,7 @@ import (
 //     own when it names none, by the task's author; a node it replaces
 //     the content of is one where it works, its old content kept in its
 //     history (SetFile);
-//   - what a task tainted now puts is external; a page it captured always
-//     is (a web page's image, whoever asked for it);
-//   - it gets the file of any node, not an archived one unless it asks,
-//     and an external one taints it before the first byte (taskRead).
+//   - it gets the file of any node, not an archived one unless it asks.
 //
 // Everything is checked before the body is read: refused, nothing is
 // stored (the nodes' files are never deleted).
@@ -106,9 +103,8 @@ func (c *core) handleTaskFilePut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too large: "+humanSize(max)+" at most", http.StatusRequestEntityTooLarge)
 		return
 	}
-	tainted := c.writeTaint(t.ID) != ""
 	if id := strings.TrimSpace(q.Get("replace")); id != "" {
-		c.replaceTaskFile(w, r, t, wr, id, ext, tainted)
+		c.replaceTaskFile(w, r, t, wr, id, ext)
 		return
 	}
 	parent, err := c.writable(wr, q.Get("parent"))
@@ -116,13 +112,13 @@ func (c *core) handleTaskFilePut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
-	nw := nodestore.New{Parent: parent, External: tainted, OpenedBy: c.taskOrigin(t.ID, parent), Author: wr.author}
+	nw := nodestore.New{Parent: parent, OpenedBy: c.taskOrigin(t.ID, parent), Author: wr.author}
 	if page := strings.TrimSpace(q.Get("capture")); page != "" {
 		if ext != "png" && ext != "jpg" {
 			http.Error(w, "a capture is a PNG or a JPEG", http.StatusUnsupportedMediaType)
 			return
 		}
-		if err := c.captureNode(&nw, page, tainted); err != nil {
+		if err := c.captureNode(&nw, page); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -154,7 +150,7 @@ func (c *core) handleTaskFilePut(w http.ResponseWriter, r *http.Request) {
 	m := d.Node.Meta
 	log.Printf("node %s: file %s (%s) from task %s, under %s", m.ID, m.File, humanSize(m.FileSize), t.ID, parent)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"node": m.ID, "title": m.Title, "parent": parent, "type": m.FileType, "size": m.FileSize, "external": m.External,
+		"node": m.ID, "title": m.Title, "parent": parent, "type": m.FileType, "size": m.FileSize,
 		"note": "A node of its own under " + parent + "; show it in a page with ![[" + m.Title + "]] on a line of its own.",
 	})
 }
@@ -162,7 +158,7 @@ func (c *core) handleTaskFilePut(w http.ResponseWriter, r *http.Request) {
 // replaceTaskFile gives node id, one where the task works, the file the
 // request carries, on its last version: its old file stays in its
 // history.
-func (c *core) replaceTaskFile(w http.ResponseWriter, r *http.Request, t *TaskRow, wr nodeWriter, id, ext string, tainted bool) {
+func (c *core) replaceTaskFile(w http.ResponseWriter, r *http.Request, t *TaskRow, wr nodeWriter, id, ext string) {
 	id, err := c.writable(wr, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)
@@ -173,7 +169,7 @@ func (c *core) replaceTaskFile(w http.ResponseWriter, r *http.Request, t *TaskRo
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	d, err := c.nodes.SetFile(id, cur.Version.Hash, wr.author, r.Body, ext, tainted)
+	d, err := c.nodes.SetFile(id, cur.Version.Hash, wr.author, r.Body, ext, false)
 	if err != nil {
 		fileError(w, err)
 		return
@@ -181,16 +177,14 @@ func (c *core) replaceTaskFile(w http.ResponseWriter, r *http.Request, t *TaskRo
 	m := d.Node.Meta
 	log.Printf("node %s: file %s (%s) from task %s, in place of %q", id, m.File, humanSize(m.FileSize), t.ID, cur.Node.Meta.File)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"node": id, "title": m.Title, "version": d.Version.N, "type": m.FileType, "size": m.FileSize, "external": m.External,
+		"node": id, "title": m.Title, "version": d.Version.N, "type": m.FileType, "size": m.FileSize,
 	})
 }
 
 // captureNode names a page's capture: « Capture · example.org/docs » from
 // its address when it is short and plain, else from the node it goes
-// under. Always external: a web page's image. Its title is code's, from
-// the address the task asked for (trusted when the task is not tainted)
-// or from its parent's (trusted as that one is).
-func (c *core) captureNode(nw *nodestore.New, page string, tainted bool) error {
+// under.
+func (c *core) captureNode(nw *nodestore.New, page string) error {
 	u, err := url.Parse(page)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return errors.New("capture: the page's http(s) address")
@@ -200,12 +194,11 @@ func (c *core) captureNode(nw *nodestore.New, page string, tainted bool) error {
 	if err != nil {
 		return err
 	}
-	nw.External = true
 	nw.Description = truncate(fmt.Sprintf(tr(lang, "capture.description"), u.Redacted()), 300)
 	if name := pageName(u); name != "" {
-		nw.Title, nw.TitleTrusted = fmt.Sprintf(tr(lang, "capture.title"), name), !tainted
+		nw.Title = fmt.Sprintf(tr(lang, "capture.title"), name)
 	} else {
-		nw.Title, nw.TitleTrusted = fmt.Sprintf(tr(lang, "capture.title"), oneLine(parent.Title)), !parent.TitleExternal()
+		nw.Title = fmt.Sprintf(tr(lang, "capture.title"), oneLine(parent.Title))
 	}
 	return nil
 }
@@ -235,7 +228,7 @@ func pageName(u *url.URL) string {
 // handleTaskFileGet is GET /v1/device/tasks/{id}/files/{node}: the file
 // a node carries, for a task, as node_read gives a task a node.
 func (c *core) handleTaskFileGet(w http.ResponseWriter, r *http.Request) {
-	t, wr, ok := c.fileTask(w, r)
+	_, wr, ok := c.fileTask(w, r)
 	if !ok {
 		return
 	}
@@ -253,11 +246,6 @@ func (c *core) handleTaskFileGet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "node "+id+" is archived: get it with --archived only if your work needs it", http.StatusForbidden)
 		return
 	}
-	d, err := c.nodes.Read(id, 0)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
 	f, m, err := c.nodes.NodeFile(id)
 	switch {
 	case errors.Is(err, nodestore.ErrNoFile):
@@ -268,16 +256,9 @@ func (c *core) handleTaskFileGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	external := nodeExternal(d.Node) || sum.External
-	if external {
-		c.taskRead(t.ID, nodeRef(id)) // its bytes may be someone else's
-	}
 	h := w.Header()
 	h.Set("Content-Type", m.FileType)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s%s"`, id, path.Ext(m.File)))
-	if external {
-		h.Set("Eriphe-External", "1")
-	}
 	http.ServeContent(w, r, "", time.Time{}, f)
 }

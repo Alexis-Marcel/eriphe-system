@@ -6,7 +6,7 @@ import { archive, label, type PageAlive, type PageOrigin, type ProposalView, typ
 import { pathOf, subtree, useGraph } from "../data/store";
 import { Doc } from "../doc/Doc";
 import { titleOf } from "../graph/model";
-import { ExtMark, MaintainedMark, NodeTitle, UnaskedMark } from "../graph/Title";
+import { MaintainedMark, UnaskedMark } from "../graph/Title";
 import { useWords } from "../i18n";
 import { Cards } from "./Cards";
 import { MdTab } from "./MdTab";
@@ -94,7 +94,7 @@ export function Page({ id, live, talking, onTalk, onClose, onGrab, onOpen, big, 
             {kicker && path.slice(0, -1).map((p, i) => (
               <button key={p} type="button" className="pg-crumb" onClick={() => onOpen(p)}>
                 {i > 0 && "› "}
-                <NodeTitle x={nodes[p]} fallback={external} />
+                {titleOf(nodes[p], external)}
               </button>
             ))}
             {page?.archived && <em className="pg-badge">{t("espace.page.archived")}</em>}
@@ -103,18 +103,11 @@ export function Page({ id, live, talking, onTalk, onClose, onGrab, onOpen, big, 
         <div className="pg-title">
           {/* Its title, on one line, cut short (whole in its tooltip) so
               that nothing beside it pushes it onto two; then, on the same
-              line, the one ⚠ of a node someone else's words reached (its
-              title among them, or its content: its words say which), and
-              the sign of a node the user did not ask for. That ⚠ is the
-              page's one sign for it: a callout an event someone else
-              wrote in (marked |external by code) looks like any other. */}
+              line, the sign of a node the user did not ask for. */}
           <h2>
-            <span className="pg-title-tx" title={node?.title || external}>
-              <NodeTitle x={node} fallback={external} mark={false} />
+            <span className="pg-title-tx" title={titleOf(node, external)}>
+              {titleOf(node, external)}
             </span>
-            {(node?.external || node?.titleExternal || markedCallout(page?.body)) && (
-              <ExtMark why={node?.external || markedCallout(page?.body) ? t("espace.external.why") : undefined} />
-            )}
             {node?.unasked && <UnaskedMark />}
           </h2>
           {node?.maintained?.length ? <MaintainedMark by={node.maintained} /> : null}
@@ -299,12 +292,7 @@ export function Settled({ cards }: { cards: ProposalView[] }) {
             <li key={c.ref} className={o === "done" ? "yes" : o === "failed" ? "failed" : "no"}>
               <span className="pg-settled-word">{t(`espace.page.settled.${o}`)}</span>
               <span className="pg-settled-text">{c.text}</span>
-              {why && (
-                <small className="pg-settled-why">
-                  {why}
-                  {c.execError && c.execErrorExternal && <ExtMark why={t("espace.external.why")} />}
-                </small>
-              )}
+              {why && <small className="pg-settled-why">{why}</small>}
             </li>
           );
         })}
@@ -327,10 +315,6 @@ export function Origin({ origin }: { origin: PageOrigin }) {
     </section>
   );
 }
-
-// markedCallout tells whether a page holds a callout code marked external
-// (an event someone else wrote in it: nodefile/listen.go).
-const markedCallout = (body: string | undefined) => !!body && /^> \[![^\]\s|]*(\|[^\]]*)?\|external\b/m.test(body);
 
 // Alive is what keeps a node a skill maintains alive, as eriphe-core says it:
 // its monitors and skills, each by its name and what it does,

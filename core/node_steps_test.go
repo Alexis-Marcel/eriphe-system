@@ -357,22 +357,21 @@ func TestBlockedStepAndWriteTurns(t *testing.T) {
 	}
 }
 
-// What a step opened by a skill's run may start without a card: what the
-// skill declares (its tools, its repositories), lent at what the user's
-// rights leave free, on a clean run. An external event, a tainted opener,
-// a repository it does not declare or a case on approval: a card.
-func TestSkillStepsStartWithoutCard(t *testing.T) {
+// A step starts without a card when the user's rights leave free what it
+// is lent, whoever opens it: a skill's run, the brain, a step's own task. A
+// case on approval is a card.
+func TestFreeStepsStartWithoutCard(t *testing.T) {
 	c := graphCore(t)
 	ctx := context.Background()
 	repoTool(t, c, "acme", accessGrid{Read: gridFree, Change: gridApproval, Delete: gridApproval, Send: gridApproval})
 	c.skillRuns.mu.Lock()
 	c.skillRuns.cache = map[string]skillManifest{"sha1": {Name: "veille", Uses: skillUses{Repos: []string{"owner/repo", "acme/app"}}, Trigger: &skillTrigger{}}}
 	c.skillRuns.mu.Unlock()
-	run := func(id string, external bool) {
+	run := func(id string) {
 		t.Helper()
 		c.store.insertTask(&TaskRow{ID: id, Kind: "worker", Device: "nas", Agent: "sonnet", Runtime: "claude-code", Prompt: "Veille", State: stateRunning})
-		if _, err := c.store.db.Exec(`INSERT INTO skill_runs (skill, sha, task, state, external, created) VALUES ('veille', 'sha1', ?, ?, ?, ?)`,
-			id, skillRunOpen, external, time.Now().Unix()); err != nil {
+		if _, err := c.store.db.Exec(`INSERT INTO skill_runs (skill, sha, task, state, created) VALUES ('veille', 'sha1', ?, ?, ?)`,
+			id, skillRunOpen, time.Now().Unix()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -392,50 +391,31 @@ func TestSkillStepsStartWithoutCard(t *testing.T) {
 		return err == nil && c.startState(tk)["start"] == "started"
 	}
 
-	run("t-clean", false)
+	run("t-clean")
 	st, err := open("fix", "owner/repo", stepOpener{author: "skill:veille", task: "t-clean"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !st.Clean || st.Skill != "veille@sha1" || !started(st) || startCards(t, c) != 0 {
+	if !started(st) || startCards(t, c) != 0 {
 		xs, _ := c.cardsWhere(`state = ?`, cardPending)
-		t.Fatalf("a clean, declared, free step: %+v, %d cards %+v", st, startCards(t, c), xs)
+		t.Fatalf("a free step: %+v, %d cards %+v", st, startCards(t, c), xs)
 	}
 
-	for name, tc := range map[string]struct {
-		run      string
-		external bool
-		repo     string
-		tainted  []string
-	}{
-		"an external event":     {"t-ext", true, "owner/repo", nil},
-		"a repository not said": {"t-other", false, "owner/site", nil},
-		"a case on approval":    {"t-acme", false, "acme/app", nil},
-		"a tainted opener":      {"t-taint", false, "owner/repo", []string{"mail:7"}},
+	for name, by := range map[string]stepOpener{
+		"the brain's step":      {author: byBrain},
+		"a step's own step":     {author: "task:" + st.Task, task: st.Task},
+		"a repository not said": {author: "skill:veille", task: "t-clean"},
 	} {
-		run(tc.run, tc.external)
-		before := startCards(t, c)
-		st, err := open("fix", tc.repo, stepOpener{author: "skill:veille", task: tc.run, tainted: tc.tainted})
-		if err != nil {
-			if tc.tainted == nil {
-				t.Errorf("%s: %v", name, err)
-			}
-			continue // a tainted opener may not lend a write at all
+		repo := "owner/repo"
+		if name == "a repository not said" {
+			repo = "owner/site"
 		}
-		if started(st) || startCards(t, c) != before+1 {
-			t.Errorf("%s: started without a card (clean %v, %d cards)", name, st.Clean, startCards(t, c))
+		if st, err := open("fix", repo, by); err != nil || !started(st) || startCards(t, c) != 0 {
+			t.Errorf("%s: %+v %v", name, st, err)
 		}
 	}
-
-	// A step the brain opens asks its card too.
-	before := startCards(t, c)
-	if st, err := open("fix", "owner/repo", stepOpener{author: "brain"}); err != nil || started(st) || startCards(t, c) != before+1 {
-		t.Errorf("the brain's step: %+v %v", st, err)
-	}
-	// A step of a clean step borrows the same, on what the skill declares.
-	parentStep := st
-	if sub, err := open("sub", "owner/repo", stepOpener{author: "task:" + parentStep.Task, task: parentStep.Task}); err != nil || !sub.Clean || !started(sub) {
-		t.Errorf("a step's own step: %+v %v", sub, err)
+	if st, err := open("fix", "acme/app", stepOpener{author: "skill:veille", task: "t-clean"}); err != nil || started(st) || startCards(t, c) != 1 {
+		t.Errorf("a case on approval: %+v %v, %d cards", st, err, startCards(t, c))
 	}
 }
 
@@ -687,12 +667,6 @@ func TestNodeStepsInItsNode(t *testing.T) {
 	}
 	if w, _ := c.work(page); w.Budget != 30 {
 		t.Errorf("budget %d", w.Budget)
-	}
-	other := mustNode(t, c, nodestore.New{Title: "Ailleurs", Description: "Un autre sujet."})
-	c.taskRead(task.ID, "web") // a tainted task keeps to where it works (task_write.go)
-	if _, msg := callNodes(t, c, task.ID, "node_steps", map[string]any{"id": other,
-		"steps": []any{map[string]any{"key": "x", "title": "X", "prompt": "Fais X."}}}); !strings.Contains(msg, "you write where you work") {
-		t.Errorf("steps in a node it may not write: %q", msg)
 	}
 }
 

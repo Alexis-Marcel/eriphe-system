@@ -13,8 +13,7 @@ import (
 // JSON (#830): a photo the user sent, a screenshot, is seen, not only
 // named. A PDF and a text are read by their passages (node_passages.go);
 // a PDF without any (a scan) is given whole when the brain's model reads
-// PDFs. A recording or a video is named only. What it holds is the node's:
-// read as the node is, its taint already said (readNodeFor).
+// PDFs. A recording or a video is named only. What it holds is the node's.
 
 const (
 	// nodeImageMax is the largest image node_read gives as an image.

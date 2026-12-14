@@ -62,9 +62,6 @@ func TestLabelLines(t *testing.T) {
 	if got := labelLines(ls[:2], 2, "en"); !slices.Equal(got, []string{"“Un” · Sam", "“Deux” · Sam"}) {
 		t.Errorf("two %q", got)
 	}
-	if got := labelLine(itemLabel{ID: "x", Title: "Payez 1,99 €", External: true}, "fr"); got != "« Payez 1,99 € » ⚠" {
-		t.Errorf("external %q", got)
-	}
 	if got := labelLines(nil, 3, "fr"); len(got) != 0 {
 		t.Errorf("no title known, no line: %q", got)
 	}
@@ -84,7 +81,7 @@ func brainCallOn(t *testing.T, c *core, pid, tool string, input map[string]any) 
 	t.Helper()
 	c.store.addEvents("b-1", []EventRow{{Seq: len(pid), Time: time.Now(), Type: "permission",
 		Data: map[string]any{"id": pid, "tool_name": tool, "input": input}}})
-	if err := c.askBrainAccess(context.Background(), &TaskRow{ID: "b-1"}, pid, tool, input, nil); err != nil {
+	if err := c.askBrainAccess(context.Background(), &TaskRow{ID: "b-1"}, pid, tool, input); err != nil {
 		t.Fatal(err)
 	}
 }

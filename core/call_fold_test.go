@@ -88,7 +88,7 @@ func TestSameKindCallsWaitAsOneCard(t *testing.T) {
 			t.Errorf("choice %+v", ch)
 		}
 	}
-	if !slices.Equal(lines, []string{"« STAGE – Data Engineer » · Emplois Example ⚠", "« Votre lettre de la semaine » · news@example.org ⚠"}) {
+	if !slices.Equal(lines, []string{"« STAGE – Data Engineer » · Emplois Example", "« Votre lettre de la semaine » · news@example.org"}) {
 		t.Errorf("choices %q", lines)
 	}
 	if got := p.acts("fr"); !slices.Equal(got, []string{moveWords("1 mail"), moveWords("2 mails")}) {
@@ -256,7 +256,7 @@ func TestChosenCallsRunAlone(t *testing.T) {
 		}
 	}
 	c.yeses.Wait() // the chosen calls ran
-	if s, _, _, _ := c.asksExec(c.batchAsks(a)); s != callDone {
+	if s, _, _ := c.asksExec(c.batchAsks(a)); s != callDone {
 		t.Fatalf("the chosen calls: %s", s)
 	}
 	moved := movedIDs(fm)

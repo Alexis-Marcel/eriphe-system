@@ -179,7 +179,7 @@ func TestWebProviderTest(t *testing.T) {
 	if b := try("/settings/provider-test", url.Values{"kind": {"claude-subscription"}, "key": {"sk-ant-oat01-" + strings.Repeat("y", 40)}}); !strings.Contains(b, "première tâche") {
 		t.Errorf("subscription token: %s", b)
 	}
-	if b := try("/settings/provider-test", url.Values{"kind": {"openrouter-api"}, "key": {"sk-ant-oat01-zzzz"}}); !strings.Contains(b, "Abonnement Claude") {
+	if b := try("/settings/provider-test", url.Values{"kind": {"openrouter-api"}, "key": {"sk-ant-oat01-"}}); !strings.Contains(b, "Abonnement Claude") {
 		t.Errorf("misplaced: %s", b)
 	}
 	// The stored key, when none is typed.

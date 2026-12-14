@@ -53,7 +53,6 @@
   },
   {
     "turn": 4,
-    "tainted": true,
     "about": "$mail",
     "talk": "$mail",
     "tool": "node_open",
@@ -70,7 +69,6 @@
   },
   {
     "turn": 4,
-    "tainted": true,
     "about": "$x",
     "talk": "$x",
     "tool": "node_write",
@@ -83,7 +81,6 @@
   },
   {
     "turn": 5,
-    "tainted": true,
     "about": "$n2",
     "talk": "$substack",
     "tool": "node_write",
@@ -183,7 +180,6 @@
   },
   {
     "turn": 12,
-    "tainted": true,
     "about": "$mails",
     "tool": "node_write",
     "args": {
@@ -195,7 +191,6 @@
   },
   {
     "turn": 12,
-    "tainted": true,
     "about": "$mails",
     "talk": "$mails",
     "tool": "node_write",
@@ -208,7 +203,6 @@
   },
   {
     "turn": 13,
-    "tainted": true,
     "about": "$mails",
     "talk": "$mails",
     "tool": "node_open",
@@ -224,7 +218,6 @@
   },
   {
     "turn": 13,
-    "tainted": true,
     "about": "$mails",
     "talk": "$mails",
     "ok": true,
@@ -254,7 +247,6 @@
   },
   {
     "turn": 13,
-    "tainted": true,
     "about": "$mails",
     "talk": "$mails",
     "tool": "node_write",
@@ -280,7 +272,6 @@
   },
   {
     "turn": 14,
-    "tainted": true,
     "ok": false,
     "error": "a callout's |external is written by code only: leave it out",
     "about": "$n8",
@@ -294,7 +285,6 @@
   },
   {
     "turn": 14,
-    "tainted": true,
     "ok": true,
     "about": "$n8",
     "talk": "$n8",

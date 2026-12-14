@@ -72,19 +72,18 @@ export function sampleProposals(lang: Lang): Proposals {
   };
 }
 
-// Made-up cards of the dev workspace, some long, some drawn from external
-// content.
+// Made-up cards of the dev workspace, some long.
 const queue = {
   fr: [
-    { text: "Répondre à Sam que le devis de la terrasse convient, et proposer de commencer les travaux lundi 16 novembre à 8 h", why: "Sam attend une réponse depuis mardi.", tainted: true },
+    { text: "Répondre à Sam que le devis de la terrasse convient, et proposer de commencer les travaux lundi 16 novembre à 8 h", why: "Sam attend une réponse depuis mardi." },
     { text: "Garder en mémoire que l'école ferme à 16 h 30 le vendredi" },
-    { text: "Classer la facture d'électricité d'octobre dans Factures / 2026", tainted: true, why: "Elle est arrivée ce matin, avec une pièce jointe." },
+    { text: "Classer la facture d'électricité d'octobre dans Factures / 2026", why: "Elle est arrivée ce matin, avec une pièce jointe." },
     { text: "Rappeler à Sam de renvoyer le formulaire d'inscription au club avant la fin de la semaine prochaine" },
   ],
   en: [
-    { text: "Tell Sam the terrace quote is fine, and offer to start the work on Monday 16 November at 8 am", why: "Sam has been waiting for an answer since Tuesday.", tainted: true },
+    { text: "Tell Sam the terrace quote is fine, and offer to start the work on Monday 16 November at 8 am", why: "Sam has been waiting for an answer since Tuesday." },
     { text: "Remember that the school closes at 4:30 pm on Fridays" },
-    { text: "File the October electricity bill in Bills / 2026", tainted: true, why: "It came this morning, with an attachment." },
+    { text: "File the October electricity bill in Bills / 2026", why: "It came this morning, with an attachment." },
     { text: "Remind Sam to send the club's sign-up form back before the end of next week" },
   ],
 };

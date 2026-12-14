@@ -36,7 +36,7 @@ func TestEventJournal(t *testing.T) {
 		t.Error("a bad kind accepted")
 	}
 	long := strings.Repeat("é", 2000)
-	e, err := c.emit(journalEvent{Kind: "monitor.new", Key: "perso", Source: "monitor:mails", External: true, At: *now,
+	e, err := c.emit(journalEvent{Kind: "monitor.new", Key: "perso", Source: "monitor:mails", At: *now,
 		Payload: map[string]any{"subject": "Rendez-vous le 8", "body": long, "a": long, "b": long, "c": long, "d": long, "e": long, "f": long, "g": long}})
 	if err != nil || e.ID == 0 {
 		t.Fatal(e, err)
@@ -58,16 +58,9 @@ func TestEventJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := out["items"].([]happeningView)
-	if len(items) != 2 || items[0].Trust != feedExternal || strings.Contains(items[0].Summary, "éé") ||
+	if len(items) != 2 || items[0].Kind != feedEvent || !strings.Contains(items[0].Summary, "éé") ||
 		!strings.Contains(items[0].Summary, "monitor.new") || !strings.Contains(items[1].Summary, "succeeded") {
 		t.Fatalf("since: %+v", items)
-	}
-	if len(c.turnTaint()) != 0 {
-		t.Fatal("naming an external event tainted the turn")
-	}
-	out, _ = c.brainSince(sinceIn{T: now.Add(-time.Hour).Format(time.RFC3339), Kinds: []string{feedEvent}, IncludeExternal: true})
-	if items := out["items"].([]happeningView); !strings.Contains(items[0].Summary, "éé") || len(c.turnTaint()) == 0 {
-		t.Fatalf("include_external: %+v, taint %v", items, c.turnTaint())
 	}
 
 	c.purgeEvents(now.Add(eventKeep + time.Hour))
@@ -125,7 +118,7 @@ func TestAlertEvents(t *testing.T) {
 	resolved := []byte(`{"status": "resolved"}`)
 	c.receiveAlert(token, http.Header{"X-Hub-Signature-256": {sign(secret, resolved)}}, resolved)
 	got := eventsOf(t, c, evMonitorReceived)
-	if len(got) != 2 || got[0].Key != "getout" || !got[0].External || got[0].Payload["status"] != "firing" ||
+	if len(got) != 2 || got[0].Key != "getout" || got[0].Payload["status"] != "firing" ||
 		got[1].Payload["status"] != "resolved" || !strings.Contains(got[0].Payload["detail"].(string), "5xx") {
 		t.Fatalf("received %+v", got)
 	}
@@ -165,10 +158,10 @@ func TestAlertEvents(t *testing.T) {
 	if _, _, err := c.newListenMonitor("etat", false, ""); err == nil {
 		t.Fatal("an address took a polling monitor's name")
 	}
-	if _, err := c.proposeMonitor("getout", monitorSpec{Server: "monitor", Tool: "status"}, nil); err == nil {
+	if _, err := c.proposeMonitor("getout", monitorSpec{Server: "monitor", Tool: "status"}); err == nil {
 		t.Fatal("the brain changed an address")
 	}
-	if _, err := c.proposeMonitor("x", monitorSpec{Way: wayListen}, nil); err == nil {
+	if _, err := c.proposeMonitor("x", monitorSpec{Way: wayListen}); err == nil {
 		t.Fatal("the brain made an address")
 	}
 	// An address is never looked at by the poll loop.

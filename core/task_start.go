@@ -9,7 +9,7 @@ import (
 )
 
 // A task's crossings, decided at launch. What a task lent by run_task needs
-// of the user's (a write to a repository not lent outright by a clean start)
+// of the user's (a write to a repository on approval)
 // is foreseen with the same decision as the push itself (decideRepo), for
 // the case its lend names (its branch, or the default branch),
 // and asked once, when the task starts. The task waits meanwhile: it is kept,
@@ -56,12 +56,17 @@ type startNeed struct {
 	// (folder_values.go).
 	Folder string `json:"folder,omitempty"`
 	Branch string `json:"branch,omitempty"`
+	// Skills: the agent skills of a repository that is not the user's
+	// (repo_skills.go).
+	Skills bool `json:"skills,omitempty"`
+	// Guest: the channel the user did not trust that asked for the task.
+	Guest  string `json:"guest,omitempty"`
 	Reason string `json:"reason"` // the policy's, in English, for the log
 }
 
 // startNeeds foresees what the lent repositories will need of the user's:
 // for each one lent for write, the decision its push will get.
-func (c *core) startNeeds(list []ResourceRef, clean bool) []startNeed {
+func (c *core) startNeeds(list []ResourceRef) []startNeed {
 	repos := lentRepos(list)
 	if !c.gitConnected() {
 		return nil // git is not connected: a yes would give nothing
@@ -78,7 +83,7 @@ func (c *core) startNeeds(list []ResourceRef, clean bool) []startNeed {
 		if g.Branch == "" {
 			cat = catSend
 		}
-		if d := decideRepo(g.Repo, cat, repoFacts{Repos: repos, Clean: clean, Case: c.repoCase}); d.Decision == decideAsk {
+		if d := decideRepo(g.Repo, cat, repoFacts{Repos: repos, Case: c.repoCase}); d.Decision == decideAsk {
 			out = append(out, startNeed{Repo: g.Repo, Access: accessWrite, Category: cat, Branch: g.Branch, Reason: d.Reason})
 		}
 	}
@@ -89,10 +94,10 @@ func (c *core) startNeeds(list []ResourceRef, clean bool) []startNeed {
 // brain, its card goes with the brain's next message of this turn; started
 // by anyone else (a node's step), no turn will carry it: it is shown at
 // once, with a message of its own (cardNow).
-func (c *core) holdTask(t *TaskRow, needs []startNeed, tainted []string, byBrain bool) error {
+func (c *core) holdTask(t *TaskRow, needs []startNeed, byBrain bool) error {
 	raw, _ := json.Marshal(needs)
-	res, err := c.store.db.Exec(`INSERT INTO task_starts (task_id, needs, tainted, created) VALUES (?, ?, ?, ?)`,
-		t.ID, string(raw), strings.Join(tainted, ", "), time.Now().Unix())
+	res, err := c.store.db.Exec(`INSERT INTO task_starts (task_id, needs, created) VALUES (?, ?, ?)`,
+		t.ID, string(raw), time.Now().Unix())
 	if err != nil {
 		return err
 	}
@@ -117,18 +122,17 @@ func needsLog(needs []startNeed) string {
 
 // taskStart is a held start as the store keeps it.
 type taskStart struct {
-	ID      int64
-	TaskID  string
-	Needs   []startNeed
-	Tainted string
-	State   string
+	ID     int64
+	TaskID string
+	Needs  []startNeed
+	State  string
 }
 
 func (c *core) taskStart(id int64) (taskStart, error) {
 	var s taskStart
 	var needs string
-	err := c.store.db.QueryRow(`SELECT id, task_id, needs, tainted, state FROM task_starts WHERE id = ?`, id).
-		Scan(&s.ID, &s.TaskID, &needs, &s.Tainted, &s.State)
+	err := c.store.db.QueryRow(`SELECT id, task_id, needs, state FROM task_starts WHERE id = ?`, id).
+		Scan(&s.ID, &s.TaskID, &needs, &s.State)
 	json.Unmarshal([]byte(needs), &s.Needs)
 	return s, err
 }
@@ -171,7 +175,6 @@ func (c *core) taskStartProposal(p proposal) proposal {
 	default:
 		p.Pending = c.heldTask(s.TaskID) // stopped meanwhile: gone
 	}
-	p.Tainted = s.Tainted
 	p.text = func(lang string) string { return startText(s.Needs, lang) }
 	p.origin = func(lang string) cardOrigin { return c.startOrigin(s.TaskID, lang) }
 	return p
@@ -183,6 +186,14 @@ func startText(needs []startNeed, lang string) string {
 	for _, n := range needs {
 		if n.Server != "" || n.Folder != "" {
 			continue // said below
+		}
+		if n.Guest != "" {
+			lines = append(lines, fmt.Sprintf(tr(lang, "taskstart.guest"), n.Guest))
+			continue
+		}
+		if n.Skills {
+			lines = append(lines, fmt.Sprintf(tr(lang, "taskstart.skills"), n.Repo))
+			continue
 		}
 		if n.Category == catSend {
 			lines = append(lines, fmt.Sprintf(tr(lang, "taskstart.repo."+n.Category), n.Repo))
@@ -230,8 +241,8 @@ func (c *core) decideTaskStart(id int64, approve bool) error {
 			c.store.grantAccess(s.TaskID, accessNeed{n.Server, n.Category, n.Account})
 			continue
 		}
-		if n.Folder != "" {
-			continue // its mount is the task's from the start: the yes lets it go
+		if n.Folder != "" || n.Skills || n.Guest != "" {
+			continue // the task's from the start: the yes lets it go
 		}
 		c.store.grantRepo(s.TaskID, n.Repo, cmpOr(n.Category, catChange))
 		c.store.logAccess(s.TaskID, "git", gitHost, n.Repo, n.Access, decideAllow, byUser, "", "approved at launch: "+n.Reason)
@@ -279,6 +290,10 @@ func (c *core) startState(t *TaskRow) map[string]any {
 // ask is a need in words, for the brain.
 func (n startNeed) ask() string {
 	switch {
+	case n.Guest != "":
+		return "a request through " + n.Guest + ", a channel not trusted"
+	case n.Skills:
+		return "the agent skills of repository " + n.Repo + ", not the user's"
 	case n.Repo != "":
 		s := n.Access + " access to repository " + n.Repo
 		if n.Branch != "" {

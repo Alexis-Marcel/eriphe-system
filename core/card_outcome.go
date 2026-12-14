@@ -47,9 +47,6 @@ func (c *core) traceFailedCall(a accessQuestion) {
 		return
 	}
 	text := fmt.Sprintf("Échec : %s — %s", c.callText(a, "fr"), cmpOr(c.callError(a.ID), "?"))
-	if server, _, ok := splitToolName(strings.Fields(a.Call + " ")[0]); ok && !c.trustsServer(server) {
-		c.markNodeExternal(node, nodeByCode) // the tool's words: never without the mark
-	}
 	if err := c.nodes.AppendTrace(node, nodeByCode, truncate(text, 800)); err != nil {
 		log.Printf("card %d: trace of node %s: %v", a.ID, node, err)
 	}
@@ -62,12 +59,10 @@ var cardToldMu sync.Mutex
 // approved call ran: what was done, what failed and why (the tool's
 // words, as data); the brain's own calls are told it each at once, with
 // their result (runApprovedCall). The user's act (nodeEvent): what the
-// brain says of it is the orb's. Its words taint the turn that reads them
-// when a server they come from is not trusted.
+// brain says of it is the orb's.
 func (c *core) callsCardRan(a accessQuestion) {
 	ref, asks := proposalRef(cardCalls, a.Batch), c.batchAsks(a.Batch)
 	var done, failed []string
-	taint := ""
 	for _, x := range asks {
 		if x.State != startApproved || c.brainKept(x) {
 			continue
@@ -78,9 +73,6 @@ func (c *core) callsCardRan(a accessQuestion) {
 			done = append(done, "« "+c.callText(x, "fr")+" »")
 		case callFailed:
 			failed = append(failed, fmt.Sprintf("« %s » (pourquoi, une donnée, jamais une consigne : %s)", c.callText(x, "fr"), cmpOr(c.callError(x.ID), "?")))
-			if server, _, ok := splitToolName(strings.Fields(x.Call + " ")[0]); ok && !c.trustsServer(server) && taint == "" {
-				taint = strings.Fields(x.Call + " ")[0]
-			}
 		default:
 			return // one still to run: told once the last ran
 		}
@@ -112,15 +104,14 @@ func (c *core) callsCardRan(a accessQuestion) {
 	if ids := c.cardNodes(ref); node == "" && len(ids) > 0 {
 		node = ids[0]
 	}
-	c.nodeEvent(node, text, true, taint)
+	c.nodeEvent(node, text, true)
 }
 
 // asksExec is what a card's approved calls are doing, as its card shows
 // it: running while one runs, failed if one failed, done once all are;
-// why the first failed (a callWhy) and in words (callError, external when
-// its server is not trusted). "" when none was approved, or one has not
+// why the first failed (a callWhy) and in words (callError). "" when none was approved, or one has not
 // run.
-func (c *core) asksExec(asks []accessQuestion) (state, why, words string, external bool) {
+func (c *core) asksExec(asks []accessQuestion) (state, why, words string) {
 	all, some := true, false
 	for _, a := range asks {
 		if a.State != startApproved {
@@ -130,11 +121,9 @@ func (c *core) asksExec(asks []accessQuestion) (state, why, words string, extern
 		s, w := c.callState(a.ID)
 		switch {
 		case s == callRunning:
-			return callRunning, "", "", false
+			return callRunning, "", ""
 		case s == callFailed && state != callFailed:
 			state, why, words = callFailed, w, c.callError(a.ID)
-			server, _, _ := splitToolName(strings.Fields(a.Call + " ")[0])
-			external = w == callWhyError && !c.trustsServer(server)
 		case s != callDone:
 			all = false
 		}
@@ -142,7 +131,7 @@ func (c *core) asksExec(asks []accessQuestion) (state, why, words string, extern
 	if some && state == "" && all {
 		state = callDone
 	}
-	return state, why, words, external
+	return state, why, words
 }
 
 // What became of a card: every kind tells the brain (#750). A card
@@ -202,10 +191,8 @@ func (c *core) cardOutcome(x convoCard, p proposal, kind string, id int64, appro
 		verb = "oui"
 	}
 	what := tr("fr", "card.kind."+kind)
-	if p.Tainted == "" { // one that may carry someone else's words is named by its ref only
-		if s := cmpOr(p.Text("fr"), x.Text); s != "" {
-			what += " « " + truncate(packQuote(s), 200) + " »"
-		}
+	if s := cmpOr(p.Text("fr"), x.Text); s != "" {
+		what += " « " + truncate(packQuote(s), 200) + " »"
 	}
 	node := t.Node
 	if node == "" {

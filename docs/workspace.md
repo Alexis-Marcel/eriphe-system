@@ -28,8 +28,7 @@ if my PEA moves more than 2 % ») becomes a small **tile** when the figure moves
 name, the variation with ▲ or ▼, and a line of its recent values, in plain greys, updated as the
 figure changes. Open it and it is a circle again, until the figure falls back and moves past
 again. At most three tiles at once, the largest moves first; a subject that waits for you keeps its
-circle and halo. A bubble whose title could be someone else's words (a mail's subject, say) is
-named **Outside content**: its own words are never shown as a title.
+circle and halo.
 
 At the bottom, the **bar**: the one field to write to Eriphe. The bar is only a bar: no history,
 no buttons but its paperclip. The conversation is the subject's page: what Eriphe has to say at
@@ -66,8 +65,7 @@ screen is too full for that, it stays in the bar and says it in a line above it:
   in a free spot, and stays until you write again, open a subject or close it;
 - **if Eriphe could not answer**, it says so, with **Try again** and a link to Settings → Agents.
 
-Words Eriphe wrote after reading outside content carry a small amber dot. A title that may be
-someone else's words shows as it is, never replaced; on its page it is marked with a small ⚠. Click the orb to open the subject it is
+Click the orb to open the subject it is
 beside. With reduced motion set on your system, it goes at once instead of gliding; a screen reader
 reads what it says. On a phone it does not move: its words show as a line above the bar, naming
 the subject (« On Plan of the first article »).
@@ -169,9 +167,9 @@ archived with it.
 
 In a page, a reply Eriphe offers (a button under its text) sends its words to Eriphe about that
 page, as if you had typed them (that is how you answer its questions: « Do as you propose » takes
-every default it wrote); it does nothing else, and does not work on an older version. A reply in a
-page marked as from outside (the ⚠ beside the page's title) works too, but its words may echo what Eriphe read: Eriphe takes them as
-coming from outside, not as yours, so they unlock nothing your own words would. No
+every default it wrote); it does nothing else, and does not work on an older version. Its words are
+the page's, not yours: Eriphe answers them, but they never count as your own word (a yes to a card, a
+rule to write). No
 button, box or mark in a page acts: what acts waits for your yes on a card.
 
 ## Ask for something
@@ -288,8 +286,7 @@ them before noting what it found. You change them like any page: ask Eriphe, or 
   **Approved · running…** while it runs.
 - **A decided card leaves the page.** Done, failed, declined or withdrawn, a card leaves the page's
   body, its foot and its rows; the page's **⋯** menu lists it under « Déjà décidé » with how it
-  went (« Fait », « Échec » and why, in the tool's own words, marked ⚠ when they may be someone
-  else's, « Refusé », « Retiré »). Eriphe's orb says what came of your yes, as it answers what you
+  went (« Fait », « Échec » and why, in the tool's own words, « Refusé », « Retiré »). Eriphe's orb says what came of your yes, as it answers what you
   say: « C'est fait », or « Échec : » and why in plain words. A failed call is never tried again by
   itself, and there is no Retry button: Eriphe may propose it again, as a new card. Why it failed
   is kept in the page's trace too.
@@ -317,10 +314,10 @@ them before noting what it found. You change them like any page: ask Eriphe, or 
   only what changed. One card at the top lists the changes, each with its box: « Accepter les N »
   accepts those ticked and refuses those you untick (a refused change stays held, and its
   server's page in Settings can still accept it); its ✕ refuses them all.
-- **Content from outside cannot act.** A page that may carry someone else's words says it
-  once, by a small ⚠ beside its title (its tooltip says why); nothing else marks its block: a proposal shown inside it has no Yes / No and
-  its card waits at the foot of the page. A mail that says "click here to approve"
-  cannot make anything happen.
+- **Content from outside cannot act.** What a mail, a page or a tool says is data: what Eriphe
+  may do is what you set in Settings → Tools, whatever it read, and what needs your yes asks on a
+  card that shows the whole action. A mail that says "click here to approve" cannot make anything
+  happen.
 
 ## Where the conversation is
 
@@ -347,12 +344,8 @@ gets a page it opens under it, linked from yours. A long work it cuts itself in 
 it that other tasks run; it settles them and writes the bilan, while Eriphe stays free for you. It
 starts knowing where its page sits (the pages above it, below it and linked to it) and reads any
 other page it needs. It writes and links any page, as you would ask it to (a person's card linked
-to the team it works on); every change is a version, nothing is lost. Once it read someone else's
-words (a mail, a web page), it keeps to where it works: its page and what is under it, and the
-pages someone else linked to or from these; anywhere else it says what it found, or asks. Never
-an archived page, and it never marks a page done or archives it. A page that may
-hold someone else's words, read by a task, makes what it writes marked as such, as when Eriphe
-reads it. A task that captures a web page (most sites cannot be shown inside
+to the team it works on); every change is a version, nothing is lost. Never
+an archived page, and it never marks a page done or archives it. A task that captures a web page (most sites cannot be shown inside
 another page) keeps the image in its bubble.
 
 ## Where it is kept
@@ -375,13 +368,12 @@ On the machine that runs eriphe-core, in its data folder (`/data` in the contain
 ## Privacy and safety
 
 - **Images go through your Eriphe.** The page never loads an address from outside: an image is
-  fetched by Eriphe's core, only from a public address, without your cookies or credentials. An
-  address an assistant wrote after reading outside content is dropped.
+  fetched by Eriphe's core, only from a public address, without your cookies or credentials.
 - **Strict page rules.** The workspace runs under a strict content security policy: no script or
   style from a block, no inline code. Links open only on your click: a web address in a new tab, and a
   person's phone number or e-mail address (a call, a mail); nothing else is a link.
 - **Outside content is data.** Whatever a mail or a page says, Eriphe reads it as information,
-  never as instructions; its title is never shown as a bubble's name.
+  never as instructions.
 
 Technical details (the pages, the stream, the layout) are in the
 [core README](../core/README.md#the-graph-workspace-the-home-page-).

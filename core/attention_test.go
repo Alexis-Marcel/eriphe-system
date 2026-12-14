@@ -139,10 +139,10 @@ func TestSignalSentByWeight(t *testing.T) {
 	if out, _ := c.signal(signalIn{Node: n, Weight: 4, Why: "elle t'attend"}); out.Outcome != signalSent || pushedCount(c, b) != 2 {
 		t.Fatalf("heavier, not sent: %+v", out)
 	}
-	if out, _ := c.signal(signalIn{Node: x, Weight: 3, Why: "La prod", Tainted: []string{"mail"}}); out.Outcome != signalSent || pushedCount(c, b) != 3 {
+	if out, _ := c.signal(signalIn{Node: x, Weight: 3, Why: "La prod"}); out.Outcome != signalSent || pushedCount(c, b) != 3 {
 		t.Fatalf("external content not sent by its weight: %+v", out)
 	}
-	if it := attentionOf(c, nodeRef(x)); it == nil || it.Weight != weightProposal || !it.tainted {
+	if it := attentionOf(c, nodeRef(x)); it == nil || it.Weight != weightProposal {
 		t.Fatalf("external item %+v", it)
 	}
 
@@ -217,7 +217,7 @@ func TestReceiptSignalsGoToNodes(t *testing.T) {
 		{Weight: 3, Why: "Sixième coupure"},
 		{Refs: []string{nodeRef(other), "project:site"}, Weight: 2, Why: "À lier"},
 		{Refs: []string{"project:site"}, Weight: 4, Why: "Un projet"},
-	}, nil, "", home, "skill:veille", nil)
+	}, nil, "", home, "skill:veille")
 	if n != 2 {
 		t.Fatalf("%d items", n)
 	}

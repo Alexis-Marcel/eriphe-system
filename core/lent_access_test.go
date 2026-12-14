@@ -86,16 +86,12 @@ func accessCore(t *testing.T, a Access) (*core, *fakeService) {
 	return c, startService(t)
 }
 
-// lendAccess starts a task with the access, as a clean turn of the user's
-// does, or not.
-func lendAccess(t *testing.T, c *core, clean bool, e ResourceRef) *TaskRow {
+// lendAccess starts a task with the access, as a turn of the user's does.
+func lendAccess(t *testing.T, c *core, e ResourceRef) *TaskRow {
 	t.Helper()
-	task, err := c.runTask(context.Background(), runRequest{Prompt: "publish it", askStart: true, cleanStart: clean, Resources: []ResourceRef{e}})
+	task, err := c.runTask(context.Background(), runRequest{Prompt: "publish it", askStart: true, Resources: []ResourceRef{e}})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if clean {
-		c.store.set(lentByUserKey(task.ID), "1")
 	}
 	if task.Device == "" {
 		t.Fatal("no device")
@@ -129,7 +125,7 @@ func placeholderAuth(taskID string) string { return "Bearer " + accessPlaceholde
 
 func TestAccessInjectsTheSecret(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	rec := viaRelay(c, "nas", task.ID, accessHost+":443", "PUT", "/pkg%2Fname?tag=latest", placeholderAuth(task.ID), nil)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -162,7 +158,7 @@ func TestAccessInjectsTheSecret(t *testing.T) {
 // Without a placeholder, the device's own secret must not go out in its place.
 func TestAccessNeverSendsTheDevicesSecret(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	if rec := viaRelay(c, "nas", task.ID, accessHost+":443", "GET", "/public", "", nil); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -178,7 +174,7 @@ func TestAccessNeverSendsTheDevicesSecret(t *testing.T) {
 // git sends its password as Basic.
 func TestAccessInjectsInBasic(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+accessPlaceholder(task.ID, "npm")))
 	if rec := viaRelay(c, "nas", task.ID, accessHost+":443", "GET", "/", auth, nil); rec.Code != 200 {
 		t.Fatal(rec.Code)
@@ -191,7 +187,7 @@ func TestAccessInjectsInBasic(t *testing.T) {
 // Only the declared header takes the secret.
 func TestAccessInjectsInItsHeaderOnly(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree, Header: "x-api-key"})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	p := accessPlaceholder(task.ID, "npm")
 	rec := viaRelay(c, "nas", task.ID, accessHost+":443", "GET", "/", "Bearer "+p, map[string]string{"X-Api-Key": p, "X-Other": p})
 	if rec.Code != 200 {
@@ -206,8 +202,8 @@ func TestAccessInjectsInItsHeaderOnly(t *testing.T) {
 // A task reaches the secret through its own placeholder, on its own hosts.
 func TestAccessStaysWithItsTaskAndHosts(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
-	other := lendAccess(t, c, true, ResourceRef{Kind: resRepo, Ref: "owner/repo"})
+	task := lendAccess(t, c, npm)
+	other := lendAccess(t, c, ResourceRef{Kind: resRepo, Ref: "owner/repo"})
 
 	if rec := viaRelay(c, "nas", task.ID, "evil.example.org:443", "GET", "/", placeholderAuth(task.ID), nil); rec.Code != 403 {
 		t.Errorf("an undeclared host: %d", rec.Code)
@@ -222,7 +218,7 @@ func TestAccessStaysWithItsTaskAndHosts(t *testing.T) {
 		t.Fatalf("%d reached the service", svc.calls())
 	}
 	// Another task's placeholder is not a placeholder here.
-	again := lendAccess(t, c, true, npm)
+	again := lendAccess(t, c, npm)
 	if rec := viaRelay(c, "nas", again.ID, accessHost+":443", "GET", "/", placeholderAuth(task.ID), nil); rec.Code != 200 {
 		t.Fatal(rec.Code)
 	}
@@ -233,7 +229,7 @@ func TestAccessStaysWithItsTaskAndHosts(t *testing.T) {
 
 func TestAccessAsksTheDeviceWhoItIs(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	c.store.registerDevice("pc", hashSecret("x"))
 	if rec := viaRelay(c, "pc", task.ID, accessHost+":443", "GET", "/", placeholderAuth(task.ID), nil); rec.Code != 404 {
 		t.Errorf("another device: %d", rec.Code)
@@ -254,7 +250,7 @@ func TestAccessAsksTheDeviceWhoItIs(t *testing.T) {
 // of reach, which the access's page says.
 func TestAccessScrubsResponseHeaders(t *testing.T) {
 	c, _ := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	rec := viaRelay(c, "nas", task.ID, accessHost+":443", "GET", "/", placeholderAuth(task.ID), nil)
 	if v := rec.Header().Get("X-Echo"); v != placeholderAuth(task.ID) {
 		t.Errorf("X-Echo = %q", v)
@@ -264,7 +260,7 @@ func TestAccessScrubsResponseHeaders(t *testing.T) {
 // On approval: a card at launch, and no use without its yes.
 func TestAccessOnApprovalAsksAtLaunch(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridApproval})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	if !c.heldTask(task.ID) {
 		t.Fatal("not held")
 	}
@@ -301,31 +297,10 @@ func TestAccessOnApprovalAsksAtLaunch(t *testing.T) {
 	}
 }
 
-// Free holds on a clean start; on any other, the card asks.
-func TestAccessFreeAsksWhenNotClean(t *testing.T) {
-	c, _ := accessCore(t, Access{Value: gridFree})
-	if clean := lendAccess(t, c, true, npm); c.heldTask(clean.ID) {
-		t.Fatal("a clean start was held")
-	}
-	if _, ok := startCard(t, c); ok {
-		t.Fatal("a card for a clean start")
-	}
-	c.turn.taint("mail.read")
-	if err := c.taintedResources(runRequest{Resources: []ResourceRef{npm}}); err != nil {
-		t.Fatalf("a tainted turn may lend it, on a card: %v", err)
-	}
-	if unclean := lendAccess(t, c, false, npm); !c.heldTask(unclean.ID) {
-		t.Fatal("not held")
-	}
-	if _, ok := startCard(t, c); !ok {
-		t.Fatal("no card")
-	}
-}
-
 // A watch's task was approved in advance.
 func TestAccessApprovedInAdvance(t *testing.T) {
 	c, _ := accessCore(t, Access{Value: gridApproval})
-	task, err := c.runTask(context.Background(), runRequest{Prompt: "x", askStart: true, cleanStart: true, approvedInAdvance: true, Resources: []ResourceRef{npm}})
+	task, err := c.runTask(context.Background(), runRequest{Prompt: "x", askStart: true, approvedInAdvance: true, Resources: []ResourceRef{npm}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +315,7 @@ func TestAccessHeldUntilReleased(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridApproval})
 	held := npm
 	held.Hold = true
-	task := lendAccess(t, c, true, held)
+	task := lendAccess(t, c, held)
 	if c.heldTask(task.ID) {
 		t.Fatal("a held access asks at its release, not at launch")
 	}
@@ -368,7 +343,7 @@ func TestAccessHeldUntilReleased(t *testing.T) {
 
 func TestAccessRules(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree, Rules: []string{"GET /v1/*", "* /exact"}})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	for _, ok := range []struct{ method, target string }{{"GET", "/v1/pkg"}, {"POST", "/exact"}} {
 		if rec := viaRelay(c, "nas", task.ID, accessHost+":443", ok.method, ok.target, placeholderAuth(task.ID), nil); rec.Code != 200 {
 			t.Errorf("%v: %d", ok, rec.Code)
@@ -391,7 +366,7 @@ func TestAccessRules(t *testing.T) {
 // With rules, a GET stays a GET; a refusal's path stays on one line.
 func TestAccessRulesKeepToTheirWord(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree, Rules: []string{"GET /v1/*"}})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	rec := viaRelay(c, "nas", task.ID, accessHost+":443", "GET", "/v1/x", placeholderAuth(task.ID), map[string]string{"X-HTTP-Method-Override": "DELETE"})
 	if rec.Code != 200 {
 		t.Fatal(rec.Code)
@@ -409,7 +384,7 @@ func TestAccessRulesKeepToTheirWord(t *testing.T) {
 // Basic reflected whole is its base64: it does not come back either.
 func TestAccessScrubsBasic(t *testing.T) {
 	c, _ := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x:"+accessPlaceholder(task.ID, "npm")))
 	rec := viaRelay(c, "nas", task.ID, accessHost+":443", "GET", "/", auth, nil)
 	if got := rec.Header().Get("X-Echo"); got != auth {
@@ -525,7 +500,7 @@ func TestAccessLending(t *testing.T) {
 // is told what it holds.
 func TestAccessReachesTheDeviceWithoutItsSecret(t *testing.T) {
 	c, _ := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	req := httptest.NewRequest("GET", "/v1/device/assignments?rev=0&wait=0", nil)
 	req.Header.Set("Authorization", "Bearer x")
 	req.Header.Set("Eriphe-Device", "nas")
@@ -587,7 +562,7 @@ func TestAccessInTheCatalog(t *testing.T) {
 // A lent access removed meanwhile lends nothing.
 func TestAccessRemovedUnderATask(t *testing.T) {
 	c, svc := accessCore(t, Access{Value: gridFree})
-	task := lendAccess(t, c, true, npm)
+	task := lendAccess(t, c, npm)
 	if err := c.deleteAccess("npm"); err != nil {
 		t.Fatal(err)
 	}

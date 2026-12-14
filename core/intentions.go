@@ -24,9 +24,7 @@ import (
 //	    └──reject──▶ cancelled      │            └──snooze──▶ snoozed ──until──▶ due
 //	                                └──▶ done / cancelled / snoozed
 //
-// An intention from external content (a mail that says "pay before
-// Friday") stays proposed until I approve it; approved, it may remind,
-// never act: the turn that reads it is tainted.
+// An intention reminds, it never acts.
 
 const (
 	intentPromise    = "promise"     // I owe someone
@@ -655,9 +653,6 @@ func intentionLine(x *Intention, now time.Time) string {
 		if x.Overdue(now) {
 			b.WriteString(", en retard")
 		}
-	}
-	if x.Trust == trustExternal {
-		b.WriteString(", tirée d'un contenu extérieur et approuvée")
 	}
 	b.WriteString("] " + packQuote(x.Text))
 	return b.String()

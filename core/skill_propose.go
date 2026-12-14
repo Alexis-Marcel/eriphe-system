@@ -16,8 +16,7 @@ import (
 // changes what its skill is lent nor when it runs. The version waits for
 // the user's yes on its card exactly as one the brain writes
 // (proposeSkillVersion, kind skill): nothing runs before it, the approved
-// version stays until then and is kept after (skill_kept), and a tainted
-// task's proposal is marked so. The card says why, in the task's words;
+// version stays until then and is kept after (skill_kept). The card says why, in the task's words;
 // the brain is told, as an event of the task's node, that a version waits.
 
 // skillProposeInstruction is what a task that follows a skill is told of
@@ -106,7 +105,7 @@ func (c *core) proposeTaskSkill(task string, in skillProposeIn) (map[string]any,
 		}
 		files = append(files, f)
 	}
-	nk, changed, err := c.proposeSkillVersion(files, c.taskTaint(task), nil)
+	nk, changed, err := c.proposeSkillVersion(files, nil)
 	if err != nil {
 		return nil, err
 	}

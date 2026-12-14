@@ -39,8 +39,7 @@ export function Doc({ page, latest, live, onOpen, at, onVersion }: { page: NodeP
         if (!r) return undefined;
         const n = nodes[r.id];
         const title = (n ? n.title : r.title) || external;
-        const marked = n ? n.titleExternal : r.titleExternal;
-        return { id: r.id, title, named: true, external: Boolean(marked), archived: r.archived, file: r.file };
+        return { id: r.id, title, named: true, archived: r.archived, file: r.file };
       },
       open: (id, anchor) => {
         if (anchor) openAt(id, anchor);
@@ -48,7 +47,6 @@ export function Doc({ page, latest, live, onOpen, at, onVersion }: { page: NodeP
       },
       none: t("espace.wiki.none"),
       archived: (title) => t("espace.wiki.archived", title),
-      external: t("espace.title.external"),
     };
   }, [page, nodes, onOpen, t]);
   const id = page.node.id;
@@ -103,13 +101,11 @@ function Cited({ page, onOpen }: { page: NodePage; onOpen?: (id: string) => void
         {page.cited.map((c, i) => {
           const n = nodes[c.id];
           const title = (n ? n.title : c.title) || t("espace.external");
-          const marked = n ? n.titleExternal : c.titleExternal;
-          return (
+            return (
             <span key={c.id}>
               {i > 0 && " · "}
-              <button type="button" className={`a2-wiki${marked ? " ext" : ""}`} data-node={c.id} title={marked ? `${title} ⚠ ${t("espace.title.external")}` : title} onClick={() => onOpen?.(c.id)}>
+              <button type="button" className="a2-wiki" data-node={c.id} title={title} onClick={() => onOpen?.(c.id)}>
                 {title}
-                {marked && <span aria-hidden="true"> ⚠</span>}
               </button>
             </span>
           );

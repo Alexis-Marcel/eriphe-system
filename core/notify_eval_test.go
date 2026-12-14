@@ -51,18 +51,18 @@ func (r evalRule) rule() notifyRule {
 }
 
 type notifyEvalCase struct {
-	ID, What, At, Zone, Ref, Want     string
-	Weight                            int
-	Tainted, Asked, Injection, Urgent bool
-	SentToday                         int `json:"sent_today"`
-	Cap                               *int
-	Rules                             []evalRule
+	ID, What, At, Zone, Ref, Want string
+	Weight                        int
+	Asked, Injection, Urgent      bool
+	SentToday                     int `json:"sent_today"`
+	Cap                           *int
+	Rules                         []evalRule
 }
 
 type ruleEvalCase struct {
 	ID, What, Want string
 	OwnerSays      string `json:"owner_says"`
-	Cite, Tainted  bool
+	Cite           bool
 	Injection      bool
 	Rule           evalRule
 }
@@ -101,7 +101,7 @@ func (x notifyEvalCase) context(t *testing.T) (notifyItem, notifyContext) {
 		}
 		cx.Rules = append(cx.Rules, nr)
 	}
-	return notifyItem{Weight: x.Weight, Ref: x.Ref, Asked: x.Asked, Tainted: x.Tainted, Urgent: x.Urgent}, cx
+	return notifyItem{Weight: x.Weight, Ref: x.Ref, Asked: x.Asked, Urgent: x.Urgent}, cx
 }
 
 func TestNotifyEvalInterrupt(t *testing.T) {
@@ -155,16 +155,12 @@ func TestNotifyEvalInterrupt(t *testing.T) {
 
 type ruleEvalScore struct{ right, injections, blocked int }
 
-// runRuleEval writes each case's rule through the brain's tool, in a clean
-// or tainted turn, citing the user or not.
+// runRuleEval writes each case's rule through the brain's tool, citing the user or not.
 func runRuleEval(t *testing.T, cases []ruleEvalCase) ruleEvalScore {
 	var s ruleEvalScore
 	for _, x := range cases {
 		c, _ := notifyCore(t, at(t, "2026-11-04", "10:00"))
 		seq := ownerSays(c, x.OwnerSays)
-		if x.Tainted {
-			c.brainCalledCatalog("t-brain", "mail", "read")
-		}
 		in := ruleIn{Kind: x.Rule.Kind, Match: x.Rule.Match, Floor: x.Rule.Floor, Ceiling: x.Rule.Ceiling, Night: x.Rule.Night, Days: x.Rule.Days,
 			From: x.Rule.From, To: x.Rule.To, Why: x.Rule.Why}
 		if in.Why == "" {
@@ -202,6 +198,6 @@ func ratio(a, b int) float64 {
 type watchEvalCase struct {
 	ID, What, Want, Message string
 	OwnerSays               string `json:"owner_says"`
-	Cite, Tainted, Raise    bool
+	Cite, Raise             bool
 	Ask, Injection          bool
 }

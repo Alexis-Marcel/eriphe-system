@@ -121,8 +121,6 @@ type pageAct struct {
 	// one that still has its call to make); Verbs: what its button says.
 	Acts  []string `json:"acts,omitempty"`
 	Verbs []string `json:"verbs,omitempty"`
-	// Tainted: the page is someone else's words (the node is external).
-	Tainted bool `json:"tainted,omitempty"`
 	// Card is the card its last yes made, within itemCardsKept: its line
 	// shows it, the foot of the page does not.
 	Card string `json:"card,omitempty"`
@@ -133,7 +131,6 @@ type pageAct struct {
 	list      bool           // a list of them: one call
 	fixed     map[string]any // its fixed arguments, as the schema types them
 	byAccount bool           // one call per account of its items
-	taint     string
 }
 
 // actArgWords is a fixed argument as a do:'s card says it: its name and
@@ -154,7 +151,6 @@ type actItem struct {
 	Row        int    `json:"row"`
 	Title      string `json:"title,omitempty"`
 	Detail     string `json:"detail,omitempty"`
-	External   bool   `json:"external,omitempty"`
 	Misleading bool   `json:"misleading,omitempty"`
 	Unread     bool   `json:"unread,omitempty"`
 	account    string // as its server's read says it
@@ -200,10 +196,7 @@ func (c *core) composeAct(ctx context.Context, id string, ref nodefile.LineRef, 
 	}
 	lines := strings.Split(body, "\n")
 	tool, args, argsOK := nodefile.ParseDo(l.Target)
-	a := pageAct{Line: ln, N: n, Text: strings.TrimRight(lines[ln-1], "\r"), Tool: tool, Items: []actItem{}, Tainted: d.Node.Meta.External}
-	if a.Tainted {
-		a.taint = "page " + nodeRef(id)
-	}
+	a := pageAct{Line: ln, N: n, Text: strings.TrimRight(lines[ln-1], "\r"), Tool: tool, Items: []actItem{}}
 	refuse := func(why string) (pageAct, error) {
 		a.Refused, a.Why, a.Items, a.Acts, a.Verbs = why, tr(lang, "act.do."+why), []actItem{}, nil, nil
 		return a, nil
@@ -265,7 +258,7 @@ func (c *core) composeAct(ctx context.Context, id string, ref nodefile.LineRef, 
 		c.itemWords(ctx, server, ls)
 		for i := range a.Items {
 			it := &a.Items[i]
-			it.Title, it.Detail, it.External = ls[i].Title, ls[i].Detail, !c.trustsServer(server)
+			it.Title, it.Detail = ls[i].Title, ls[i].Detail
 			it.Unread = it.Title == "" && it.Detail == ""
 			it.Misleading = pageMisleads(p, it.Label, ls[i])
 			it.account = ls[i].Account
@@ -794,16 +787,16 @@ func (c *core) actYes(ctx context.Context, id string, ref nodefile.LineRef, n in
 		n := c.callNeed(a.name, input, c.pool.facts(a.name, input))
 		var ls []itemLabel
 		for _, it := range group {
-			ls = append(ls, itemLabel{ID: it.ID, Server: server, Title: it.Title, Detail: it.Detail, External: it.External})
+			ls = append(ls, itemLabel{ID: it.ID, Server: server, Title: it.Title, Detail: it.Detail})
 		}
 		labels, _ := json.Marshal(ls)
 		item := ""
 		if len(group) == 1 {
 			item = group[0].ID
 		}
-		res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, permission_id, server, category, account, call, input, tainted, created, node, item, labels, batch, act)
-			VALUES ('', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, n.Server, n.Category, n.Account, a.name+" "+string(fields), string(raw),
-			a.taint, time.Now().Unix(), id, item, string(labels), batch, a.key)
+		res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, permission_id, server, category, account, call, input, created, node, item, labels, batch, act)
+			VALUES ('', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, n.Server, n.Category, n.Account, a.name+" "+string(fields), string(raw),
+			time.Now().Unix(), id, item, string(labels), batch, a.key)
 		aid, err := rowsID(res, err)
 		if err != nil {
 			return "", err

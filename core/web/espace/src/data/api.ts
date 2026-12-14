@@ -133,15 +133,12 @@ async function sendJSON<T>(method: string, path: string, body?: unknown, keepali
 
 const nodePath = (id: string) => `/api/nodes/${encodeURIComponent(id)}`;
 
-// A node as the graph shows it (graphNode, web_graph.go). titleExternal:
-// its title may be someone else's words (written after an external read):
-// shown as it is, always marked (graph/Title.tsx). status: computed by
+// A node as the graph shows it (graphNode, web_graph.go). status: computed by
 // eriphe-core (node_status.go), what waits for the user first. line: while
 // it runs, its task's last word of where it is.
 export type GraphNode = {
   id: string;
   title?: string;
-  titleExternal?: boolean;
   // unasked: a skill or an event opened it, not the user (a sign says so)
   unasked?: boolean;
   parent?: string;
@@ -154,7 +151,6 @@ export type GraphNode = {
   created: string;
   updated: string;
   done?: string;
-  external?: boolean;
   version: number;
   line?: string;
   // glance: a figure of one of its sources, shown as a tile while it is
@@ -173,17 +169,15 @@ export type FileKind = "pdf" | "image" | "video" | "audio" | "text";
 
 // Attention is a node's heaviest item in the attention queue: 1 a
 // background thing to 5 what interrupts; act when a card waits for a yes.
-export type Attention = { weight: number; why: string; act?: boolean; external?: boolean };
+export type Attention = { weight: number; why: string; act?: boolean };
 
 // Glance is a node's glance as eriphe-core reads it (graphGlance,
-// node_glance.go): its label (the author's words; labelExternal when its
-// block may hold someone else's), its last value, the reference and the
+// node_glance.go): its label (the author's words), its last value, the reference and the
 // variation from it (in percent of it, or in its units: amount), its
 // threshold, its recent values; shown: past its threshold; seen: opened
 // since it crossed.
 export type Glance = {
   label: string;
-  labelExternal?: boolean;
   unit: "percent" | "amount";
   value: number;
   ref: number;
@@ -228,12 +222,12 @@ export type NodePage = {
   cited?: PageCite[];
 };
 // A node that links the one shown (pageCite, web_graph.go).
-export type PageCite = { id: string; title?: string; titleExternal?: boolean };
+export type PageCite = { id: string; title?: string };
 // A reference of a page to a catalog server's item ([text][m1], with
 // [m1]: mail:<id>), on its line (pageItem, page_items.go): the item's row
 // that opens it (0: none), its id as written, whether its server opens
 // it; the item as its server read it when a call still waiting on it was
-// kept (external: someone else's words), misleading when the line's words
+// kept, misleading when the line's words
 // do not say it, unread when it could not be read (the line's words not
 // checked). No card: code places none on a row.
 export type PageItem = {
@@ -245,7 +239,6 @@ export type PageItem = {
   open?: boolean;
   title?: string;
   detail?: string;
-  external?: boolean;
   misleading?: boolean;
   unread?: boolean;
 };
@@ -263,22 +256,20 @@ export type AliveLine = { name: string; what: string };
 export type PageOrigin = { unasked?: boolean; text: string };
 export type PageAlive = { monitors?: AliveLine[]; skills?: AliveLine[]; updated: string };
 // The node a [[link]] of a page's text opens, by the name as written
-// (pageRef, web_graph.go): its title, titleExternal when it may be someone
-// else's words (shown marked); archived, it opens nothing. A name no node
+// (pageRef, web_graph.go): its title; archived, it opens nothing. A name no node
 // has is not there.
 // file: the file the node carries (format 5), which ![[name]] shows.
-export type PageRef = { id: string; title?: string; titleExternal?: boolean; external?: boolean; archived?: boolean; file?: PageMedia };
+export type PageRef = { id: string; title?: string; archived?: boolean; file?: PageMedia };
 // file: on a node that carries a file, this version brought it.
 export type PageVersion = { n: number; author: string; at: string; file?: boolean };
 // What opening an item read (item_open.go): its common fields and the
-// whole as JSON, external when its server is not trusted; or why not (error: a read that asks a yes is not opened).
+// whole as JSON; or why not (error: a read that asks a yes is not opened).
 export type Opened = {
   title?: string;
   from?: string;
   date?: string;
   body?: string;
   raw?: string;
-  external?: boolean;
   // misleading: the page's words for it do not say it (page_items.go)
   misleading?: boolean;
   error?: string;
@@ -349,7 +340,6 @@ export type ActItem = {
   row: number;
   title?: string;
   detail?: string;
-  external?: boolean;
   misleading?: boolean;
   unread?: boolean;
 };
@@ -367,7 +357,6 @@ export type PageAct = {
   items: ActItem[];
   acts?: string[];
   verbs?: string[];
-  tainted?: boolean;
   // card: the card its last yes made, shown on its line (never at the foot).
   card?: string;
 };
@@ -427,8 +416,8 @@ export type Waiting = { seq: number; text: string; files?: string[]; node?: stri
 // Eriphe's words where they belong (orbWords, web_orb.go): node, none for
 // the home; a few plain lines (more: the subject's page says the rest),
 // or at the home an answer of more than a line, whole, as Markdown
-// (whole); external: written after reading external content.
-export type OrbWords = { seq: number; node?: string; text: string; more?: boolean; full?: string; whole?: boolean; external?: boolean };
+// (whole).
+export type OrbWords = { seq: number; node?: string; text: string; more?: boolean; full?: string; whole?: boolean };
 
 // The "orb" event (orbEvent, web_orb.go): what Eriphe's orb shows,
 // whatever page the bar talks to. asked: the seq of the user's last
@@ -512,7 +501,6 @@ export type ProposalView = {
   text: string;
   context?: string; // where it acts, said quietly beside its text (« compte Gmail »)
   why?: string;
-  tainted?: boolean;
   // summary: what a yes makes, in plain sentences of code's (a view's);
   // fields: its technical words, a detail one under Détails, a Markdown
   // one (a skill's instructions) drawn as such.
@@ -523,13 +511,11 @@ export type ProposalView = {
   // of eriphe-core's, never the model's words.
   node?: string;
   from?: string;
-  fromExternal?: boolean; // from quotes words that may be someone else's, marked
   yes?: string;
   exec?: "running" | "done" | "failed";
   execWhy?: string;
-  // Failed: why, in the tool's own words (external: marked).
+  // Failed: why, in the tool's own words.
   execError?: string;
-  execErrorExternal?: boolean;
   // A card of several calls: each one the user may leave out (its id,
   // what it acts on, how many items, where it stands), and what Oui says
   // for 1, 2… items chosen (call_fold.go).

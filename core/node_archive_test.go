@@ -55,7 +55,7 @@ func archivedNow(t *testing.T, c *core, id string) bool {
 // an archived node goes with it.
 func TestBrainArchivesOnTheUsersYes(t *testing.T) {
 	c, top, child, other := archiveCore(t)
-	waiting := proposalRef(cardRule, proposedRule(t, c, "banque", "").ID)
+	waiting := proposalRef(cardRule, proposedRule(t, c, "banque").ID)
 	c.cardRaisedFor(nodeRef(top), waiting)
 
 	ref := proposeArchive(t, c, top, child, other)

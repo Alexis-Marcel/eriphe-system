@@ -20,7 +20,6 @@ const pending: ProposalView = {
   state: "pending",
   text: "Archiver 3 mails",
   why: "Skill « tri-mails »",
-  tainted: true,
   node: "n1",
   from: "Dans « Mes mails » · 3 éléments du nœud",
   fields: [{ name: "monitor/move", value: "ids : [\"m1\"]", detail: true }],
@@ -154,7 +153,7 @@ describe("a card of several calls", () => {
     expect(answers[0].only).toBeUndefined();
   });
 
-  it("on its own node's page, keeps where it comes from under Détails; the external sign stays", async () => {
+  it("on its own node's page, keeps where it comes from under Détails", async () => {
     await draw("n1");
     const card = el.querySelector(".a2-proposal")!;
     const details = card.querySelector(".a2-proposal-details")!;
@@ -162,7 +161,6 @@ describe("a card of several calls", () => {
     expect(card.querySelector(".a2-proposal-why")).toBeNull(); // the skill is never its subtitle
     expect([...details.querySelectorAll(".a2-proposal-from")].map((p) => p.textContent).join(" ")).toContain("Skill « tri-mails »");
     expect(card.querySelector(".a2-proposal-yes")).toBeNull(); // its sentence says what Oui does
-    expect(card.querySelector(".a2-taint")).not.toBeNull();
   });
 
   it("elsewhere, says where it comes from in one quiet line, its skill with it", async () => {

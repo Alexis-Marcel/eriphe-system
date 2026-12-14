@@ -36,9 +36,9 @@ import (
 // journées ? », asked at the home. Its subject opens first (node_open,
 // before anything is read), then the page is written in it in that turn,
 // no card: its Agenda showing the day, its choices adjustable after (ask
-// buttons, in a tainted turn too), no questionnaire. Until a run records
+// buttons), no questionnaire. Until a run records
 // it, it is written by hand after a real case: the page written after a
-// read of a mail, the turn tainted. The pages the run
+// read of a mail. The pages the run
 // wrote as blocks were converted by hand to Markdown, a refusal of the
 // blocks' grammar (an ask bound to read data) made one of the page's (a
 // callout marked external by its author). Turn 13 writes the
@@ -51,15 +51,14 @@ var replayTools = []string{"node_open", "node_write", "node_edit", "node_set", "
 
 // replayCall is one recorded call.
 type replayCall struct {
-	Turn    int               `json:"turn"`
-	Tainted bool              `json:"tainted,omitempty"`
-	About   string            `json:"about,omitempty"`
-	Talk    string            `json:"talk,omitempty"`
-	Tool    string            `json:"tool"`
-	Args    json.RawMessage   `json:"args"`
-	OK      bool              `json:"ok"`
-	Error   string            `json:"error,omitempty"`
-	Gives   map[string]string `json:"gives,omitempty"` // what its result named: id, card, steps.<key>, each a placeholder
+	Turn  int               `json:"turn"`
+	About string            `json:"about,omitempty"`
+	Talk  string            `json:"talk,omitempty"`
+	Tool  string            `json:"tool"`
+	Args  json.RawMessage   `json:"args"`
+	OK    bool              `json:"ok"`
+	Error string            `json:"error,omitempty"`
+	Gives map[string]string `json:"gives,omitempty"` // what its result named: id, card, steps.<key>, each a placeholder
 }
 
 // replayNames maps real ids and refs to placeholders, and back.
@@ -205,7 +204,7 @@ func TestNodesReplay(t *testing.T) {
 	names := newReplayNames(seed)
 	sess := connectServer(t, newMCPServer(c))
 	// The skill is a task's to write (skill_maker.go): the task the brain
-	// would launch stands in for it, tainted as the turn was.
+	// would launch stands in for it.
 	maker := connectServer(t, makerServer(c, makerTask, nil))
 	ran, refused := 0, 0
 	for i, call := range calls {
@@ -227,15 +226,9 @@ func TestNodesReplay(t *testing.T) {
 		c.turn.start(0, 0, 0)
 		c.turn.about(names.from[call.About])
 		c.turn.answersIn(names.from[call.Talk])
-		if call.Tainted {
-			c.turn.taint("replay")
-		}
 		on := sess
 		if call.Tool == "write_skill" {
 			on = maker
-			if call.Tainted {
-				c.taskRead(makerTask, "replay")
-			}
 		}
 		// The brain cut its work in steps when this was recorded; a task
 		// does now (#864): its node opens, then its steps as a task's
@@ -305,10 +298,9 @@ func TestNodesReplay(t *testing.T) {
 }
 
 // replayDay checks the recording's last turn, the day asked to be
-// followed: its first call opens the subject, untainted; the page is
+// followed: its first call opens the subject; the page is
 // written in it in that very turn, no card, no questionnaire written
-// before it: its ask: links offer the changes, the node marked external
-// when the turn read someone else's words. Nothing waits for a yes.
+// before it: its ask: links offer the changes. Nothing waits for a yes.
 func replayDay(t *testing.T, c *core, calls []replayCall, names *replayNames) {
 	t.Helper()
 	last := calls[len(calls)-1].Turn
@@ -318,8 +310,8 @@ func replayDay(t *testing.T, c *core, calls []replayCall, names *replayNames) {
 			turn = append(turn, call)
 		}
 	}
-	if first := turn[0]; first.Tool != "node_open" || first.Tainted || !first.OK {
-		t.Fatalf("the day's turn starts with %s (tainted %v): the subject does not open first", first.Tool, first.Tainted)
+	if first := turn[0]; first.Tool != "node_open" || !first.OK {
+		t.Fatalf("the day's turn starts with %s: the subject does not open first", first.Tool)
 	}
 	subject := names.from[turn[0].Gives["id"]]
 	for _, call := range turn {
@@ -337,9 +329,8 @@ func replayDay(t *testing.T, c *core, calls []replayCall, names *replayNames) {
 	}
 	p, _ := d.Node.Page()
 	asks := slices.ContainsFunc(p.Links, func(l nodefile.PageLink) bool { return l.Kind == nodefile.LinkAsk })
-	marked := nodeExternal(d.Node) || !calls[len(calls)-1].Tainted
-	if !asks || !marked {
-		t.Errorf("the day's page: asks %v, marked %v:\n%s", asks, marked, d.Raw)
+	if !asks {
+		t.Errorf("the day's page asks nothing:\n%s", d.Raw)
 	}
 	if cardWaitsOn(c, subject) {
 		t.Error("the day's page waits on a card")

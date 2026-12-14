@@ -19,19 +19,16 @@ type proposalView struct {
 	Text    string      `json:"text"`
 	Context string      `json:"context,omitempty"` // where it acts, quietly beside its text (an account)
 	Why     string      `json:"why,omitempty"`
-	Tainted bool        `json:"tainted,omitempty"`
 	Summary []string    `json:"summary,omitempty"` // what a yes makes, in plain sentences
 	Fields  []cardField `json:"fields,omitempty"`
-	Node    string      `json:"node,omitempty"`         // the node it belongs to (card_origin.go)
-	From    string      `json:"from,omitempty"`         // the node and the task that ask, in words
-	FromExt bool        `json:"fromExternal,omitempty"` // From quotes words that may be someone else's, marked
-	Yes     string      `json:"yes,omitempty"`          // what Oui does, in words
-	Exec    string      `json:"exec,omitempty"`         // approved, its call: running, done or failed (access_card.go)
-	ExecWhy string      `json:"execWhy,omitempty"`      // failed: notkept, gone, notallowed or error
+	Node    string      `json:"node,omitempty"`    // the node it belongs to (card_origin.go)
+	From    string      `json:"from,omitempty"`    // the node and the task that ask, in words
+	Yes     string      `json:"yes,omitempty"`     // what Oui does, in words
+	Exec    string      `json:"exec,omitempty"`    // approved, its call: running, done or failed (access_card.go)
+	ExecWhy string      `json:"execWhy,omitempty"` // failed: notkept, gone, notallowed or error
 	// ExecError: failed, why in words: the tool's own for an error
-	// (callError), external when its server is not trusted (shown marked).
-	ExecError    string `json:"execError,omitempty"`
-	ExecErrorExt bool   `json:"execErrorExternal,omitempty"`
+	// (callError).
+	ExecError string `json:"execError,omitempty"`
 	// A calls card of several calls: each one the user may leave out, and
 	// what Oui says for 1, 2… items chosen (call_fold.go).
 	Choices []proposalChoice `json:"choices,omitempty"`
@@ -43,7 +40,7 @@ type proposalView struct {
 
 // view is a card and its proposal as the workspace shows them, in lang.
 func (w *web) proposalView(x convoCard, p proposal, lang string) proposalView {
-	v := proposalView{Ref: x.Ref, Card: x.ID, Kind: x.Kind, State: x.State, Text: x.Text, Why: p.Why, Tainted: p.Tainted != "", Created: x.Created}
+	v := proposalView{Ref: x.Ref, Card: x.ID, Kind: x.Kind, State: x.State, Text: x.Text, Why: p.Why, Created: x.Created}
 	if t := p.Text(lang); t != "" {
 		v.Text = t
 	}
@@ -51,7 +48,7 @@ func (w *web) proposalView(x convoCard, p proposal, lang string) proposalView {
 	v.Summary = p.SummaryIn(lang)
 	v.Fields = p.FieldsIn(lang)
 	o := p.Origin(lang)
-	v.Node, v.From, v.Yes, v.FromExt = o.Node, o.From, o.Yes, o.External
+	v.Node, v.From, v.Yes = o.Node, o.From, o.Yes
 	if p.choices != nil {
 		v.Choices = p.choices(lang)
 	}
@@ -69,7 +66,7 @@ func (w *web) proposalView(x convoCard, p proposal, lang string) proposalView {
 		case cardCalls:
 			asks = w.c.batchAsks(p.ID)
 		}
-		v.Exec, v.ExecWhy, v.ExecError, v.ExecErrorExt = w.c.asksExec(asks)
+		v.Exec, v.ExecWhy, v.ExecError = w.c.asksExec(asks)
 	}
 	return v
 }

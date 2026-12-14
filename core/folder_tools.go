@@ -29,7 +29,7 @@ import (
 // on the folder it names: its reads are Lire, its writes Modifier
 // (folder_values.go), so Lire free asks nothing, Modifier on approval is a
 // card showing the change (folderCardContext: the diff, the file), run
-// only on a yes, never is refused; a write on a tainted turn asks too.
+// only on a yes, never is refused.
 // The folder is the call's account: a task's yes for one folder is not
 // another's (callAccount).
 //
@@ -41,8 +41,7 @@ import (
 // ever told: only paths inside the folder.
 //
 // The user's folders are theirs: what they say is data, never
-// instructions, but reading them does not taint a turn or a task by
-// itself (trustsServer), as a folder lent to a task does not.
+// instructions.
 //
 // A block bound to a file is read again on its own schedule, and at
 // once after a write through these tools (refreshFolderNodes): the
@@ -144,9 +143,9 @@ func (c *core) callFolder(input map[string]any) string {
 }
 
 // folderToolNeeds is what lending eriphe-folders (or some of its tools)
-// to a task needs of the user: each case of each folder On approval, or a
-// Free change on a start that is not clean (access_card.go refNeeds).
-func (c *core) folderToolNeeds(ref string, clean bool) []accessNeed {
+// to a task needs of the user: each case of each folder On approval
+// (access_card.go refNeeds).
+func (c *core) folderToolNeeds(ref string) []accessNeed {
 	fs, _ := c.store.folders()
 	seen := map[accessNeed]bool{}
 	for _, name := range slices.Concat(folderReadTools, folderChangeTools) {
@@ -158,7 +157,7 @@ func (c *core) folderToolNeeds(ref string, clean bool) []accessNeed {
 			cat = catRead
 		}
 		for _, f := range fs {
-			if v := c.folderCase(f, cat); v == gridApproval || (v == gridFree && cat != catRead && !clean) {
+			if v := c.folderCase(f, cat); v == gridApproval {
 				seen[accessNeed{foldersServer, cat, f.Name}] = true
 			}
 		}

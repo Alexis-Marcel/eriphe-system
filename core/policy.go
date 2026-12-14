@@ -22,8 +22,8 @@ import (
 //  4. a catalog tool's exception, then the actions the user allowed for good
 //     ("Toujours autoriser", Free exceptions that do not lift a Never);
 //  5. its category's value in the grid of the account the call names: On
-//     approval is the user's, Free is allowed, unless it writes on a tainted
-//     turn or a task that did not start cleanly: then it is On approval too;
+//     approval is the user's, Free is allowed, whoever asks, but a read that
+//     goes on the web (tool_web.go) is the web researches' only;
 //  6. an MCP tool the catalog does not know is refused: it is not lent;
 //  7. anything else acts in the task's container, and no rule stops it.
 //
@@ -167,8 +167,8 @@ func decideWith(tool string, input map[string]any, f catalogFacts, remembered []
 		}
 		return decideAsk, approvalReason
 	case gridFree:
-		if f.unclean && (!f.read || f.openWorld) && !f.granted {
-			return decideAsk, uncleanReason
+		if f.web && !f.granted {
+			return decideAsk, webToolReason
 		}
 		return decideAllow, why
 	}
@@ -185,7 +185,8 @@ const (
 	approvalReason = "cet outil demande ton accord"
 	freeReason     = "accès libre"
 	heldReason     = "outil retenu : il attend d'être débloqué"
-	uncleanReason  = "accès libre, mais un contenu extérieur a été lu ou la tâche n'est pas partie de ta demande : il faut ton accord"
+	webToolReason  = "cet outil va sur le web : seules les recherches web le lisent librement"
+	guestReason    = "demandé par un canal sans confiance"
 )
 
 // decide applies the policy, with what the catalog knows of the tool.
@@ -193,17 +194,15 @@ func (c *core) decide(tool string, input map[string]any) (decision, reason strin
 	return c.decideFacts(tool, input, c.pool.facts(tool, input))
 }
 
-// decideTask is decide for a worker's request: its Free writes hold on a
-// clean start only, whatever it read since.
+// decideTask is decide for a worker's request: what it was lent held back,
+// what the user granted it, which side of the wall it is on.
 func (c *core) decideTask(t *TaskRow, tool string, input map[string]any) (decision, reason string) {
 	if (tool == webFetchTool || tool == webSearchTool) && c.offline(t) {
 		return decideDeny, noWebReason
 	}
 	f := c.pool.facts(tool, input)
-	f.unclean = t == nil || c.store.get(lentByUserKey(t.ID)) == ""
-	if ext := c.externalFiles(c.callFileArgs(tool), input); len(ext) > 0 && t != nil {
-		c.filesRead(t.ID, ext) // an external node's file passed: as reading it (tool_files.go)
-		f.unclean = true
+	if c.taskWall(t) == wallWeb {
+		f.web = false // a research: nothing of the user's is at hand
 	}
 	if server, name, ok := splitToolName(tool); ok && t != nil {
 		if u := c.pool.get(server); u != nil {
@@ -214,17 +213,6 @@ func (c *core) decideTask(t *TaskRow, tool string, input map[string]any) (decisi
 		f.held = heldTool(t.Resources, server, name)
 		f.granted = c.accessGranted(t.ID, c.callNeed(tool, input, f))
 	}
-	return c.decideFacts(tool, input, f)
-}
-
-// decideBrainCall is decide for the brain's request: its Free writes hold on
-// a clean turn only; pending are its page reads that have not run yet.
-func (c *core) decideBrainCall(tool string, input map[string]any, pending map[string]int) (decision, reason string) {
-	f := c.pool.facts(tool, input)
-	for _, id := range c.externalFiles(c.callFileArgs(tool), input) {
-		c.turn.taint(nodeRef(id)) // an external node's file passed: as reading it (tool_files.go)
-	}
-	f.unclean = len(c.turnTaintBut(pending)) > 0
 	return c.decideFacts(tool, input, f)
 }
 

@@ -23,25 +23,23 @@ const (
 // runEventView is an event of a run, as its page shows it.
 type runEventView struct {
 	Kind, Key, Summary string
-	External           bool
 }
 
 // runView is a run, as its page and the brain read it.
 type runView struct {
-	ID       int64          `json:"id"`
-	At       time.Time      `json:"at"`
-	Ended    time.Time      `json:"ended,omitzero"`
-	State    string         `json:"state"`
-	Events   []runEventView `json:"events"`
-	Task     string         `json:"task,omitempty"`
-	Node     string         `json:"node,omitempty"`
-	Note     string         `json:"note,omitempty"`
-	Calls    int            `json:"calls,omitempty"`    // actions it proposed on its card
-	Asks     []runAskView   `json:"-"`                  // each, for its page: answered one by one
-	Answer   string         `json:"answer,omitempty"`   // approved, rejected or waiting
-	Told     bool           `json:"told"`               // its last message became a notification
-	CostUSD  float64        `json:"cost_usd,omitempty"` // where the harness gave a cost
-	External bool           `json:"external"`
+	ID      int64          `json:"id"`
+	At      time.Time      `json:"at"`
+	Ended   time.Time      `json:"ended,omitzero"`
+	State   string         `json:"state"`
+	Events  []runEventView `json:"events"`
+	Task    string         `json:"task,omitempty"`
+	Node    string         `json:"node,omitempty"`
+	Note    string         `json:"note,omitempty"`
+	Calls   int            `json:"calls,omitempty"`    // actions it proposed on its card
+	Asks    []runAskView   `json:"-"`                  // each, for its page: answered one by one
+	Answer  string         `json:"answer,omitempty"`   // approved, rejected or waiting
+	Told    bool           `json:"told"`               // its last message became a notification
+	CostUSD float64        `json:"cost_usd,omitempty"` // where the harness gave a cost
 }
 
 // runAskView is an action a run proposed, as its page shows it.
@@ -103,7 +101,7 @@ func (c *core) skillReport(name string, limit int, now time.Time) ([]runView, sk
 
 // runViewOf reads a run; full adds its events and whether it told.
 func (c *core) runViewOf(r *skillRun, full bool) runView {
-	v := runView{ID: r.ID, At: r.Created, Ended: r.Ended, State: r.State, Task: r.Task, Note: r.Note, External: r.External}
+	v := runView{ID: r.ID, At: r.Created, Ended: r.Ended, State: r.State, Task: r.Task, Note: r.Note}
 	if r.Task != "" {
 		v.Node = c.taskNode(r.Task)
 	}
@@ -133,7 +131,7 @@ func (c *core) runViewOf(r *skillRun, full bool) runView {
 	}
 	for _, id := range r.Events {
 		if e, ok := c.journalEvent(id); ok {
-			v.Events = append(v.Events, runEventView{Kind: e.Kind, Key: e.Key, Summary: eventSummary(e), External: e.External})
+			v.Events = append(v.Events, runEventView{Kind: e.Kind, Key: e.Key, Summary: eventSummary(e)})
 		}
 	}
 	var n int

@@ -219,7 +219,7 @@ func TestToolChangesListed(t *testing.T) {
 		}
 	}
 
-	// The node: its goal and title code's, external (the servers' words),
+	// The node: its goal and title code's,
 	// made once; its page a heading for the server, a line per change.
 	sum, err := c.nodes.Get(id)
 	if d, _ := c.nodes.Read(id, 0); err != nil || d.Node.Meta.Description != reviewDescription || sum.Title != "Outils à revoir" || sum.TitleExternal() {
@@ -227,8 +227,8 @@ func TestToolChangesListed(t *testing.T) {
 	}
 	d, _ := c.nodes.Read(id, 0)
 	body, _ := d.Node.Body()
-	if !d.Node.Meta.External || strings.Count(body, "### monitor\n") != 1 || !strings.Contains(body, "- ["+by["status"].Line) {
-		t.Errorf("page: external %v\n%s", d.Node.Meta.External, body)
+	if strings.Count(body, "### monitor\n") != 1 || !strings.Contains(body, "- ["+by["status"].Line) {
+		t.Errorf("page:\n%s", body)
 	}
 	if again, _ := c.ensureToolReview(); again != id {
 		t.Errorf("made again: %s, was %s", again, id)
@@ -303,8 +303,8 @@ func TestToolReviewWrittenAgain(t *testing.T) {
 	}
 	now, _ := c.nodes.Read(id, 0)
 	body, _ := now.Node.Body()
-	if body != reviewPage("fr", nil, nil) || !now.Node.Meta.External {
-		t.Errorf("not written again (external %v): %s", now.Node.Meta.External, body)
+	if body != reviewPage("fr", nil, nil) {
+		t.Errorf("not written again: %s", body)
 	}
 	c.ensureToolReview()
 	if again, _ := c.nodes.Read(id, 0); again.Version.N != now.Version.N {
@@ -585,11 +585,11 @@ func TestToolReviewNeverForAgents(t *testing.T) {
 	for _, tool := range []string{"catalog_accept"} {
 		name := claudeToolName(reviewServer, tool)
 		input := map[string]any{"ids": []any{"monitor/status@x"}}
-		if d, _ := c.decideBrainCall(name, input, nil); d != decideDeny {
+		if d, _ := c.decide(name, input); d != decideDeny {
 			t.Errorf("%s: the brain gets %s", tool, d)
 		}
 		c.store.allowAction(reviewServer, name, "") // « toujours autoriser », somehow
-		if d, _ := c.decideBrainCall(name, input, nil); d != decideDeny {
+		if d, _ := c.decide(name, input); d != decideDeny {
 			t.Errorf("%s: the brain gets %s with a rule", tool, d)
 		}
 		c.store.insertTask(&TaskRow{ID: "t-" + tool, Kind: "task", Device: "pc", Runtime: "claude-code"})

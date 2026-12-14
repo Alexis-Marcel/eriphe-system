@@ -88,11 +88,7 @@ func (c *core) tellStep(ctx context.Context, w nodeWriter, step, text string) (s
 	if err != nil {
 		return "", err
 	}
-	taint := c.writeTaint(w.task)
-	if taint != "" {
-		c.taskRead(st.Task, "task:"+w.task) // its words may carry someone else's
-	}
-	c.traceTask(st.Task, w.author, fmt.Sprintf(tr(c.userLang(), "tasknode.told"), strings.TrimSpace(text)), taint)
+	c.traceTask(st.Task, w.author, fmt.Sprintf(tr(c.userLang(), "tasknode.told"), strings.TrimSpace(text)))
 	return res, nil
 }
 

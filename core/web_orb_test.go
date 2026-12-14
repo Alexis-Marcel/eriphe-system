@@ -57,15 +57,10 @@ func TestOrbWords(t *testing.T) {
 	if x.Answer.Full != answer {
 		t.Errorf("all of it: %q", x.Answer.Full)
 	}
-	// Written in a tainted turn: marked.
-	st.setMsgTaint(int(said), "brain:task:t-1")
-	if x, _ = tw.w.orbFor("", false); x.Answer == nil || !x.Answer.External {
-		t.Errorf("a tainted answer is not marked: %+v", x.Answer)
-	}
 	// An event's turn later, at the home: neither its work, nor its words,
 	// nor its failure are the orb's; the answer stays.
 	ev, _ := st.addMessage(roleEvent, "Le catalogue d'outils a changé.", true)
-	c.turn.goOn(int(ev), int(ev), 0, nil)
+	c.turn.goOn(int(ev), int(ev), 0)
 	if x, _ = tw.w.orbFor("Je regarde", true); x.Work != nil {
 		t.Errorf("at work on an event: %+v", x.Work)
 	}
@@ -363,7 +358,7 @@ func TestOrbAnswersTheUsersYes(t *testing.T) {
 
 	// Oui: the decision alone moves nothing, until Eriphe says what came
 	// of it; Asked still names their last message.
-	c.callToBrain(accessQuestion{ID: 7}, "Sam a dit oui : mail/trash est exécutée.", "")
+	c.callToBrain(accessQuestion{ID: 7}, "Sam a dit oui : mail/trash est exécutée.")
 	if x, _ := w.orbFor("", false); x.Answer == nil || x.Answer.Text != "Il me faut ton oui ici." || x.Asked != int(asked) {
 		t.Fatalf("after the yes, before Eriphe read it: %+v", x)
 	}
@@ -388,14 +383,14 @@ func TestOrbAnswersTheUsersYes(t *testing.T) {
 	}
 
 	// A yes whose call failed: Eriphe says so, in the orb as its answer.
-	c.callToBrain(accessQuestion{ID: 8}, "Sam a dit oui, mais mail/trash n'a pas pu être exécutée : cet outil n'est plus là.", "")
+	c.callToBrain(accessQuestion{ID: 8}, "Sam a dit oui, mais mail/trash n'a pas pu être exécutée : cet outil n'est plus là.")
 	deliver()
 	says("Je n'ai pas pu : l'outil de mail n'est plus là.")
 	if x, _ = w.orbFor("", false); x.Failed != nil || x.Answer == nil || x.Answer.Text != "Je n'ai pas pu : l'outil de mail n'est plus là." {
 		t.Fatalf("a failed call said: %+v", x)
 	}
 	// And the turn on a yes fails: said as a failure.
-	c.callToBrain(accessQuestion{ID: 10}, "Sam a dit oui : mail/trash est exécutée.", "")
+	c.callToBrain(accessQuestion{ID: 10}, "Sam a dit oui : mail/trash est exécutée.")
 	deliver()
 	c.brainFailed("turn broke", "turn")
 	if x, _ = w.orbFor("", false); x.Failed == nil || x.Answer != nil {
@@ -403,7 +398,7 @@ func TestOrbAnswersTheUsersYes(t *testing.T) {
 	}
 
 	// A Non Eriphe answers: its words are the orb's too.
-	c.callToBrain(accessQuestion{ID: 9}, "Sam a refusé sur la carte : mail/trash n'est pas exécutée.", "")
+	c.callToBrain(accessQuestion{ID: 9}, "Sam a refusé sur la carte : mail/trash n'est pas exécutée.")
 	deliver()
 	says("D'accord, je les laisse.")
 	if x, _ = w.orbFor("", false); x.Failed != nil || x.Answer == nil || x.Answer.Text != "D'accord, je les laisse." {

@@ -177,7 +177,7 @@ func TestStaleNameNeverAnAbout(t *testing.T) {
 func TestHomeMovesOnlyTheUsersWorkspaceTurn(t *testing.T) {
 	c, _ := netCore(t, "Compare les devis du garage", "")
 	asked := c.turn.answer
-	c.turn.goOn(0, 0, 0, nil) // a due intention wakes it (brain_wake.go)
+	c.turn.goOn(0, 0, 0) // a due intention wakes it (brain_wake.go)
 	c.turn.answersIn("")
 	if _, err := c.brainNodeOpen(context.Background(), brainNodeOpenIn{Description: "Un but.", Title: "Devis"}); err != nil {
 		t.Fatal(err)

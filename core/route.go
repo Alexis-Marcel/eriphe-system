@@ -19,8 +19,8 @@ import (
 //     or a meeting: the context, context.go) → a push to
 //     that computer only;
 //  3. at home → the voice in the room: a speaker Home Assistant has in the
-//     room a fresh, personal signal puts the user in, for a "now" from a
-//     clean turn, outside the quiet hours, with a text the code writes, by
+//     room a fresh, personal signal puts the user in, for a "now",
+//     outside the quiet hours, with a text the code writes, by
 //     a channel the user added that carries a sentence and reaches that
 //     room (channel_out.go);
 //  4. otherwise → the phone, then each channel with a line of its own
@@ -31,8 +31,7 @@ import (
 // 3 minutes) goes to the next line, two steps at most; nothing else is
 // escalated. A topic rule may forbid a line, keep only some, or add one
 // ("Getout: the phone too"). The model chooses none of this: no argument
-// of notify names a device, and a note from a tainted turn neither adds a
-// line nor escalates.
+// of notify names a device.
 
 const (
 	stepInApp    = "inapp"
@@ -115,14 +114,13 @@ func splitList(s string) []string {
 
 // routeNote is what the router knows of a notification: never its text.
 type routeNote struct {
-	Level   string `json:"level,omitempty"`   // now escalates; anything else does not
-	Urgent  bool   `json:"urgent,omitempty"`  // a rule "even at night": a shorter delay
-	Tainted bool   `json:"tainted,omitempty"` // drawn from external content: no line added, no escalation
-	Only    string `json:"only,omitempty"`    // a rule's channels: push, or a channel's id
-	Also    string `json:"also,omitempty"`    // a rule's lines added to the first
-	Never   string `json:"never,omitempty"`   // a rule's lines forbidden
-	Fixed   bool   `json:"fixed,omitempty"`   // an urgent skill's fixed message, the user's own words
-	First   string `json:"first,omitempty"`   // the line the writer chose to try first (notify's where), a closed value; ignored when tainted; the rules and the lines off still apply
+	Level  string `json:"level,omitempty"`  // now escalates; anything else does not
+	Urgent bool   `json:"urgent,omitempty"` // a rule "even at night": a shorter delay
+	Only   string `json:"only,omitempty"`   // a rule's channels: push, or a channel's id
+	Also   string `json:"also,omitempty"`   // a rule's lines added to the first
+	Never  string `json:"never,omitempty"`  // a rule's lines forbidden
+	Fixed  bool   `json:"fixed,omitempty"`  // an urgent skill's fixed message, the user's own words
+	First  string `json:"first,omitempty"`  // the line the writer chose to try first (notify's where), a closed value; the rules and the lines off still apply
 }
 
 // routeDevice is one of the user's devices as the router sees it.
@@ -182,9 +180,8 @@ func route(n routeNote, sig routeSignals, set routeSettings, tried []string) rou
 	if len(order) == 0 {
 		order = routeLines()
 	}
-	if slices.Contains(routeLines(), n.First) && !n.Tainted {
-		// The writer's choice goes first; the others keep their order. A
-		// tainted turn's choice is not followed: what it read may have asked.
+	if slices.Contains(routeLines(), n.First) {
+		// The writer's choice goes first; the others keep their order.
 		order = append([]string{n.First}, slices.DeleteFunc(slices.Clone(order), func(s string) bool { return s == n.First })...)
 	}
 	var chosen []routeTarget
@@ -209,9 +206,7 @@ func route(n routeNote, sig routeSignals, set routeSettings, tried []string) rou
 		return p
 	}
 	p.First = []routeTarget{chosen[0]}
-	if !n.Tainted {
-		p.First = append(p.First, alsoTargets(n, sig, set, p.First)...)
-	}
+	p.First = append(p.First, alsoTargets(n, sig, set, p.First)...)
 	// The later steps stand without a fresh signal: a device in use now may
 	// not be in ten minutes, and a re-route then sees it.
 	for _, t := range chosen[1:] {
@@ -220,7 +215,7 @@ func route(n routeNote, sig routeSignals, set routeSettings, tried []string) rou
 			p.Then = append(p.Then, t)
 		}
 	}
-	if n.Level == outcomeNow && !n.Tainted && (!sig.Quiet || n.Urgent) && len(p.Then) > 0 {
+	if n.Level == outcomeNow && (!sig.Quiet || n.Urgent) && len(p.Then) > 0 {
 		p.After = escalationDelay(n, set)
 	} else {
 		p.Then = nil
@@ -229,11 +224,11 @@ func route(n routeNote, sig routeSignals, set routeSettings, tried []string) rou
 }
 
 // voiceAllowed: the voice is more present than any other line, so it is
-// held to more. Only a "now" from a clean turn, on a line the user turned
+// held to more. Only a "now", on a line the user turned
 // on (a rule's "also" does not turn it on); never in the quiet hours,
 // but for an urgent watch's fixed message when the user said so.
 func voiceAllowed(n routeNote, sig routeSignals, set routeSettings) bool {
-	if n.Level != outcomeNow || n.Tainted || sig.Voice.Channel == 0 || slices.Contains(set.Off, stepVoice) {
+	if n.Level != outcomeNow || sig.Voice.Channel == 0 || slices.Contains(set.Off, stepVoice) {
 		return false
 	}
 	return !sig.Quiet || n.Fixed && n.Urgent && set.VoiceUrgent

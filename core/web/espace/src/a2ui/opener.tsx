@@ -11,8 +11,7 @@ import { Icon } from "./icons";
 // waits where its page places it, once.
 // It reads as a letter: who and when, quietly, on one line; its subject;
 // its text, shown as text, never as HTML. One « détails » at the foot
-// holds the item as read. Someone else's words are marked once, by the
-// page's head (its ⚠): nothing here repeats it.
+// holds the item as read.
 
 // OpenState is a row's: open or not, and what was read.
 // pending is the read under way, kept with it: a row drawn again while it
@@ -27,28 +26,19 @@ export function sender(from: string): { name: string; address?: string } {
 }
 
 // OpenedView is an item opened, as read (st), below a page's line
-// (page/items.tsx). marked: the page's head already says someone else's
-// words; named: the page's words for it, said with a warning when
+// (page/items.tsx). named: the page's words for it, said with a warning when
 // eriphe-core finds they do not say the item read (misleading).
-export function OpenedView({ st, marked, named }: { st: OpenState; marked: boolean; named?: string }) {
+export function OpenedView({ st, named }: { st: OpenState; named?: string }) {
   const { t, lang } = useWords();
   const r = st.read;
   if (st.loading || !r) return <p className="a2-openwait" role="status">{t("espace.open.loading")}</p>;
   if (r.error) return <p className="a2-openfail" role="status">{r.error}</p>;
   const who = r.from ? sender(r.from) : null;
   const when = r.date ? stamp(lang, r.date) || r.date : "";
-  // Someone else's words on a page not marked as such (the page's head says it
-  // otherwise): a small amber sign, its sentence on hover.
-  const taint = r.external && !marked && (
-    <span className="a2-taint" role="img" title={t("espace.external.why")} aria-label={t("espace.external.why")}>
-      <Icon name="warning" />
-    </span>
-  );
   return (
     <article className="a2-read">
-      {(who || when || taint) && (
+      {(who || when) && (
         <header className="a2-read-head">
-          {taint}
           {who && (
             <span className="a2-read-from" title={r.from}>
               {who.name}

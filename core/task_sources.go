@@ -70,7 +70,7 @@ func (c *core) askSource(task string, in askSourceIn) (map[string]any, error) {
 	c.store.db.QueryRow(`SELECT COUNT(*) FROM access_asks WHERE task_id = ? AND server = ? AND category = ? AND account = ? AND state = ?`,
 		task, need.Server, need.Category, need.Account, startProposed).Scan(&n)
 	if n == 0 {
-		c.newAccessAsk(accessQuestion{TaskID: task, Need: need, Tainted: c.writeTaint(task)})
+		c.newAccessAsk(accessQuestion{TaskID: task, Need: need})
 	}
 	return map[string]any{"state": "asked", "note": "A card asks the user. Go on with the rest: you are told what they say."}, nil
 }

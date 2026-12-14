@@ -251,22 +251,17 @@ func TestWaitingWithdrawRacesDelivery(t *testing.T) {
 	}
 }
 
-// The words of an ask: link of a page marked external, delivered, taint
-// the turn as an untrusted channel's message does, and say so; a clean
-// page's are the user's own.
-func TestExternalAskTaintsItsTurn(t *testing.T) {
+// The words of a page's ask: link are the page's, not the user's own: the
+// turn is told, and they are never taken for theirs.
+func TestAskIsNotTheUsersWords(t *testing.T) {
 	c, _, _ := waitingCore(t)
-	if err := c.addAsk("Ajoute mes mails", "n1", false); err != nil {
+	if err := c.addAsk("Ajoute mes mails", "n1"); err != nil {
 		t.Fatal(err)
 	}
-	if turn := deliverNow(t, c); !strings.Contains(turn, "Ajoute mes mails") || len(c.turnTaint()) != 0 {
-		t.Fatalf("a clean page's ask: taint %v; turn:\n%s", c.turnTaint(), turn)
+	if turn := deliverNow(t, c); !strings.Contains(turn, "Ajoute mes mails") || !strings.Contains(turn, "lien d'une page") {
+		t.Fatalf("turn:\n%s", turn)
 	}
-	if err := c.addAsk("Ajoute mes mails", "n1", true); err != nil {
-		t.Fatal(err)
-	}
-	turn := deliverNow(t, c)
-	if !strings.Contains(turn, "lien d'une page extérieure") || !containsStr(c.turnTaint(), askTaintPrefix+"n1") {
-		t.Fatalf("an external page's ask: taint %v; turn:\n%s", c.turnTaint(), turn)
+	if c.turnFromUser() {
+		t.Fatal("a page's words taken for the user's")
 	}
 }

@@ -4,8 +4,7 @@ import { rest } from "./rest";
 
 // A page as a bilan (docs/node-format.md), against the test core of
 // TestEspaceScenario: the bilan on top, drawn larger; the mails of two
-// accounts (mail/bilan) as references, the page written after an external
-// read (one sign in the page's head, nothing on its lines); « À traiter »
+// accounts (mail/bilan) as references; « À traiter »
 // whose rows say the mails; the reply its skill drafted for Sam and « À
 // jeter »'s trashes (a trash per mail, folded into one card, each mail a
 // line with its box) wait once each at the page's foot, never on a row.
@@ -32,10 +31,6 @@ test("a page as a bilan: its cards once at the foot, an item read as a letter, a
   await expect(lead).toHaveText("1 réponse attendue : Sam, avant vendredi. 1 hameçonnage dans le lot à jeter.");
   const size = (n: number) => pg.locator(".pg-doc .md-p").nth(n).evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
   expect(await size(0)).toBeGreaterThan(await size(1));
-  // Someone else's words: one sign in the head (its ⚠, no word), nothing on the lines.
-  await expect(pg.locator(".pg-title .ext-mark")).toHaveCount(1);
-  await expect(pg.locator(".a2-inline-ext")).toHaveCount(0);
-  await expect(pg.getByText("extérieur", { exact: true })).toHaveCount(0);
 
   // « À traiter »: the rows say the mails, no card on any; the reply its
   // skill drafted for Sam and the trash of « À jeter » wait once each, at
@@ -60,7 +55,6 @@ test("a page as a bilan: its cards once at the foot, an item read as a letter, a
   await expect(read.locator(".a2-read-title")).toHaveText("Devis terrasse");
   await expect(read.locator(".a2-read-text")).toContainText("Peux-tu me dire avant vendredi");
   await expect(read.locator(".a2-inline-yes, .a2-proposal")).toHaveCount(0);
-  await expect(read.locator(".a2-taint")).toHaveCount(0); // the page's head says it
   await shots(page, "2-mail-opened");
   await todo.locator(".md-title").click();
   await expect(read).toHaveCount(0);

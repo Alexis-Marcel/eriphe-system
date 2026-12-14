@@ -39,7 +39,7 @@ import (
 //   - eriphe-catalog is a server Eriphe provides (pool.go provide), in the
 //     pool like any, lent to no agent: the brain needs none of it, and a
 //     server's words about its tools are not for a model to act on. The
-//     page holds them: the node is external, its server not trusted.
+//     page holds them.
 //     catalog_accept is never to any agent,
 //     the brain, a task or a skill alike, whatever was allowed before:
 //     only the user's yes on a card code made runs them
@@ -555,7 +555,6 @@ func (c *core) refreshToolReview() {
 	body := reviewPage(lang, chs, c.reviewCardRefs(id, chs))
 	_, err = c.nodes.Change(id, d.Version.Hash, nodeByCode, func(n *nodefile.Node) error {
 		was, _ := n.Bytes()
-		n.Meta.External = true // the servers' words
 		if err := n.AuthorBody(body); err != nil {
 			return err
 		}
@@ -585,7 +584,7 @@ func (c *core) ensureToolReview() (string, error) {
 	}
 	lang := c.userLang()
 	d, err := c.nodes.Create(nodestore.New{Title: tr(lang, "review.title"), Description: reviewDescription, Body: reviewPage(lang, nil, nil),
-		External: true, TitleTrusted: true, OpenedBy: &nodefile.Origin{By: nodefile.OpenedEriphe}, Author: nodeByCode})
+		OpenedBy: &nodefile.Origin{By: nodefile.OpenedEriphe}, Author: nodeByCode})
 	if err != nil {
 		return "", err
 	}
@@ -604,7 +603,7 @@ var errSameBody = errors.New("the same body")
 // first), a line each (what changed and what the tool does now, marked
 // when risky) that references its change, only what changed under it. The
 // words are the servers': escaped, never a link of their own, and the
-// node is external. The card's line is code's, its words too.
+// The card's line is code's, its words too.
 func reviewPage(lang string, chs []toolChange, cards []string) string {
 	var b strings.Builder
 	b.WriteString(tr(lang, "review.lead") + "\n")
@@ -731,7 +730,7 @@ func (c *core) reviewCard(node string, ch toolChange) {
 	input := map[string]any{"ids": []string{ch.ID}}
 	raw, _ := json.Marshal(input)
 	fields, _ := json.Marshal(cardFields(nil, input))
-	labels, _ := json.Marshal([]itemLabel{{ID: ch.ID, Title: ch.Label, Detail: ch.KindText, Server: reviewServer, External: true}})
+	labels, _ := json.Marshal([]itemLabel{{ID: ch.ID, Title: ch.Label, Detail: ch.KindText, Server: reviewServer}})
 	res, err := c.store.db.Exec(`INSERT INTO access_asks (task_id, server, category, call, input, created, node, item, labels)
 		VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?)`, reviewServer, catChange, tool+" "+string(fields), string(raw), time.Now().Unix(),
 		node, ch.ID, string(labels))
