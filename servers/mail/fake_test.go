@@ -65,6 +65,10 @@ type fakeIMAP struct {
 	mu     sync.Mutex
 	tokens map[string]string // user -> accepted OAuth token
 	logins []string          // mechanisms used, in order
+
+	// selected, when set before the server is used, hears each folder a
+	// client has just opened.
+	selected func(user, folder string)
 }
 
 type imapMode int
@@ -158,7 +162,8 @@ func deliver(t *testing.T, u *imapmemserver.User, folder, raw string, flags ...i
 
 type fakeSession struct {
 	*imapmemserver.UserSession
-	f *fakeIMAP
+	f    *fakeIMAP
+	user string
 }
 
 var _ imapserver.SessionIMAP4rev2 = (*fakeSession)(nil)
@@ -169,8 +174,16 @@ func (s *fakeSession) Login(username, password string) error {
 	if !ok || s.f.pass[username] != password {
 		return imapserver.ErrAuthFailed
 	}
-	s.UserSession = imapmemserver.NewUserSession(u)
+	s.UserSession, s.user = imapmemserver.NewUserSession(u), username
 	return nil
+}
+
+func (s *fakeSession) Select(name string, o *imap.SelectOptions) (*imap.SelectData, error) {
+	d, err := s.UserSession.Select(name, o)
+	if err == nil && s.f.selected != nil {
+		s.f.selected(s.user, name)
+	}
+	return d, err
 }
 
 func (s *fakeSession) Close() error {
