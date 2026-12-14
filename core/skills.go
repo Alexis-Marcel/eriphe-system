@@ -297,6 +297,9 @@ func parseSkillMD(raw []byte) (skillManifest, error) {
 	if m.Uses, err = parseSkillUses(keys["model"], keys["tools"], keys["repos"]); err != nil {
 		return m, err
 	}
+	if m.Uses.Permissions, err = parseSkillPermissions(keys["permissions"], lists["permissions"]); err != nil {
+		return m, err
+	}
 	m.Trigger, err = parseSkillTrigger(m)
 	return m, err
 }

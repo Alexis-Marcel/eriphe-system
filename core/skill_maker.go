@@ -24,7 +24,7 @@ import (
 // is lent.
 
 // skillMakerInstruction is what a task that makes skills is told.
-const skillMakerInstruction = "You may write the user's skills and monitors, with the tools of " + nodesServer + ": list_skills, read_skill, skill_runs and monitors read what exists and what it did; write_skill proposes a skill, or a new version of one (its whole instructions), with the monitor its when keys on if it is new; write_monitor proposes a monitor alone, or a change of one; try_monitor tries one first. Read the skill and its runs before changing it, try a monitor before proposing it (not a read on approval: propose it directly), and propose once. Nothing runs before the user's yes on its card: say in your node what you proposed and why, and never call it in force."
+const skillMakerInstruction = "You may write the user's skills and monitors, with the tools of " + nodesServer + ": list_skills, read_skill, skill_runs and monitors read what exists and what it did; write_skill proposes a skill, or a new version of one (its whole instructions), with the monitor its when keys on if it is new; write_monitor proposes a monitor alone, or a change of one; try_monitor tries one first. Read the skill and its runs before changing it, try a monitor before proposing it (not a read on approval: propose it directly), and propose once. What the user said a skill may do without asking goes in its permissions, tool by tool: never more than they said, and say it in your node. Nothing runs before the user's yes on its card: say in your node what you proposed and why, and never call it in force."
 
 func taskMakesSkillsKey(task string) string { return "task_make_skills:" + task }
 

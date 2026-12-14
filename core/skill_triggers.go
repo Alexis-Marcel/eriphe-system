@@ -30,6 +30,9 @@ import (
 //
 //	model: haiku                             the agent its tasks run with (Settings → Agents)
 //	tools: [mail, calendar]                  the catalog servers its tasks are lent
+//	permissions: [mail.create_draft, agenda.create_event sam@example.org]
+//	                                         the tools On approval it uses without asking, each in
+//	                                         one account (permissions.go): every task that follows it
 //	repos: [owner/name]                      its repositories: a run's steps may borrow them
 //	                                         (node_steps.go), run_task lends the one (task_launch.go)
 //
@@ -66,6 +69,9 @@ type skillUses struct {
 	Model string
 	Tools []string // catalog servers
 	Repos []string // owner/name
+	// Permissions: "server.tool account" (permissions.go); the user approves
+	// them with the version, for every task that follows it.
+	Permissions []string
 }
 
 // parseSkillUses reads a front matter's model, tools and repos.
@@ -94,6 +100,33 @@ func parseSkillUses(model, tools, repos string) (skillUses, error) {
 	return u, nil
 }
 
+// skillPermissionRe is a permission as a SKILL.md writes it: one tool, never a
+// server nor a glob, and its account after a space.
+var skillPermissionRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}\.[A-Za-z0-9_./-]{1,128}( [^\s,\[\]]{1,128}( [^\s,\[\]]{1,128}){0,5})?$`)
+
+// parseSkillPermissions reads a front matter's permissions: a list in
+// brackets, or a line each (lines).
+func parseSkillPermissions(raw string, lines []string) ([]string, error) {
+	if len(lines) == 0 {
+		lines = strings.Split(strings.Trim(strings.TrimSpace(raw), "[]"), ",")
+	}
+	var out []string
+	for _, l := range lines {
+		p := strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(l), `"'`)), " ")
+		switch {
+		case p == "" || slices.Contains(out, p):
+		case !skillPermissionRe.MatchString(p):
+			return nil, skillErr("skills.err.permissions", p)
+		default:
+			out = append(out, p)
+		}
+	}
+	if len(out) > permissionsMax {
+		return nil, skillErr("skills.err.permissions", raw)
+	}
+	return out, nil
+}
+
 // Text says what a skill uses in words, "" for nothing.
 func (u skillUses) Text(lang string) string {
 	var parts []string
@@ -102,6 +135,9 @@ func (u skillUses) Text(lang string) string {
 	}
 	if len(u.Tools) > 0 {
 		parts = append(parts, fmt.Sprintf(tr(lang, "skills.uses.tools"), strings.Join(u.Tools, ", ")))
+	}
+	if len(u.Permissions) > 0 {
+		parts = append(parts, fmt.Sprintf(tr(lang, "skills.uses.permissions"), strings.Join(u.Permissions, ", ")))
 	}
 	if len(u.Repos) > 0 {
 		parts = append(parts, fmt.Sprintf(tr(lang, "skills.uses.repos"), strings.Join(u.Repos, ", ")))

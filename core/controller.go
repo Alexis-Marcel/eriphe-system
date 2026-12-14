@@ -331,6 +331,9 @@ type runRequest struct {
 	// as "server.tool account" (permissions.go): asked with its start, but
 	// those its launcher holds.
 	Permissions []string
+	// approved are those the user approved with the skill it follows: given
+	// without a card.
+	approved []string
 	// launcher: the task that launched it; what it holds goes on without a
 	// card.
 	launcher string
@@ -492,6 +495,16 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		Kind: kind, Tools: strings.Join(grant, ","), Folders: lent.folderNames(), Resources: lent.List, Pinned: r.Device != ""}
 	if waiting != nil {
 		t.PendingReason = waiting.reason
+	}
+	if len(r.approved) > 0 {
+		given, err := c.permissionNeeds(r.approved)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range given {
+			c.store.keepGrant(t.ID, n, byUser, "approuvé avec le skill "+r.skill)
+		}
+		needs = slices.DeleteFunc(needs, func(n startNeed) bool { return n.Server != "" && slices.Contains(given, n.need()) })
 	}
 	if kind == "worker" && r.launcher != "" {
 		c.store.set(launcherKey(t.ID), r.launcher)

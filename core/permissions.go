@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -17,6 +18,9 @@ import (
 //     (runRequest.Permissions): one card asks them all (task_start.go).
 //   - Later, the task asks one (ask_permission), or just calls the tool:
 //     the card then asks that one call (askTaskCall, access_card.go).
+//   - A skill is a task that comes back: its SKILL.md names them, the user
+//     approves them with the version, and every task that follows it has
+//     them. A yes given during a run is for that call alone.
 //   - A task launched by another (a step) gets those its launcher holds
 //     without a card, when they are named for it: never more than it.
 //
@@ -133,6 +137,36 @@ func permitWords(n accessNeed, title, lang string) string {
 		s = fmt.Sprintf(tr(lang, "access.perm.where"), s, where)
 	}
 	return s
+}
+
+// skillPermissions are those of a skill's approved version that still hold:
+// one whose tool or account is gone, or is now at Never, gives nothing, and
+// the skill runs without it.
+func (c *core) skillPermissions(skill string, u skillUses) []string {
+	var out []string
+	for _, p := range u.Permissions {
+		if _, err := c.permissionNeeds([]string{p}); err != nil {
+			log.Printf("skill %s: %v", skill, err)
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// skillPermissionWords say a skill's permissions on its card, a line each,
+// as code resolves them now.
+func (c *core) skillPermissionWords(list []string, lang string) string {
+	var lines []string
+	for _, p := range list {
+		n, value, err := c.permissionNeed(p)
+		if err != nil || value == gridNever {
+			lines = append(lines, fmt.Sprintf(tr(lang, "card.skill.gone"), p))
+			continue
+		}
+		lines = append(lines, c.permissionWords(n, lang))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // launcher is the task that launched one, alive: what it holds, it may
