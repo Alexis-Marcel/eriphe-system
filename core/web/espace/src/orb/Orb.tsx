@@ -5,17 +5,18 @@ import { TOP } from "../graph/camera";
 import { extent, type LNode, type Pos, type Pt } from "../graph/layout";
 import { titleOf } from "../graph/model";
 import { useWords } from "../i18n";
-import { glide, homePoint, keepOnScreen, placeBeside, placeHome, type Placed, type Rect, type Side } from "./model";
+import { glide, homePoint, inTheWay, keepOnScreen, placeBeside, placeHome, type Placed, type Rect, type Ring, type Side } from "./model";
 import { useOrb } from "./useOrb";
 import { Words } from "./Words";
 
 // Orb is Eriphe in the graph: a small blue orb. It rests in the bar (its
 // dock); when it has something to say or works, it glides beside the
 // subject it is about (a bubble, or its page when open), on the side where
-// it covers nothing: no bubble, no title, no page, not the bar; at the
-// home, to a free spot near the middle of the screen. It is no body of the
-// simulation: it reads where the bodies are and gives way to all of them,
-// following its subject when it moves. Its words open away from the
+// it covers nothing the user reads: not its subject, no open page, no
+// glance tile, not the bar; at the home, to a free spot near the middle of
+// the screen. It is no body of the simulation: it floats over the graph,
+// passing over the closed bubbles (inTheWay), and follows its subject
+// when it moves. Its words open away from the
 // subject; it shows them once there. With less motion asked, it goes at
 // once. Each frame is written straight to its elements: no drawing again.
 // It looks where to go only when something moved: what it says, the graph
@@ -42,7 +43,7 @@ export function Orb({ bodies, positions, pageRect, onFrame, cam, onOpen }: {
   const reduced = useMemo(() => matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const orb = useRef<HTMLButtonElement>(null);
   const say = useRef<HTMLDivElement>(null);
-  const st = useRef<{ cur: Pt | null; side?: Side | "home"; home?: Pt; key: string; raf: number | null; still: number }>({ cur: null, key: "", raf: null, still: 0 });
+  const st = useRef<{ cur: Pt | null; side?: Side | "home"; ring?: Ring; home?: Pt; key: string; raf: number | null; still: number }>({ cur: null, key: "", raf: null, still: 0 });
   const latest = useRef({ show, bodies, crowded });
   latest.current = { show, bodies, crowded };
 
@@ -78,6 +79,7 @@ export function Orb({ bodies, positions, pageRect, onFrame, cam, onOpen }: {
     let avoid: Rect[] = [];
     if (docked) {
       s.side = undefined;
+      s.ring = undefined;
       s.home = undefined;
     } else {
       const at = positions();
@@ -91,12 +93,12 @@ export function Orb({ bodies, positions, pageRect, onFrame, cam, onOpen }: {
         return { l: cx + (p[0] - h) * k, t: cy + top * k, r: cx + (p[0] + h) * k, b: cy + bot * k };
       };
       const screen: Rect = { l: 8, t: TOP, r: innerWidth - 8, b: innerHeight - 8 };
-      // What is on screen only: a big graph's far bubbles are in no one's way.
+      // What is on screen only: a big graph's far pages are in no one's way.
       const onScreen = (r: Rect) => r.r > screen.l - 40 && r.l < screen.r + 40 && r.b > screen.t - 40 && r.t < screen.b + 40;
       const obstacles: Rect[] = [];
       for (const b of bodies) {
         const p = at[b.id];
-        if (!p) continue;
+        if (!p || !inTheWay(b, show.node)) continue;
         const r = rect(b, p);
         if (onScreen(r) || b.id === show.node) obstacles.push(r);
       }
@@ -109,11 +111,12 @@ export function Orb({ bodies, positions, pageRect, onFrame, cam, onOpen }: {
       if (s.key !== show.key) {
         s.key = show.key;
         s.side = undefined;
+        s.ring = undefined;
         s.home = undefined;
       }
       const target = show.node ? bodies.find((b) => b.id === show.node && at[b.id]) : undefined;
       if (target) {
-        placed = placeBeside(rect(target, at[target.id]), words, obstacles, screen, s.side);
+        placed = placeBeside(rect(target, at[target.id]), words, obstacles, screen, s.side, s.ring);
       } else {
         placed = placeHome(words, obstacles, screen, s.home);
         s.home = placed ? homePoint(placed, words) : undefined;
@@ -124,9 +127,11 @@ export function Orb({ bodies, positions, pageRect, onFrame, cam, onOpen }: {
         // Its words whole on screen, flipped or slid in if need be.
         placed = keepOnScreen(placed, screen, avoid);
         s.side = placed.side;
+        s.ring = placed.ring;
         to = placed.orb;
       } else {
         s.side = undefined;
+        s.ring = undefined;
         docked = true;
       }
     }

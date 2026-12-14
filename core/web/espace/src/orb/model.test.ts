@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GraphNode, OrbFeed } from "../data/api";
-import { close, expires, glide, GAP, homePoint, keepOnScreen, leaves, NEAR, ORB, orbShow, placeBeside as besideOrNone, placeHome as homeOrNone, replaced, WORDS_MS, type Closed, type Mind, type Rect } from "./model";
+import { close, expires, glide, GAP, homePoint, inTheWay, keepOnScreen, leaves, NEAR, ORB, orbShow, placeBeside as besideOrNone, placeHome as homeOrNone, replaced, WORDS_MS, type Closed, type Mind, type Rect } from "./model";
 
 // Where it goes when there is a free spot (the cases below have one).
 const placeBeside = (...a: Parameters<typeof besideOrNone>) => besideOrNone(...a)!;
@@ -184,6 +184,30 @@ describe("where the orb goes", () => {
     const prod: Rect = { l: 744, t: 0, r: 1364, b: 630 };
     const band: Rect = { l: 0, t: 520, r: 1440, b: 760 }; // bubbles all along under it
     expect(besideOrNone(mail, [360, 58], [mail, prod, band, bar], screen)).toBeNull();
+  });
+
+  it("keeps its spot around its subject while it stays free, so that it does not hop", () => {
+    const mail: Rect = { l: 76, t: 104, r: 696, b: 516 };
+    const prod: Rect = { l: 860, t: 0, r: 1364, b: 630 };
+    const under: Rect = { l: 350, t: 530, r: 430, b: 610 };
+    const all = [mail, prod, under, bar];
+    const p = besideOrNone(mail, [360, 58], all, screen)!;
+    expect(p.side).toBe("around");
+    // another spot, further round, is the one it had: it stays there
+    const other = besideOrNone(mail, [360, 58], all, screen, "around", [p.ring![0] + 40, p.ring![1]])!;
+    expect(other.ring).toEqual([p.ring![0] + 40, p.ring![1]]);
+    // taken now: it looks again
+    const dot: Rect = { l: other.orb[0] - 2, t: other.orb[1] - 2, r: other.orb[0] + 2, b: other.orb[1] + 2 };
+    const again = besideOrNone(mail, [360, 58], [...all, dot], screen, "around", other.ring);
+    expect(again?.ring).not.toEqual(other.ring);
+  });
+
+  it("gives way to its subject, an open page and a glance tile, and floats over the closed bubbles", () => {
+    expect(inTheWay({ id: "sub" }, "sub")).toBe(true);
+    expect(inTheWay({ id: "page", box: [600, 400] }, "sub")).toBe(true);
+    expect(inTheWay({ id: "tile", tile: [160, 90] }, "sub")).toBe(true);
+    expect(inTheWay({ id: "closed" }, "sub")).toBe(false);
+    expect(inTheWay({ id: "closed" }, null)).toBe(false);
   });
 
   it("keeps its side while it stays free, so that it does not hop", () => {

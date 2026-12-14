@@ -243,6 +243,23 @@ describe("the orb", () => {
     expect(line.querySelector(".orb-mini")).toBeNull();
   });
 
+  it("floats over the closed bubbles: one filling the screen does not keep it in the bar", async () => {
+    const crowd: LNode[] = [{ id: "sub", links: [], r: 30, lw: 120, lh: 44 }, { id: "mail", links: [], r: 4000, lw: 160, lh: 44 }];
+    reduce = true;
+    await act(async () =>
+      root.render(
+        <WordsContext.Provider value={{ t: makeT(strings.fr), lang: "fr" }}><OrbProvider>
+          <Orb bodies={crowd} positions={() => at} pageRect={() => undefined} onFrame={() => () => undefined} cam={[motionValue(300), motionValue(300), motionValue(1)]} onOpen={() => undefined} />
+          <Bar boot={boot} narrow={false} />
+        </OrbProvider></WordsContext.Provider>,
+      ),
+    );
+    await feed({ asked: 4, answer: { seq: 5, node: "sub", text: "C'est fait." } });
+    expect(orb().classList.contains("docked")).toBe(false);
+    expect(say()?.classList.contains("on")).toBe(true);
+    expect(el.querySelector(".orb-line")).toBeNull();
+  });
+
   it("glides to its place, or goes at once when less motion is asked", async () => {
     const place = async () => {
       await draw();
