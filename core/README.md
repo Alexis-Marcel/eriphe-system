@@ -1539,10 +1539,14 @@ model:
   given to the asker and kept in the asker's node's trace (which it marks external), and it is closed.
   The call waits 4 minutes, then gives the research's id to wait again with; a report no call waits
   for is told to the asker as a message. Five at once for a task, 30 minutes each, stopped with their
-  asker; the brain hears of none. An asker that waits does not count as resting.
+  asker; the brain hears of none. An asker whose turn ends meanwhile sleeps, its turn not judged:
+  the research's end is its next turn.
 - **An address in a question** goes to whoever wrote it, with what it carries: it must be in a message
   of the user's or in a research's report, else a card asks the user, whose yes is good for once.
-- **What is left**: a question can carry a few words out, and an agent can be told something false.
+- **What is left**: a question can carry words out, and an agent can be told something false. And the
+  model's provider stays reachable, with the model's key in the container: a command the task runs can
+  call the provider's API itself, with its server-side web tools or another account's key, which the
+  policy does not see. Only ending that TLS session at the relay, as for an access, would close it.
   A bare domain name is not taken for an address. An eriphe-device from before `closed` ignores it.
 
 ## Telling a task at work (`task_tell.go`)

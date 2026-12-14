@@ -80,7 +80,7 @@ func (c *core) webResearch(ctx context.Context, asker string, in webResearchIn) 
 			return nil, err
 		}
 	}
-	return c.awaitResearch(ctx, id)
+	return c.awaitResearch(ctx, asker, id)
 }
 
 func (c *core) startResearch(ctx context.Context, asker, question string) (string, error) {
@@ -141,7 +141,7 @@ func (c *core) webAgent(asker string) (string, error) {
 	return "", errors.New("no agent here can search the web")
 }
 
-func (c *core) awaitResearch(ctx context.Context, id string) (map[string]any, error) {
+func (c *core) awaitResearch(ctx context.Context, asker, id string) (map[string]any, error) {
 	c.researchWaits.Store(id, true) // its report is read here: no message tells it
 	defer c.researchWaits.Delete(id)
 	until, last := time.Now().Add(webResearchWait), false
@@ -149,6 +149,10 @@ func (c *core) awaitResearch(ctx context.Context, id string) (map[string]any, er
 		var state, report string
 		if err := c.store.db.QueryRow(`SELECT state, report FROM web_researches WHERE task = ?`, id).Scan(&state, &report); err != nil {
 			return nil, err
+		}
+		if note := c.store.get(askerNoteKey(asker)); state != researchRunning && strings.Contains(note, id) {
+			lines := slices.DeleteFunc(strings.Split(note, "\n"), func(l string) bool { return strings.Contains(l, id) })
+			c.store.set(askerNoteKey(asker), strings.Join(lines, "\n")) // it knows this one
 		}
 		switch state {
 		case researchDone:
@@ -211,7 +215,9 @@ func (c *core) endResearch(id, asker, end, report string) {
 	}
 	c.store.db.Exec(`UPDATE web_researches SET state = ?, report = ? WHERE task = ?`, end, report, id)
 	if _, waits := c.researchWaits.Load(id); waits {
-		return
+		if t, err := c.store.task(asker); err != nil || t.State != stateIdle {
+			return // the call gives it
+		}
 	}
 	if end == researchDone {
 		c.tellAsker(asker, fmt.Sprintf("Your web research %s is done: read its report with web_research, research %s.", id, id))
@@ -220,9 +226,10 @@ func (c *core) endResearch(id, asker, end, report string) {
 	}
 }
 
-// tellAsker tells a task something about what it asked: at its next step, or
-// at the end of its turn when its agent or its machine takes no message
-// before. One that ended is told nothing.
+// tellAsker tells a task something about what it asked: at its next step, or,
+// when its agent or its machine takes no message at work, once its turn ends
+// (researchHolds): queued now, it would hold back the answers to its
+// permissions. One that ended is told nothing.
 func (c *core) tellAsker(asker, text string) {
 	t, err := c.store.task(asker)
 	if err != nil || finished(t.State) {
@@ -231,11 +238,31 @@ func (c *core) tellAsker(asker, text string) {
 	if _, err := c.tellTask(context.Background(), asker, "[From Eriphe] ", text); err == nil {
 		return
 	}
-	if err := c.store.addInbox(asker, "message", map[string]any{"text": "[From Eriphe] " + text}); err != nil {
-		log.Printf("task %s: %v", asker, err)
-		return
+	if was := c.store.get(askerNoteKey(asker)); was != "" {
+		text = was + "\n" + text
 	}
-	c.bump()
+	c.store.set(askerNoteKey(asker), text)
+}
+
+func askerNoteKey(id string) string { return "asker_note:" + id }
+
+// researchHolds tells whether a task whose turn ended is not done: a
+// research it asked for runs, whose end wakes it, or what it could not be
+// told at work is its next turn. Its turn is then not judged.
+func (c *core) researchHolds(asker string) bool {
+	if c.researching(asker) {
+		return true
+	}
+	note := c.store.get(askerNoteKey(asker))
+	if note == "" {
+		return false
+	}
+	c.store.set(askerNoteKey(asker), "")
+	if _, err := c.tellTask(context.Background(), asker, "[From Eriphe] ", note); err != nil {
+		log.Printf("task %s: %v", asker, err)
+		return false
+	}
+	return true
 }
 
 // researching tells whether a task waits for a research.

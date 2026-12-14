@@ -358,8 +358,14 @@ func TestEgressClosed(t *testing.T) {
 	defer origin.Close()
 	r := newTestRelay(t, origin.Listener.Addr().String(), func(int, string) []string { return []string{"140.82.121.4"} })
 	r.rule = EgressRule{Closed: true, Hosts: []string{"api.model.example"}, Endpoints: []string{"192.168.1.20:11434"}}
+	var err error
+	if r.ca, err = newTaskCA("t-1"); err != nil {
+		t.Fatal(err)
+	}
+	r.accessHosts = []string{"registry.example:443"}
+	r.p.access = http.NotFoundHandler()
 	auth := basic("t-1", "s")
-	for _, target := range []string{"api.model.example:443", "API.model.example.:443", "192.168.1.20:11434", "eriphe-device:8790"} {
+	for _, target := range []string{"registry.example:443", "api.model.example:443", "API.model.example.:443", "192.168.1.20:11434", "eriphe-device:8790"} {
 		if code, _, _ := r.connect(t, target, auth); code != http.StatusOK {
 			t.Errorf("CONNECT %s: %d", target, code)
 		}

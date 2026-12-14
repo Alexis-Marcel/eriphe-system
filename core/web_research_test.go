@@ -207,3 +207,53 @@ func TestWebResearchAddress(t *testing.T) {
 	}
 	askWeb(t, c.core, task.ID, "Que dit example.org/offre ?")
 }
+
+// A task whose turn ends while its research runs is not judged: the
+// research's end is its next turn.
+func TestWebResearchHoldsTurn(t *testing.T) {
+	c := nodeCore(t)
+	task, _ := startInNode(t, c, runRequest{Title: "Voyage", Prompt: "Prépare."})
+	id := askWeb(t, c.core, task.ID, "Quels trains de nuit ?")
+	end := func() {
+		c.store.addEvents(task.ID, []EventRow{{Seq: 1, Type: "text", Data: map[string]any{"text": "J'attends."}}, {Seq: 2, Type: "turn_end", Data: map[string]any{"result": "J'attends."}}})
+		c.store.updateTask(task.ID, map[string]any{"state": stateIdle})
+		c.notifyBrain(task.ID, stateIdle)
+	}
+	judged := func() bool {
+		inbox, _ := c.store.inbox(task.ID)
+		raw, _ := json.Marshal(inbox)
+		return c.store.harness(task.ID).Receipt != nil || strings.Contains(string(raw), "skip_checks")
+	}
+	end()
+	if judged() {
+		t.Fatal("judged while its research runs")
+	}
+	c.researchWaits.Store(id, true) // a call cut short: its turn is over all the same
+	report(t, c.core, id, "Paris-Vienne.")
+	inbox, _ := c.store.inbox(task.ID)
+	if raw, _ := json.Marshal(inbox); !strings.Contains(string(raw), id) {
+		t.Fatalf("not woken by the report: %s", raw)
+	}
+	if tk, _ := c.store.task(task.ID); tk.State != stateRunning {
+		t.Errorf("woken, it is %s", tk.State)
+	}
+}
+
+// At work on a machine that hands no message before the turn's end, a task
+// is told then, and nothing waits in front of its permissions' answers.
+func TestWebResearchToldAtTurnEnd(t *testing.T) {
+	c := nodeCore(t) // its device says nothing of tells_at_work
+	task, _ := startInNode(t, c, runRequest{Title: "Voyage", Prompt: "Prépare."})
+	c.store.updateTask(task.ID, map[string]any{"state": stateRunning})
+	id := askWeb(t, c.core, task.ID, "Quels trains de nuit ?")
+	report(t, c.core, id, "Paris-Vienne.")
+	if inbox, _ := c.store.inbox(task.ID); len(inbox) > 0 {
+		t.Fatalf("queued while it works: %+v", inbox)
+	}
+	c.store.updateTask(task.ID, map[string]any{"state": stateIdle})
+	c.notifyBrain(task.ID, stateIdle)
+	inbox, _ := c.store.inbox(task.ID)
+	if raw, _ := json.Marshal(inbox); !strings.Contains(string(raw), id) {
+		t.Fatalf("not told at its turn's end: %s", raw)
+	}
+}
