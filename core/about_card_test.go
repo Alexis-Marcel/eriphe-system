@@ -255,8 +255,9 @@ func TestContextPackListsActiveNodes(t *testing.T) {
 			t.Errorf("node %s left out:\n%s", id, pack)
 		}
 	}
-	if strings.Contains(pack, idle.Node.Meta.ID) {
-		t.Errorf("an idle node listed:\n%s", pack)
+	// One at rest is on the map only.
+	if strings.Contains(pack, "- nœud "+idle.Node.Meta.ID) || strings.Count(pack, idle.Node.Meta.ID) != 1 {
+		t.Errorf("an idle node listed among those at work:\n%s", pack)
 	}
 	if n := strings.Count(pack, "```"); n%2 != 0 {
 		t.Errorf("unclosed fence: %d", n)

@@ -42,7 +42,7 @@ type nodeFindIn struct {
 	Sort     string       `json:"sort,omitempty" jsonschema:"a property, or title, created, changed; default: the best for the words, else the last changed"`
 	Desc     bool         `json:"desc,omitempty" jsonschema:"sort from the largest, the latest"`
 	Columns  []string     `json:"columns,omitempty" jsonschema:"properties to give with each node (tags too)"`
-	Under    string       `json:"under,omitempty" jsonschema:"a node's id: only the nodes below it, however deep"`
+	Under    string       `json:"under,omitempty" jsonschema:"a node's id: only the nodes below it, however deep; alone, it gives their map"`
 	Limit    int          `json:"limit,omitempty" jsonschema:"how many: 10 by default for words alone, else 30; 200 at most"`
 	Archived bool         `json:"archived,omitempty" jsonschema:"the archived nodes too"`
 }
@@ -57,6 +57,12 @@ type nodeCondIn struct {
 // filtered tells a find with filters or a sort: one the index answers.
 func (in nodeFindIn) filtered() bool {
 	return len(in.Tags) > 0 || len(in.Where) > 0 || strings.TrimSpace(in.Sort) != ""
+}
+
+// mapAsked tells a find that names a branch and nothing to look for in it:
+// it gives its map (node_map.go).
+func (in nodeFindIn) mapAsked() bool {
+	return strings.TrimSpace(in.Under) != "" && strings.TrimSpace(in.Query) == "" && !in.filtered() && in.Limit == 0 && len(in.Columns) == 0 && !in.Archived
 }
 
 // limit is how many nodes a find gives.
@@ -234,6 +240,14 @@ func asked(columns []string, vals map[string]any) map[string]any {
 
 // nodeFindFor is node_find, for the brain and a task alike.
 func (c *core) nodeFindFor(in nodeFindIn) (map[string]any, error) {
+	if c.nodes != nil && in.mapAsked() {
+		id := strings.TrimSpace(in.Under)
+		if _, err := c.nodes.Get(id); err != nil {
+			return nil, fmt.Errorf("under: no node %s: node_find finds it", id)
+		}
+		text, _ := c.graphMap(mapOf{root: id, most: mapMax, whole: true})
+		return map[string]any{"map": text}, nil
+	}
 	found, more, err := c.findNodes(in)
 	if err != nil {
 		return nil, err
