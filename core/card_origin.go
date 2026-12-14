@@ -136,6 +136,9 @@ func (c *core) accessYes(a accessQuestion, lang string) string {
 	case a.Call != "":
 		return "" // its text says what it does; its exact call is under Détails
 	}
+	if a.Need.Category == catDownload {
+		return fmt.Sprintf(tr(lang, "card.yes.source"), a.Need.Account)
+	}
 	return fmt.Sprintf(tr(lang, "card.yes.grant"), verbs([]string{a.Need.Category}, lang), a.Need.TargetIn(lang))
 }
 

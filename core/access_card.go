@@ -685,6 +685,9 @@ func (c *core) accessText(a accessQuestion, lang string) string {
 		// What it does to what (call_words.go).
 		return c.callText(a, lang)
 	}
+	if a.Need.Category == catDownload {
+		return fmt.Sprintf(tr(lang, "access.ask.source"), title, a.Need.Account)
+	}
 	return fmt.Sprintf(tr(lang, "access.ask.task"), title, verbs([]string{a.Need.Category}, lang), a.Need.TargetIn(lang))
 }
 
@@ -783,6 +786,9 @@ func (c *core) decideAccess(ctx context.Context, id int64, approve bool) error {
 		c.store.grantAccess(a.TaskID, a.Need)
 	} else {
 		c.store.logDecision(a.TaskID, "", "access "+a.Need.Server+"."+a.Need.Category, map[string]any{"account": a.Need.Account}, decideDeny, byUser, "refusé sur la carte")
+	}
+	if c.sourceDecided(a, approve) { // task_sources.go
+		return nil
 	}
 	c.settleWaiting(ctx, a, approve)
 	return nil

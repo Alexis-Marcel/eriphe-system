@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -43,6 +44,10 @@ type EgressRule struct {
 	// model's provider), its endpoints and accesses, and nothing else.
 	Closed bool     `json:"closed,omitempty"`
 	Hosts  []string `json:"hosts,omitempty"`
+	// With Closed, what the relay reads (egress_guard.go): the sources the
+	// task downloads from, and its model's provider when it knows its API.
+	Sources []string     `json:"sources,omitempty"`
+	Model   *EgressModel `json:"model,omitempty"`
 }
 
 // allows tells whether the rule lets the task reach a public host.
@@ -128,6 +133,8 @@ type egressTask struct {
 	ca          *taskCA
 	// The host:port of its SSH accesses (egress_ssh.go).
 	tunnels []string
+	// The key of its model's provider (egress_guard.go).
+	modelKey string
 }
 
 type egressProxy struct {
@@ -148,6 +155,11 @@ type egressProxy struct {
 	// (endpointControl), but for tests.
 	dialEndpoint func(ctx context.Context, network, addr string) (net.Conn, error)
 	logf         func(format string, args ...any)
+	// The relay's own sessions with what it reads (egress_guard.go); roots
+	// are the system's authorities when nil.
+	onwardOnce sync.Once
+	onwardRT   http.RoundTripper
+	roots      *x509.CertPool
 	// access serves the requests of a task's accesses (egress_access.go).
 	access http.Handler
 	// sshCore opens a task's session through eriphe-core (egress_ssh.go).
@@ -178,12 +190,12 @@ func (n *device) egressAuthorizer(id, secret string) (*egressTask, bool) {
 	if t == nil || t.secret == "" || subtle.ConstantTimeCompare([]byte(secret), []byte(t.secret)) != 1 || finished(t.state()) {
 		return nil, false
 	}
-	var rule EgressRule
-	if t.Spec.Egress != nil {
-		rule = *t.Spec.Egress
-	}
+	rule := t.egressRule()
 	e := &egressTask{id: t.ID, rule: rule, seen: t.egressSeen}
-	if len(t.Spec.Accesses) > 0 {
+	if rule.Model != nil && rule.Model.KeyEnv != "" {
+		e.modelKey = t.Spec.AgentEnv[rule.Model.KeyEnv]
+	}
+	if t.Spec.needsAuthority() {
 		ca, err := t.authority()
 		if err != nil {
 			log.Printf("task %s: no authority for its accesses: %v", t.ID, err)
@@ -196,6 +208,21 @@ func (n *device) egressAuthorizer(id, secret string) (*egressTask, bool) {
 	}
 	e.tunnels = sshTargets(t) // egress_ssh.go
 	return e, true
+}
+
+// egressRule is the task's rule as eriphe-core last gave it: a source the
+// user said yes to is added while the task runs (sync.go).
+func (t *Task) egressRule() EgressRule {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.Spec.Egress == nil {
+		return EgressRule{}
+	}
+	rule := *t.Spec.Egress
+	if t.sources != nil {
+		rule.Sources = t.sources
+	}
+	return rule
 }
 
 // egressSeen records a host the task went to, and tells if it is new.
@@ -242,6 +269,12 @@ func (p *egressProxy) dial(ctx context.Context, t *egressTask, hostport string) 
 		p.note(t, host, err)
 		return nil, err
 	}
+	return p.dialHost(ctx, t, host, port)
+}
+
+// dialHost connects to a host at a public address, the very one checked. t
+// is whose connection it is, for the log; nil when it was told already.
+func (p *egressProxy) dialHost(ctx context.Context, t *egressTask, host, port string) (net.Conn, error) {
 	var addrs []netip.Addr
 	if a, err := netip.ParseAddr(host); err == nil {
 		addrs = []netip.Addr{a}
@@ -268,7 +301,7 @@ func (p *egressProxy) dial(ctx context.Context, t *egressTask, hostport string) 
 		}
 		last = err
 	}
-	return nil, &egressError{http.StatusBadGateway, fmt.Sprintf("cannot reach %s: %v", hostport, last)}
+	return nil, &egressError{http.StatusBadGateway, fmt.Sprintf("cannot reach %s: %v", net.JoinHostPort(host, port), last)}
 }
 
 // isEndpoint tells whether host:port is exactly a model server the task's
@@ -331,6 +364,9 @@ func (p *egressProxy) check(t *egressTask, host, port string) error {
 		return refused("port %s is not allowed (only 80 and 443)", port)
 	}
 	if !t.rule.allows(host, port) {
+		if len(t.rule.Sources) > 0 {
+			return refused("%s is not a source this task downloads from: ask_source asks the user for it", host)
+		}
 		return refused("%s: this task has no Internet", host)
 	}
 	return nil
@@ -338,7 +374,7 @@ func (p *egressProxy) check(t *egressTask, host, port string) error {
 
 // note logs a task's first connection to each host, allowed or refused.
 func (p *egressProxy) note(t *egressTask, host string, err error) {
-	if t.seen != nil && !t.seen(host) {
+	if t == nil || t.seen != nil && !t.seen(host) {
 		return
 	}
 	if err != nil {
@@ -396,8 +432,17 @@ func writeEgressError(w http.ResponseWriter, err error) {
 func (p *egressProxy) connect(w http.ResponseWriter, r *http.Request, t *egressTask) {
 	if target := accessTarget(r.Host); p.access != nil && t.isAccess(target) {
 		p.note(t, target, nil)
-		p.intercept(w, t, target) // egress_access.go
+		p.intercept(w, t, target, func(w http.ResponseWriter, r *http.Request) { // egress_access.go
+			p.access.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), accessTaskKey{}, accessCall{t.id, target})))
+		})
 		return
+	}
+	if host, port, _ := net.SplitHostPort(accessTarget(r.Host)); port == "443" && t.ca != nil {
+		if g := p.guard(t, "https", host); g != nil { // egress_guard.go
+			p.note(t, host, nil)
+			p.intercept(w, t, net.JoinHostPort(host, port), g.ServeHTTP)
+			return
+		}
 	}
 	var upstream net.Conn
 	var err error
@@ -458,6 +503,13 @@ func (p *egressProxy) forward(w http.ResponseWriter, r *http.Request, t *egressT
 	target := r.URL.Host
 	if r.URL.Port() == "" {
 		target = net.JoinHostPort(r.URL.Hostname(), "80")
+	}
+	if host, port, _ := net.SplitHostPort(accessTarget(target)); port == "80" {
+		if g := p.guard(t, "http", host); g != nil { // Debian's mirrors (egress_guard.go)
+			p.note(t, host, nil)
+			g.ServeHTTP(w, r)
+			return
+		}
 	}
 	// Dialed before relaying, so that a refusal is a 403, not a 502.
 	conn, err := p.dial(r.Context(), t, target)

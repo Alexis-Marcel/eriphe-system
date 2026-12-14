@@ -196,7 +196,7 @@ func (c *core) decide(tool string, input map[string]any) (decision, reason strin
 // decideTask is decide for a worker's request: its Free writes hold on a
 // clean start only, whatever it read since.
 func (c *core) decideTask(t *TaskRow, tool string, input map[string]any) (decision, reason string) {
-	if (tool == webFetchTool || tool == webSearchTool) && c.taskWall(t) == wallInside {
+	if (tool == webFetchTool || tool == webSearchTool) && c.offline(t) {
 		return decideDeny, noWebReason
 	}
 	f := c.pool.facts(tool, input)

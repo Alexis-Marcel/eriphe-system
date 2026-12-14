@@ -166,6 +166,9 @@ func (n *device) reconcile(list []assignment) {
 		if t := n.get(a.ID); t != nil {
 			t.mu.Lock()
 			t.inbox = a.Inbox
+			if a.Spec.Egress != nil {
+				t.sources = a.Spec.Egress.Sources
+			}
 			t.mu.Unlock()
 			n.deliver(t)
 		}

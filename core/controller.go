@@ -541,8 +541,11 @@ func (c *core) startTask(ctx context.Context, kind string, r runRequest, extra d
 		}
 		if c.taskNode(t.ID) != "" {
 			spec.AppendSystemPrompt += "\n\n" + nodesInstruction // task_nodes.go
-			if c.taskWall(t) == wallInside {
-				spec.AppendSystemPrompt += "\n\n" + insideInstruction // task_wall.go
+			switch c.taskWall(t) {                               // task_wall.go
+			case wallInside:
+				spec.AppendSystemPrompt += "\n\n" + insideInstruction
+			case wallCode:
+				spec.AppendSystemPrompt += "\n\n" + codeInstruction
 			}
 			if r.skill != "" {
 				spec.AppendSystemPrompt += "\n\n" + skillProposeInstruction

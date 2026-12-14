@@ -12,8 +12,8 @@ import "slices"
 //     (web_research, web_research.go).
 //   - web: a research someone asked for: the Internet and the question,
 //     neither the graph nor anything lent.
-//   - code: a task lent a repository. Its way out is open for now: its
-//     downloads are to be held to known sources.
+//   - code: a task lent a repository. Inside too, and it downloads from known
+//     sources (task_sources.go): fetches, never sends.
 //
 // The device's egress relay holds the rule, the policy refuses the harness's
 // own web tools, which run at the provider.
@@ -36,22 +36,46 @@ func (c *core) taskWall(t *TaskRow) string {
 	if c.store.get(taskWebKey(t.ID)) != "" {
 		return wallWeb
 	}
-	if slices.ContainsFunc(t.Resources, func(e ResourceRef) bool { return e.Kind == resRepo }) {
-		return wallCode
-	}
 	if _, known := c.conf().modelHosts(t.Agent); !known || c.taskNode(t.ID) == "" {
 		return ""
+	}
+	if slices.ContainsFunc(t.Resources, func(e ResourceRef) bool { return e.Kind == resRepo }) {
+		return wallCode
 	}
 	return wallInside
 }
 
+// offline tells whether a task has no Internet of its own.
+func (c *core) offline(t *TaskRow) bool {
+	w := c.taskWall(t)
+	return w == wallInside || w == wallCode
+}
+
 // taskEgress is a task's egress rule.
 func (c *core) taskEgress(t *TaskRow) *deviceEgress {
-	if c.taskWall(t) != wallInside {
+	if !c.offline(t) {
 		return defaultEgress()
 	}
 	hosts, _ := c.conf().modelHosts(t.Agent)
-	return &deviceEgress{Closed: true, Hosts: hosts}
+	e := &deviceEgress{Closed: true, Hosts: hosts}
+	if k, a := c.conf().agentKind(t.Agent); harnessOf(a.Runtime).GuardedAPI == k.API && k.API != "" && len(hosts) == 1 {
+		e.Hosts, e.Model = nil, &deviceEgressModel{Host: hosts[0], API: k.API, KeyEnv: k.Env}
+	}
+	if c.taskWall(t) == wallCode {
+		e.Sources = c.taskSources(t)
+		e.Hosts = append(e.Hosts, tunnelSources...)
+	}
+	return e
+}
+
+// agentKind is an agent and its provider's kind.
+func (c *Config) agentKind(agent string) (providerKind, Agent) {
+	_, a, err := c.agent(agent)
+	if err != nil {
+		return providerKind{}, Agent{}
+	}
+	k, _ := kindOf(c.Providers[a.Provider].Kind)
+	return k, a
 }
 
 // modelHosts are the hosts an agent's model answers at, and whether they are
@@ -72,5 +96,10 @@ func (c *Config) modelHosts(agent string) ([]string, bool) {
 const insideInstruction = "You have no Internet, nor do the programs in your container: no page, no download, no package. What you need from the web, ask it with web_research (" + nodesServer + "): " +
 	"another agent, which sees nothing of the graph, searches and reports to you with its sources. Ask precise questions, several at once when they do not depend on each other, and write what matters in your page in your own words, its sources named."
 
-// noWebReason is why an inside task's own web tools are refused.
+// codeInstruction is insideInstruction for a task lent a repository.
+const codeInstruction = "You have no Internet, but for downloads: packages and code come from their usual sources (npm, PyPI, Go, crates.io, Debian and the like, and git over HTTPS), fetched only, nothing is sent there. " +
+	"A download refused because its host is not a known source: ask_source (" + nodesServer + ") asks the user for it; go on meanwhile. To read a page or look something up, web_research (" + nodesServer + "): " +
+	"another agent, which sees nothing of the graph nor of the code, searches and reports to you with its sources."
+
+// noWebReason is why a task's own web tools are refused.
 const noWebReason = "cette tâche n'a pas internet, demande ta recherche à web_research"
