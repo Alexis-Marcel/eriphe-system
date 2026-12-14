@@ -409,11 +409,12 @@ func turnWordsOf(events []EventRow) (string, int) {
 
 // leadWorksOn is the node where a lead works on the user's message seq:
 // the orb shows it at work there until its answer comes; "" for none, or
-// once its turn is over without one (it failed) and nothing is on its way.
+// once its turn is over without one (it failed) and nothing is on its way,
+// or while its machine is off.
 func (c *core) leadWorksOn(seq int) string {
 	for _, task := range c.store.column(`SELECT l.task FROM node_leads l JOIN kv ON kv.key = 'lead_asked:' || l.task WHERE kv.value = ?`, fmt.Sprint(seq)) {
 		t, err := c.store.task(task)
-		if err != nil || finished(t.State) || t.Desired == desiredHeld ||
+		if err != nil || finished(t.State) || t.Desired == desiredHeld || t.Device != "" && !c.deviceOnline(t.Device) ||
 			t.State == stateIdle && !c.hasUndelivered(task) && c.store.harness(task).RetryAt == 0 && !c.researching(task) {
 			continue
 		}

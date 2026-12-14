@@ -247,6 +247,13 @@ func TestLeadWaitsForItsMachine(t *testing.T) {
 	if res, _ := out["result"].(string); !strings.Contains(res, "is off") {
 		t.Errorf("the brain is not told: %v", out)
 	}
+	if got := c.leadWorksOn(c.store.lastAsked()); got != "" {
+		t.Errorf("the orb is at work for a machine that is off: %q", got)
+	}
+	c.store.setDeviceStatus(tk.Device, true, nil)
+	if got := c.leadWorksOn(c.store.lastAsked()); got != node {
+		t.Errorf("its machine back, it works in %q", got)
+	}
 	if raw, _ := c.nodes.Trace(node); !strings.Contains(string(raw), "Et la musique ?") || !strings.Contains(string(raw), "D'accord.") {
 		t.Errorf("the exchange is not in the node: %s", raw)
 	}
