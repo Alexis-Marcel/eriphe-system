@@ -337,9 +337,10 @@ func TestBrainPromptNodes(t *testing.T) {
 			t.Errorf("the prompt still says %q", gone)
 		}
 	}
-	// No word of the thread workspace is left: threads, tiles, surfaces,
-	// leads (whole words: « profil » and « utile » stay).
-	if w := regexp.MustCompile(`(?i)\b(fils?|tuiles?|surfaces?|pistes?|threads?|tiles?|leads?)\b`).FindString(prompt); w != "" {
+	// No word of the thread workspace is left: threads, tiles, surfaces
+	// (whole words: « profil » and « utile » stay). Its leads are not these:
+	// run_task's `lead` is the task the user talks with (task_lead.go).
+	if w := regexp.MustCompile(`(?i)\b(fils?|tuiles?|surfaces?|pistes?|threads?|tiles?)\b`).FindString(prompt); w != "" {
 		t.Errorf("the prompt still says %q", w)
 	}
 }

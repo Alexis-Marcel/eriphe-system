@@ -36,6 +36,8 @@ type launchRequest struct {
 	// Fresh starts another task in a node where one is at work or rests
 	// (task_rest.go): another subject, or other resources.
 	Fresh bool `json:"fresh,omitempty" jsonschema:"start another task though one is at work or rests in the node: only for another subject, or what that one is not lent"`
+	// Lead: the task the user talks with about a long work (task_lead.go).
+	Lead bool `json:"lead,omitempty" jsonschema:"true for the lead of a long work the user will discuss (a game, an app, a book), in that work's node, on a strong agent: it keeps the plan and the decisions, has steps do the work and reviews them; their words reach it as they are (tell_task), and its answers them. Lend it what it must read"`
 	// Contract: what must be true at the end, for a task that changes
 	// something (contract.go); none for a search or a read.
 	Contract *taskContract `json:"contract,omitempty" jsonschema:"for a task that changes something: what must be true at the end, with its checks; none for a read. Approval is never in it"`

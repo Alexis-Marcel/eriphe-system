@@ -487,11 +487,18 @@ func (c *core) brainRunTask(ctx context.Context, launch launchRequest) (map[stri
 		in.about = nodeRef(in.Node)
 		in.inNode = in.Node
 	}
-	if t := c.taskHere(in.Node); t != nil && !launch.Fresh && c.takenUp(launch, t) {
+	if t := c.taskHere(in.Node); t != nil && !launch.Fresh && !launch.Lead && c.takenUp(launch, t) {
 		return nil, c.errTaskHere(t) // task_rest.go
 	}
 	in.askStart, in.byBrain = true, true
-	t, err := c.runTask(ctx, in)
+	start := c.runTask
+	if launch.Lead {
+		if err := c.checkLead(launch, in.Node); err != nil {
+			return nil, err
+		}
+		start = func(ctx context.Context, r runRequest) (*TaskRow, error) { return c.launchLead(ctx, launch, r) }
+	}
+	t, err := start(ctx, in)
 	if err != nil {
 		return nil, err
 	}

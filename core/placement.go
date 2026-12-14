@@ -89,7 +89,7 @@ func (c *core) placementOf(t *TaskRow) (placement, error) {
 		return placement{}, err
 	}
 	p := c.taskPlacement(agent, folders)
-	p.Resident = residentKind(t.Kind)
+	p.Resident = residentKind(t.Kind) || c.leadNode(t.ID) != ""
 	return p, nil
 }
 
