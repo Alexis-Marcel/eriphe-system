@@ -787,7 +787,7 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 		}
 		return "Le voici."
 	case sc.c.flux() && strings.HasPrefix(said, "Pourquoi"):
-		return "Parce que la terrasse est plus grande."
+		return "Parce que la terrasse est plus grande.\n\n" + strings.Repeat("Le bois compte pour la moitié, la pose pour un tiers, et le reste couvre les finitions et le transport. ", 9) + "\n\nEt une dernière phrase, tout au bout."
 	case strings.Contains(said, "Prends ton temps"):
 		// Eriphe at work until the page releases it (POST /e2e/finish/hold):
 		// what the user says meanwhile waits (waiting.spec.ts).

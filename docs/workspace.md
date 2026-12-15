@@ -58,6 +58,8 @@ away, and the same bubbles are behind both.
   and the next subject comes, while Eriphe works on the one you left; what it needs from you then
   brings it back. A question or a correction, and the page stays. Wrong? Say « next », or « back to
   the quote ». Closing a page (✕) puts it after the others.
+- What you and Eriphe said about the subject in the last day is beside its page, whole; on a narrower
+  window, Eriphe's answer is over the bar.
 - Nothing takes the place of what you read, and nothing comes while you write. Something heavier
   says so in Eriphe's line, above the bar.
 - With nothing in front, or when you click how many are waiting (again to go back), the overview: what waits and why,

@@ -1199,6 +1199,21 @@ li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 .fx-near-me.has-up { position: relative; margin-left: 5px; padding-left: 14px; }
 .fx-near-me.has-up::before { content: ""; position: absolute; left: 0; top: -5px; height: 18px; width: 12px; border: solid var(--line-strong); border-width: 0 0 1.3px 1.3px; }
 @media (max-width: 1259px) { .fx-near { display: none; } }
+/* The exchange, at the left of the page: the page and the bar give it the
+   room, what is around the subject only shows when some is left. */
+.fx.talks { --talk: clamp(320px, 27vw, 480px); padding-left: calc(var(--talk) + 24px); }
+.fx-talk { position: absolute; left: 24px; top: 52px; bottom: 18px; width: var(--talk); padding-right: 20px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.fx-talk ol { list-style: none; margin: auto 0 0; padding: 0; display: grid; gap: 18px; }
+.fx-talk li { min-width: 0; }
+.fx-talk .mine { justify-self: end; max-width: 88%; padding: 8px 13px; border-radius: 12px; background: var(--fill); }
+.fx-talk .mine p { margin: 0; white-space: pre-wrap; }
+.fx-talk .a2-markdown { font-size: 15px; line-height: 1.55; }
+.fx-talk-draft { margin: 18px 0 0; color: var(--fg2); }
+.fx.talks .cs { width: min(780px, 100% - 48px); }
+@media (max-width: 1699px) { .fx.talks .fx-near { display: none; } }
+.fx-line:has(.orb-answer) { align-items: flex-start; padding-bottom: 8px; }
+.fx-said .orb-answer { max-height: 45vh; }
+.fx-said .orb-answer .a2-markdown { font-size: 15px; }
 @media (min-width: 1260px) { .fx-card .pg-kicker { display: none; } }
 
 .hud-mode { margin: 0; padding: 0 0 10px; border: 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }

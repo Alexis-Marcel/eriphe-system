@@ -10,6 +10,7 @@ import { Page } from "../page/Page";
 import { cuts, itemKey, next, queue } from "./model";
 import { Near } from "./Near";
 import { Overview } from "./Overview";
+import { Talk, useRoom, useTalk } from "./Talk";
 
 // Flux, the workspace's other display (espace_mode.go): one subject at a
 // time, brought to the user from the attention queue. The same pages, the
@@ -62,6 +63,9 @@ export function Flux({ boot }: { boot: api.Boot }) {
   const card = useRef<HTMLDivElement>(null);
   const orb = useRef<HTMLSpanElement>(null);
   const moving = useRef(false);
+
+  const lines = useTalk(front, boot.live);
+  const talks = useRoom() && lines.length > 0;
 
   const title = (id: string) => titleOf(nodes[id], t("espace.external"));
   const waiting = queue(nodes);
@@ -221,7 +225,10 @@ export function Flux({ boot }: { boot: api.Boot }) {
   // above, under that subject's name, and its work is the orb's to show.
   const speaks = show.mode !== "rest" && !cutting && !left && !brought;
   const elsewhere = speaks && !!front && show.node !== front;
-  const answering = speaks && !elsewhere;
+  // The exchange on this subject is beside its page, when there is room:
+  // the line does not say it again, but for a failure and its way out.
+  const beside = talks && !elsewhere && (show.mode === "answer" || (show.mode === "work" && !!show.draft));
+  const answering = speaks && !elsewhere && !beside;
   const other = elsewhere && show.mode !== "work" && (
     <div className="fx-other">
       {show.node && (
@@ -239,7 +246,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
       <span ref={orb} className={`fx-orb${show.mode === "work" ? " working" : ""}`} aria-hidden="true" />
       {answering ? (
         <div className="fx-said">
-          <Words show={show} dismiss={dismiss} unfold={unfold} />
+          <Words show={show.words?.full ? { ...show, full: true } : show} dismiss={dismiss} unfold={unfold} />
         </div>
       ) : (
         <p className="fx-said" role="status">
@@ -256,7 +263,8 @@ export function Flux({ boot }: { boot: api.Boot }) {
   );
 
   return (
-    <main className="fx">
+    <main className={talks ? "fx talks" : "fx"}>
+      {talks && <Talk lines={lines} draft={show.mode === "work" && show.node === front ? show.draft : undefined} />}
       <div className="fx-stage">
         {key ? (
           <>
