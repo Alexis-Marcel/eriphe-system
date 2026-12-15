@@ -826,9 +826,18 @@
       <label class="check"><input type="radio" name="value" value="free"{{if eq .Value "free"}} checked{{end}}><span><b>{{t "lent.value.free"}}</b><small>{{t "lent.value.freehint"}}</small></span></label>
     </div>
   </fieldset>{{end}}
-  <details class="advanced-opts"{{if or .Header .Rules .CA .Config .Classes}} open{{end}}>
+  <details class="advanced-opts"{{if or .Header .Rules .CA .Config .Classes .Sign}} open{{end}}>
     <summary>{{t "form.advanced"}}</summary>
     <div class="form-grid">
+      <label class="field"><span>{{t "lent.sign"}}</span>
+        <select name="sign" aria-describedby="lent-sign-h">
+          <option value="">{{t "lent.sign.none"}}</option>
+          <option value="sigv4"{{if eq .Sign "sigv4"}} selected{{end}}>{{t "lent.sign.sigv4"}}</option>
+        </select>
+        <small id="lent-sign-h">{{t "lent.signhint"}}</small></label>
+      <label class="field"><span>{{t "lent.role"}}</span>
+        <input type="text" name="role" value="{{.Role}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="arn:aws:iam::123456789012:role/eriphe" aria-describedby="lent-role-h">
+        <small id="lent-role-h">{{t "lent.rolehint"}}</small></label>
       <label class="field span-2"><span>{{t "lent.ca"}}</span>
         <textarea name="ca" rows="3" class="mono" spellcheck="false" autocapitalize="off" placeholder="-----BEGIN CERTIFICATE-----" aria-describedby="lent-ca-h">{{.CA}}</textarea>
         <small id="lent-ca-h">{{t "lent.cahint"}}</small></label>

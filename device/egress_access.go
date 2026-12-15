@@ -228,7 +228,19 @@ func accessTarget(hostport string) string {
 // isAccess tells whether a CONNECT's target is exactly a host of one of the
 // task's accesses.
 func (t *egressTask) isAccess(target string) bool {
-	return slices.Contains(t.accessHosts, target)
+	return slices.ContainsFunc(t.accessHosts, func(p string) bool { return accessHostMatches(p, target) })
+}
+
+// accessHostMatches tells whether a target is an access's host: that very
+// one, or a name under a *. one, on its port.
+func accessHostMatches(pattern, target string) bool {
+	if pattern == target {
+		return true
+	}
+	ph, pp, err1 := net.SplitHostPort(pattern)
+	th, tp, err2 := net.SplitHostPort(target)
+	domain, wild := strings.CutPrefix(ph, "*.")
+	return err1 == nil && err2 == nil && wild && pp == tp && strings.HasSuffix(th, "."+domain) && !strings.HasPrefix(th, ".")
 }
 
 // intercept ends the task's TLS session to a host the relay reads, and has

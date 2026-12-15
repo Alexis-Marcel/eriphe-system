@@ -101,6 +101,10 @@ type Access struct {
 	Classes []string                     `json:"classes,omitempty"`
 	Grid    map[string]string            `json:"grid,omitempty"`
 	Places  map[string]map[string]string `json:"places,omitempty"`
+	// Sign, when set, is how its requests are signed again (sigv4), and Role
+	// the role its connection's identity takes (lent_access_sigv4.go).
+	Sign string `json:"sign,omitempty"`
+	Role string `json:"role,omitempty"`
 }
 
 var (
@@ -163,13 +167,29 @@ func targetOn(host, defaultPort string) (string, error) {
 	if name = strings.TrimSuffix(name, "."); name == "" {
 		return "", fmt.Errorf("%q is not a host", host)
 	}
-	if _, err := netip.ParseAddr(name); err != nil && !accessHostName.MatchString(name) {
+	if rest, wild := strings.CutPrefix(name, "*."); wild { // every name under it: *.example.org
+		if !accessHostName.MatchString(rest) || !strings.Contains(rest, ".") {
+			return "", fmt.Errorf("%q is not a host: *. then a domain, such as *.example.org", host)
+		}
+	} else if _, err := netip.ParseAddr(name); err != nil && !accessHostName.MatchString(name) {
 		return "", fmt.Errorf("%q is not a host: a name such as registry.npmjs.org, with a port if not 443", host)
 	}
 	if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 || strconv.Itoa(p) != port {
 		return "", fmt.Errorf("%q: bad port", host)
 	}
 	return net.JoinHostPort(name, port), nil
+}
+
+// targetMatches tells whether a target is a host of an access: that very
+// one, or a name under a *. one, on its port.
+func targetMatches(pattern, target string) bool {
+	if pattern == target {
+		return true
+	}
+	ph, pp, err1 := net.SplitHostPort(pattern)
+	th, tp, err2 := net.SplitHostPort(target)
+	domain, wild := strings.CutPrefix(ph, "*.")
+	return err1 == nil && err2 == nil && wild && pp == tp && strings.HasSuffix(th, "."+domain) && !strings.HasPrefix(th, ".")
 }
 
 // targets are the access's hosts, compared as accessTarget says.
@@ -208,6 +228,9 @@ func (a Access) check(name string) error {
 		}
 	}
 	if err := a.checkGrid(name); err != nil {
+		return err
+	}
+	if err := a.checkSign(name); err != nil {
 		return err
 	}
 	if len(a.Hosts) == 0 {
@@ -370,7 +393,7 @@ func (c *core) accessesOn(t *TaskRow, target string) []string {
 	var out []string
 	conf := c.conf()
 	for _, e := range t.Resources {
-		if a, ok := conf.Accesses[e.Ref]; e.Kind == resAccess && ok && !a.isSSH() && slices.Contains(a.targets(), target) {
+		if a, ok := conf.Accesses[e.Ref]; e.Kind == resAccess && ok && !a.isSSH() && slices.ContainsFunc(a.targets(), func(p string) bool { return targetMatches(p, target) }) {
 			out = append(out, e.Ref)
 		}
 	}
@@ -507,7 +530,8 @@ func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.R
 		placeholder := accessPlaceholder(t.ID, name)
 		header := a.header()
 		value := r.Header.Get(header)
-		if _, carried := swapPlaceholder(value, placeholder, ""); !carried {
+		_, region, service, signed := sigv4Scope(r.Header.Get("Authorization"), placeholder)
+		if _, carried := swapPlaceholder(value, placeholder, ""); a.signs() && !signed || !a.signs() && !carried {
 			continue
 		}
 		deny := func(why error) error {
@@ -520,12 +544,42 @@ func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.R
 		if err := c.accessUsable(t, name); err != nil {
 			return nil, nil, deny(err)
 		}
+		q := accessRequest{Request: r, path: uri.Path, host: host, query: uri.Query(), service: service}
+		form := strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded")
+		if a.signs() && (r.Header.Get("X-Amz-Content-Sha256") == "" || form) { // read to sign it, or to sort its form
+			raw, err := readBody(r, sigv4BodyMax)
+			if err != nil {
+				return nil, nil, deny(err)
+			}
+			if form {
+				q.form, _ = url.ParseQuery(string(raw))
+			}
+		}
 		if a.graded() {
-			if err := c.gradedNeed(t, name, a, accessRequest{Request: r, path: uri.Path, host: host, query: uri.Query()}); err != nil {
+			if err := c.gradedNeed(t, name, a, q); err != nil {
 				return nil, nil, deny(err)
 			}
 		} else if !a.allows(r.Method, uri.Path) {
 			return nil, nil, deny(fmt.Errorf("the access %s does not allow %s %s", name, r.Method, uri.Path))
+		}
+		if a.signs() {
+			k, err := c.signingKey(r.Context(), name, a)
+			if err != nil {
+				log.Printf("access: %s: %v", name, err)
+				return nil, nil, deny(fmt.Errorf("the access %s has no key: %v", name, err))
+			}
+			if err := resign(r, uri, host, region, service, k, time.Now()); err != nil {
+				return nil, nil, deny(err)
+			}
+			if a.Connection != "" {
+				used = append(used, a.Connection)
+			}
+			pairs = append(pairs, k.Secret, "", k.ID, placeholder)
+			if k.Token != "" {
+				pairs = append(pairs, k.Token, "")
+			}
+			c.store.logAccess(t.ID, accessLogTool, host, name, r.Method, decideAllow, byPolicy, "", truncate(oneLine(uri.Path), 200))
+			continue
 		}
 		secret, err := c.accessSecret(r.Context(), a)
 		if err != nil {

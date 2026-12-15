@@ -78,23 +78,19 @@ var accessPresets = []accessPreset{
 // The Google Cloud command line reads an access token from a file, and
 // asks for no other: the token of a Google connection with the
 // cloud-platform scope, its placeholder in the file.
-var googleCloudHosts = []string{
-	"cloudresourcemanager.googleapis.com", "compute.googleapis.com", "sqladmin.googleapis.com",
-	"certificatemanager.googleapis.com", "container.googleapis.com", "run.googleapis.com",
-	"logging.googleapis.com", "monitoring.googleapis.com", "storage.googleapis.com",
-	"iam.googleapis.com", "serviceusage.googleapis.com", "dns.googleapis.com",
-	"secretmanager.googleapis.com", "artifactregistry.googleapis.com", "cloudbuild.googleapis.com",
-}
-
 func init() {
 	accessPresets = append(accessPresets, accessPreset{ID: "google-cloud", Name: "gcloud", Access: Access{
-		Use:   "Google Cloud, as the user: gcloud reads its token from its file (install the Google Cloud CLI if it is missing). Its hosts are the APIs it uses: add one gcloud needs.",
-		Hosts: googleCloudHosts, ConfigEnv: "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", Config: "{{placeholder}}",
+		Use:   "Google Cloud, as the user: gcloud reads its token from its file (install the Google Cloud CLI if it is missing).",
+		Hosts: []string{"*.googleapis.com"}, ConfigEnv: "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", Config: "{{placeholder}}",
 		Classes: []string{
 			// A secret's value, and who may do what.
 			"* /**/secrets/*/versions/*:access secrets",
 			"POST /**/*:setIamPolicy iam",
 			"POST /*/projects/{place}/serviceAccounts/*/keys iam",
+			"POST /**/*:generateAccessToken iam",
+			"POST /**/*:generateIdToken iam",
+			"POST /**/*:signBlob iam",
+			"POST /**/*:signJwt iam",
 			"POST /**/*:getIamPolicy read",
 			"POST /**/*:testIamPermissions read",
 			// What reads with a POST: lists, searches, queries.
@@ -111,6 +107,57 @@ func init() {
 			"DELETE /** delete",
 			"POST,PUT,PATCH /*/*/projects/{place}/** change",
 			"POST,PUT,PATCH /*/projects/{place}/** change",
+			"POST,PUT,PATCH /** change",
+		},
+		Grid: map[string]string{"read": gridFree, "change": gridApproval, "delete": gridNever, "secrets": gridNever, "iam": gridNever},
+	}})
+}
+
+// The AWS command line signs each request with a key: the task's is a
+// placeholder, eriphe-core signs again with the role its connection takes.
+const awsConfig = `[default]
+region = us-east-1
+aws_access_key_id = {{placeholder}}
+aws_secret_access_key = signed-by-eriphe
+`
+
+func init() {
+	accessPresets = append(accessPresets, accessPreset{ID: "aws", Name: "aws", Access: Access{
+		Use:   "AWS, as the user: the aws command reads its configuration (install the AWS CLI if it is missing; set the region there or with --region).",
+		Hosts: []string{"*.amazonaws.com"}, Sign: signSigV4, ConfigEnv: "AWS_CONFIG_FILE", Config: awsConfig,
+		Classes: []string{
+			// A secret's value, and who may do what.
+			"* /** X-Amz-Target:secretsmanager.GetSecretValue secrets",
+			"* /** X-Amz-Target:secretsmanager.BatchGetSecretValue secrets",
+			"* /** X-Amz-Target:AmazonSSM.GetParameter* secrets",
+			"* /** X-Amz-Target:TrentService.Decrypt secrets",
+			// By the service the request is signed for, which checks it: any
+			// of its endpoints, regional or FIPS.
+			"* /** Service:iam ?Action:Get* read",
+			"* /** Service:iam ?Action:List* read",
+			"* /** Service:iam iam",
+			"* /** Service:sts ?Action:GetCallerIdentity read",
+			"* /** Service:sts iam",
+			// Query APIs (EC2, RDS…): the action names what it does.
+			"* /** ?Action:Describe* read",
+			"* /** ?Action:List* read",
+			"* /** ?Action:Get* read",
+			"* /** ?Action:Delete* delete",
+			"* /** ?Action:Terminate* delete",
+			"* /** ?Action:* change",
+			// JSON APIs: the target names it.
+			"* /** X-Amz-Target:*.Describe* read",
+			"* /** X-Amz-Target:*.List* read",
+			"* /** X-Amz-Target:*.Get* read",
+			"* /** X-Amz-Target:*.BatchGet* read",
+			"* /** X-Amz-Target:*.Query read",
+			"* /** X-Amz-Target:*.Scan read",
+			"* /** X-Amz-Target:*.Delete* delete",
+			"* /** X-Amz-Target:* change",
+			// REST APIs (S3, Lambda…).
+			"POST /** ?delete:* delete",
+			"GET,HEAD /** read",
+			"DELETE /** delete",
 			"POST,PUT,PATCH /** change",
 		},
 		Grid: map[string]string{"read": gridFree, "change": gridApproval, "delete": gridNever, "secrets": gridNever, "iam": gridNever},

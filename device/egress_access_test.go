@@ -379,3 +379,14 @@ func TestAccessConfigFile(t *testing.T) {
 		t.Fatalf("files %v %v", files, err)
 	}
 }
+
+// An access on *.example.org reads every name under it, on its port only.
+func TestAccessWildcardHost(t *testing.T) {
+	task := &egressTask{accessHosts: []string{"*.example.org:443"}}
+	for target, ok := range map[string]bool{"api.example.org:443": true, "a.b.example.org:443": true, "example.org:443": false,
+		"api.example.org:8443": false, "evilexample.org:443": false} {
+		if task.isAccess(target) != ok {
+			t.Errorf("%s: %v", target, !ok)
+		}
+	}
+}
