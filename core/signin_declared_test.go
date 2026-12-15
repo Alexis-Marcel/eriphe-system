@@ -27,8 +27,8 @@ type fakeOIDC struct {
 	refresh    string // the one refresh token that works
 	refreshes  int
 	grants     []string
-	secret     string   // the client secret it wants, "" for a public client
-	sentSecret bool     // a client_secret was sent
+	secret     string // the client secret it wants, "" for a public client
+	sentSecret bool   // a client_secret was sent
 }
 
 func newFakeOIDC(t *testing.T) *fakeOIDC {

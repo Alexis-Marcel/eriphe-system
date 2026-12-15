@@ -88,7 +88,7 @@ var googleCloudHosts = []string{
 
 func init() {
 	accessPresets = append(accessPresets, accessPreset{ID: "google-cloud", Name: "gcloud", Access: Access{
-		Use: "Google Cloud, as the user: gcloud reads its token from its file (install the Google Cloud CLI if it is missing). Its hosts are the APIs it uses: add one gcloud needs.",
+		Use:   "Google Cloud, as the user: gcloud reads its token from its file (install the Google Cloud CLI if it is missing). Its hosts are the APIs it uses: add one gcloud needs.",
 		Hosts: googleCloudHosts, ConfigEnv: "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", Config: "{{placeholder}}",
 		Classes: []string{
 			// A secret's value, and who may do what.
