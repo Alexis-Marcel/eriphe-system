@@ -173,3 +173,39 @@ func TestFluxInstructions(t *testing.T) {
 		}
 	}
 }
+
+// Back from an absence, the user is told once when they had left, on
+// whatever screen.
+func TestEspaceBack(t *testing.T) {
+	tw, csrf := graphWeb(t)
+	c := tw.c
+	now := time.Now()
+	said := func(at time.Time) {
+		t.Helper()
+		if _, err := c.store.db.Exec(`INSERT INTO messages (time, role, text, delivered) VALUES (?, ?, 'x', 1)`, at.Unix(), roleUser); err != nil {
+			t.Fatal(err)
+		}
+	}
+	back := func() string {
+		t.Helper()
+		_, out := gesture(t, tw, csrf, "GET", "/api/espace/back", nil)
+		left, _ := out["left"].(string)
+		return left
+	}
+	if got := back(); got != "" {
+		t.Fatalf("never seen, yet back from %q", got)
+	}
+	left := now.Add(-3 * time.Hour)
+	said(left)
+	said(now.Add(-time.Minute))
+	got := back()
+	if at, err := time.Parse(time.RFC3339, got); err != nil || at.Unix() != left.Unix() {
+		t.Fatalf("left %q, want %s", got, left)
+	}
+	if code, _ := gesture(t, tw, csrf, "PUT", "/api/espace/back", map[string]string{"left": got}); code != http.StatusNoContent {
+		t.Fatalf("seen: %d", code)
+	}
+	if got := back(); got != "" {
+		t.Fatalf("told twice: %q", got)
+	}
+}

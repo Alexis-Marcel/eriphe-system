@@ -1,22 +1,23 @@
-import { since } from "../a2ui/format";
+import { since, stamp } from "../a2ui/format";
 import { useNow } from "../a2ui/now";
 import type { GraphNode } from "../data/api";
 import { useGraph } from "../data/store";
 import { titleOf } from "../graph/model";
 import { useWords } from "../i18n";
-import { glances, latest, queue, running } from "./model";
+import { glances, latest, moved, queue, running } from "./model";
 
 // Overview is where things stand, when no subject is in front or when the
 // user asks: what waits for them, in the order it will come and why; what
 // Eriphe works on; what is only there to see. With nothing waiting, the
-// subjects that moved last, to go on with one.
+// subjects that moved last, to go on with one. Back from an absence (left),
+// what changed meanwhile too.
 const LATEST = 5;
 
-export function Overview({ onOpen }: { onOpen: (id: string) => void }) {
+export function Overview({ left, onOpen }: { left?: string; onOpen: (id: string) => void }) {
   const { t, lang } = useWords();
   const nodes = useGraph((s) => s.nodes);
   const now = useNow();
-  const yours = queue(nodes), seen = glances(nodes), works = running(nodes);
+  const yours = queue(nodes), seen = glances(nodes), works = running(nodes), news = left ? moved(nodes, left, LATEST) : [];
   const row = (n: GraphNode, says?: string) => (
     <li key={n.id}>
       <button type="button" onClick={() => onOpen(n.id)}>
@@ -25,7 +26,7 @@ export function Overview({ onOpen }: { onOpen: (id: string) => void }) {
       </button>
     </li>
   );
-  const aside = works.length > 0 || seen.length > 0;
+  const aside = news.length > 0 || works.length > 0 || seen.length > 0;
   return (
     <section className="fx-point" aria-label={t("espace.flux.point")}>
       <h1>{yours.length === 0 ? t("espace.flux.point.none") : yours.length === 1 ? t("espace.flux.point.one") : t("espace.flux.point.many", yours.length)}</h1>
@@ -47,6 +48,12 @@ export function Overview({ onOpen }: { onOpen: (id: string) => void }) {
         </div>
         {aside && (
           <div>
+            {news.length > 0 && (
+              <>
+                <h2>{t("espace.flux.point.since", stamp(lang, left, now))}</h2>
+                <ul>{news.map((n) => row(n, n.done && Date.parse(n.done) > Date.parse(left!) ? t("espace.flux.point.done") : since(lang, n.updated, now)))}</ul>
+              </>
+            )}
             {works.length > 0 && (
               <>
                 <h2>{t("espace.flux.point.works")}</h2>

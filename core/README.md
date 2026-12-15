@@ -4092,6 +4092,8 @@ token in `X-CSRF-Token`:
   it and the archived parents it needs, in one commit).
 - `PUT /api/espace/mode` `{mode}`: the workspace's display, `graph` (the default) or `flux`, in the
   kv `espace_mode`, apart from the view, which any open tab writes whole; the boot gives it (`mode`).
+- `GET /api/espace/back`: `{left}`, when the user had left, once they are back from an absence of an
+  hour or more (`lastAbsence`) and have not seen what moved since; `PUT` `{left}`: they saw it.
 - `POST /api/nodes/{id}/attention` `{do}`: `seen`, the user is done with what the node brought them;
   `later`, after the rest.
 - `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, fileNodes}`: the pages open, the one the bar talks

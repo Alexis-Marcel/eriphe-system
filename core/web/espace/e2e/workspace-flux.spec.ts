@@ -151,3 +151,31 @@ test("flux: what Eriphe says of the subject before never takes the line of the o
   await expect(front(page)).toHaveCount(0);
   expect(problems).toEqual([]);
 });
+
+test("flux: back from an absence, what moved first, and nothing comes before the user says so", async ({ page, request }) => {
+  const problems = errors(page);
+  await request.post("/e2e/flux");
+  await page.goto("/espace");
+  await choose(page, "Flux");
+  await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
+  // The core says they left two hours ago, until they saw it.
+  let left = new Date(Date.now() - 2 * 3600_000).toISOString();
+  await page.route("**/api/espace/back", async (route) => {
+    if (route.request().method() === "PUT") {
+      left = "";
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: left ? { left } : {} });
+  });
+  await page.reload();
+  const point = page.locator(".fx-point");
+  await expect(point).toContainText("Depuis ton départ");
+  await expect(point).toContainText("Sources de l'article"); // written meanwhile, and waits for no one
+  await expect(line(page)).toContainText("Te revoilà.");
+  await page.waitForTimeout(2600);
+  await expect(front(page)).toHaveCount(0);
+  await line(page).getByRole("button", { name: "On y va" }).click();
+  await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
+  await expect.poll(() => left).toBe("");
+  expect(problems).toEqual([]);
+});
