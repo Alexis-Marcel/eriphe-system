@@ -18,7 +18,7 @@ import (
 // model providers) and the words of the workspace. Everywhere else, a
 // provider is data read from them, never a case in the code.
 var providerData = []string{
-	"signin_providers.go", "tool_cards.go", "presets.go", "presets_online.go", "web_gallery.go",
+	"signin_providers.go", "tool_cards.go", "presets.go", "presets_access.go", "presets_online.go", "web_gallery.go",
 	"agents_kinds.go", "providers_check.go", "policy.go",
 	"code_sources.go", // where code is downloaded from
 }
