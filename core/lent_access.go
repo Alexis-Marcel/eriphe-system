@@ -521,7 +521,7 @@ func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.R
 			return nil, nil, deny(err)
 		}
 		if a.graded() {
-			if err := c.gradedNeed(t, name, a, r, uri.Path); err != nil {
+			if err := c.gradedNeed(t, name, a, accessRequest{Request: r, path: uri.Path, host: host, query: uri.Query()}); err != nil {
 				return nil, nil, deny(err)
 			}
 		} else if !a.allows(r.Method, uri.Path) {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -120,8 +121,19 @@ func parseClass(line string) (accessClass, error) {
 	return c, nil
 }
 
+// accessRequest is a request as classes read it: its path decoded and its
+// query, the task's (not those of the request the relay hands over), the
+// host it goes to, and its form's fields when its body was read.
+type accessRequest struct {
+	*http.Request
+	path, host string
+	query      url.Values
+	form       url.Values
+}
+
 // match tells whether a request is of the class, and its place.
-func (c accessClass) match(r *http.Request, path string) (place string, ok bool) {
+func (c accessClass) match(q accessRequest) (place string, ok bool) {
+	r, path := q.Request, q.path
 	if c.methods != nil && !slices.Contains(c.methods, r.Method) {
 		return "", false
 	}
@@ -131,9 +143,12 @@ func (c accessClass) match(r *http.Request, path string) (place string, ok bool)
 	}
 	for _, cond := range c.conds {
 		var values []string
-		if cond.query {
-			values = r.URL.Query()[cond.name]
-		} else {
+		switch {
+		case cond.query: // in the query, or the form a body sends
+			values = append(slices.Clone(q.query[cond.name]), q.form[cond.name]...)
+		case cond.name == "Host":
+			values = []string{strings.ToLower(q.host)}
+		default:
 			values = r.Header.Values(cond.name)
 		}
 		if !slices.ContainsFunc(values, func(v string) bool { return globMatch(cond.glob, v) }) {
@@ -202,6 +217,14 @@ func (a Access) graded() bool { return len(a.Classes) > 0 }
 // that could climb, or that a server could read two ways, is refused
 // first, as allows does.
 func (a Access) classify(r *http.Request, path string) (category, place string, err error) {
+	return a.sort(accessRequest{Request: r, path: path, host: r.Host, query: r.URL.Query()})
+}
+
+func (a Access) sort(q accessRequest) (category, place string, err error) {
+	path := q.path
+	if name := a.ambiguous(q); name != "" {
+		return "", "", fmt.Errorf("the request names %s more than once: refused, it could be read two ways", name)
+	}
 	if path == "" || strings.ContainsAny(path, "\\%") || strings.Contains(path, "//") ||
 		slices.ContainsFunc(strings.Split(path, "/"), func(s string) bool { return s == "." || strings.HasPrefix(s, "..") }) {
 		return "", "", fmt.Errorf("the path %q is refused: it could be read two ways", truncate(path, 100))
@@ -211,11 +234,33 @@ func (a Access) classify(r *http.Request, path string) (category, place string, 
 		if err != nil {
 			continue
 		}
-		if place, ok := c.match(r, path); ok {
+		if place, ok := c.match(q); ok {
 			return c.category, place, nil
 		}
 	}
 	return "", "", errNoClass
+}
+
+// ambiguous is a condition's name a request gives more than one value: a
+// parameter twice, or in the query and the form, a header twice. Any of
+// them could be the one the service reads.
+func (a Access) ambiguous(q accessRequest) string {
+	for _, line := range a.Classes {
+		c, err := parseClass(line)
+		if err != nil {
+			continue
+		}
+		for _, cond := range c.conds {
+			n := len(q.Header.Values(cond.name))
+			if cond.query {
+				n = len(q.query[cond.name]) + len(q.form[cond.name])
+			}
+			if n > 1 && cond.name != "Host" {
+				return cond.name
+			}
+		}
+	}
+	return ""
 }
 
 // valueOf is a category's value, in a place: the place's own, else the
@@ -277,8 +322,8 @@ func (a Access) checkGrid(name string) error {
 
 // gradedNeed decides a request of an access with a grid: nil if the task
 // may, else why not, saying what to ask when it may be asked.
-func (c *core) gradedNeed(t *TaskRow, name string, a Access, r *http.Request, path string) error {
-	cat, place, err := a.classify(r, path)
+func (c *core) gradedNeed(t *TaskRow, name string, a Access, q accessRequest) error {
+	cat, place, err := a.sort(q)
 	if err != nil {
 		return err
 	}

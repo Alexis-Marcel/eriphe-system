@@ -168,8 +168,10 @@ details. It ends with its task.
 category, one line each, the first that matches: `METHODS PATH [CONDITION...] CATEGORY`. Methods
 are `*` or a list (`GET,HEAD`); in the path, `*` is any text within one segment, `{place}` one
 segment naming the request's place (a namespace, a project), and `**` any number of segments,
-none included (twice at most); a condition is a header (`X-Amz-Target:DynamoDB_*.Delete*`) or a query parameter
-(`?q:value`). No line matches, or the path could be read two ways (`..`, `//`, `%`, `\`): refused.
+none included (twice at most); a condition is a header (`X-Amz-Target:DynamoDB_*.Delete*`), the host it goes to (`Host:`), or a
+query parameter (`?q:value`, the task's query, and a form body's fields when it was read); a
+condition's name given more than once (a parameter twice, a header twice) is refused, since either
+could be the one the service reads. No line matches, or the path could be read two ways (`..`, `//`, `%`, `\`): refused.
 `grid` gives each category `free`, `approval` or `never` (one it does not name is never), and a
 place in `places` its own over it. A request On approval is refused, saying what to ask: the task
 calls `ask_permission` with `<access>.<category>` and the place as its account, and the user's yes
@@ -3083,8 +3085,8 @@ Any OpenID Connect provider, a company's for instance, is declared as data, no c
 Add a provider (`/settings/signins/new`). Its spec is a label, an id (`[a-z0-9-]`, not a built-in
 provider's), the issuer (https), the client id, the client secret if the client is not public (kept
 as `signin.<id>.secret` in the vault, never shown again), the redirect registered for the client,
-more scopes (`openid email offline_access` are always asked, but `offline_access` not of a provider
-whose discovery lists the scopes it takes without it), more parameters of the authorization request
+more scopes (`openid email offline_access` are always asked, `offline_access` unless the declaration
+says not to: a provider that refuses it), more parameters of the authorization request
 (`access_type=offline prompt=consent` for Google, which gives refresh tokens on them; never one the
 sign-in sets itself), and which token it lends: the ID
 token (`id`, for Kubernetes or a service that trusts the provider) or the access token (`access`).

@@ -171,7 +171,17 @@ func TestGradedAccess(t *testing.T) {
 	if err != nil || out["state"] != "asked" {
 		t.Fatalf("ask %v %v", out, err)
 	}
-	c.store.grantAccess(task.ID, accessNeed{Server: "cluster", Category: "change", Account: "staging"})
+	// The user's yes, on its card.
+	asks := c.asksWhere(`task_id = ? AND server = ? AND category = ? AND state = ?`, task.ID, "cluster", "change", startProposed)
+	if len(asks) != 1 || asks[0].Need.Account != "staging" {
+		t.Fatalf("asks %+v", asks)
+	}
+	if words := c.accessText(asks[0], "fr"); !strings.Contains(words, "cluster.change") || !strings.Contains(words, "staging") {
+		t.Fatalf("card %q", words)
+	}
+	if err := c.decideAccess(context.Background(), asks[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
 	if rec := call("PATCH", "/apis/apps/v1/namespaces/staging/deployments/web", auth); rec.Code != 200 {
 		t.Fatalf("change granted: %d %s", rec.Code, rec.Body)
 	}
@@ -385,5 +395,40 @@ func TestGoogleCloudClasses(t *testing.T) {
 	}
 	if _, err := parseClass("GET /**/** read"); err == nil {
 		t.Error("** twice in a row was taken")
+	}
+}
+
+// A condition reads the task's query, not the relay's request: and a
+// parameter given twice is refused, whichever the service would read.
+func TestGradedAccessQuery(t *testing.T) {
+	c, _, task, auth := gradedCore(t, func(a *Access) {
+		a.Classes = []string{"GET /search ?q:secret* secrets", "GET /** read"}
+		a.Grid = map[string]string{"read": gridFree, "secrets": gridNever}
+	})
+	call := func(target string) int {
+		return viaRelay(c, "nas", task.ID, "k8s.example.com:6443", "GET", target, auth, nil).Code
+	}
+	if code := call("/search?q=plain"); code != 200 {
+		t.Fatalf("a read: %d", code)
+	}
+	if code := call("/search?q=secret-db"); code != 403 {
+		t.Fatalf("a secret: %d", code)
+	}
+	if code := call("/search?q=plain&q=secret-db"); code != 403 {
+		t.Fatalf("twice: %d", code)
+	}
+}
+
+// A refusal stays one: the user's no gives nothing.
+func TestGradedAccessRefused(t *testing.T) {
+	c, _, task, auth := gradedCore(t, nil)
+	c.askPermission(task.ID, askPermissionIn{Tool: "cluster.change", Account: "staging"})
+	asks := c.asksWhere(`task_id = ? AND server = ? AND state = ?`, task.ID, "cluster", startProposed)
+	if len(asks) != 1 {
+		t.Fatalf("asks %+v", asks)
+	}
+	c.decideAccess(context.Background(), asks[0].ID, false)
+	if rec := viaRelay(c, "nas", task.ID, "k8s.example.com:6443", "PATCH", "/apis/apps/v1/namespaces/staging/deployments/web", auth, nil); rec.Code != 403 {
+		t.Fatalf("refused, then: %d", rec.Code)
 	}
 }

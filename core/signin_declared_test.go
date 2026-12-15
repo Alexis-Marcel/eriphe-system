@@ -27,7 +27,6 @@ type fakeOIDC struct {
 	refresh    string // the one refresh token that works
 	refreshes  int
 	grants     []string
-	scopes     []string // scopes_supported, if it says
 	secret     string   // the client secret it wants, "" for a public client
 	sentSecret bool     // a client_secret was sent
 }
@@ -41,7 +40,7 @@ func newFakeOIDC(t *testing.T) *fakeOIDC {
 		if r.URL.Path == "/.well-known/openid-configuration" {
 			json.NewEncoder(w).Encode(map[string]any{"issuer": f.srv.URL, "authorization_endpoint": f.srv.URL + "/auth",
 				"token_endpoint": f.srv.URL + "/token", "jwks_uri": f.srv.URL + "/jwks", "revocation_endpoint": f.srv.URL + "/revoke",
-				"grant_types_supported": f.grants, "response_types_supported": []string{"code"}, "scopes_supported": f.scopes})
+				"grant_types_supported": f.grants, "response_types_supported": []string{"code"}})
 			return
 		}
 		r.ParseForm()
@@ -352,11 +351,10 @@ func TestDeclaredProviderChanged(t *testing.T) {
 // takes) is not asked it: its parameters ask the refresh token instead.
 func TestDeclaredProviderParams(t *testing.T) {
 	f := newFakeOIDC(t)
-	f.scopes = []string{"openid", "email", "profile"}
 	c := newDynamicCore(t, nil).core
 	t.Cleanup(func() { declaredSet.Lock(); declaredSet.m = map[string]declaredProvider{}; declaredSet.Unlock() })
 	d := declaredProvider{Label: "Cloud", Issuer: f.srv.URL, ClientID: "the-client", Redirect: "http://localhost:8000",
-		Scopes: []string{"https://www.example.org/auth/cloud"}, Lends: tokenAccess, Params: map[string]string{"access_type": "offline", "prompt": "consent"}}
+		Scopes: []string{"https://www.example.org/auth/cloud"}, Lends: tokenAccess, Params: map[string]string{"access_type": "offline", "prompt": "consent"}, NoOffline: true}
 	if err := c.putDeclared("cloud", d, ""); err != nil {
 		t.Fatal(err)
 	}

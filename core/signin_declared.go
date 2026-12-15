@@ -53,6 +53,9 @@ type declaredProvider struct {
 	// Params are more parameters of the authorization request, as the
 	// provider documents them (access_type=offline prompt=consent).
 	Params map[string]string `json:"params,omitempty"`
+	// NoOffline: offline_access is not asked (a provider that refuses it,
+	// and gives refresh tokens on a parameter instead).
+	NoOffline bool `json:"no_offline,omitempty"`
 }
 
 // declaredScopes are asked of every declared provider: who the account is,
@@ -121,6 +124,9 @@ func signInProviderOf(name string) *signInProvider {
 // provider is a declared provider as a signInProvider.
 func (d declaredProvider) provider(name string) *signInProvider {
 	scopes := slices.Clone(declaredScopes)
+	if d.NoOffline {
+		scopes = slices.DeleteFunc(scopes, func(s string) bool { return s == oidc.ScopeOfflineAccess })
+	}
 	for _, s := range d.Scopes {
 		if !slices.Contains(scopes, s) {
 			scopes = append(scopes, s)
@@ -128,21 +134,6 @@ func (d declaredProvider) provider(name string) *signInProvider {
 	}
 	return &signInProvider{Name: name, Label: d.Label, Scopes: scopes, Issuer: d.Issuer, ClientID: d.ClientID,
 		Public: !d.Secret, RedirectURI: d.Redirect, Lends: cmpOr(d.Lends, tokenID), Declared: true, AuthParams: maps.Clone(d.Params)}
-}
-
-// askedScopes are the scopes a sign-in asks: a declared provider is not
-// asked offline_access when its discovery lists the scopes it takes and
-// that is not one (Google's: it gives refresh tokens on a parameter, which
-// the declaration's params carry).
-func (p *signInProvider) askedScopes(ctx context.Context) []string {
-	out := slices.Clone(p.Scopes)
-	if !p.Declared {
-		return out
-	}
-	if d := p.discovered(ctx); d.err == nil && len(d.scopes) > 0 && !slices.Contains(d.scopes, oidc.ScopeOfflineAccess) {
-		out = slices.DeleteFunc(out, func(s string) bool { return s == oidc.ScopeOfflineAccess })
-	}
-	return out
 }
 
 // check checks a declaration as typed.
@@ -290,7 +281,6 @@ type discoveredProvider struct {
 	endpoint oauth2.Endpoint
 	revoke   string
 	grants   []string
-	scopes   []string // those it takes, when it says
 	at       time.Time
 	err      error
 }
@@ -318,10 +308,9 @@ func discoverIssuer(ctx context.Context, issuer string) discoveredProvider {
 	var extra struct {
 		Revoke string   `json:"revocation_endpoint"`
 		Grants []string `json:"grant_types_supported"`
-		Scopes []string `json:"scopes_supported"`
 	}
 	p.Claims(&extra)
-	return discoveredProvider{endpoint: p.Endpoint(), revoke: extra.Revoke, grants: extra.Grants, scopes: extra.Scopes, at: time.Now()}
+	return discoveredProvider{endpoint: p.Endpoint(), revoke: extra.Revoke, grants: extra.Grants, at: time.Now()}
 }
 
 // discovered is the declared provider's discovery, read again after

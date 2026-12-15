@@ -319,7 +319,7 @@ func (c *core) startSignIn(p *signInProvider, app oauthApp, in signInStart) (str
 		return "", err
 	}
 	cfg := &oauth2.Config{ClientID: app.ID, ClientSecret: app.Secret, Endpoint: endpoint,
-		RedirectURL: p.redirect(in.Origin), Scopes: append(p.askedScopes(context.Background()), in.Scopes...)}
+		RedirectURL: p.redirect(in.Origin), Scopes: append(append([]string{}, p.Scopes...), in.Scopes...)}
 	nonce := randomToken(18)
 	fl := &signInFlow{provider: p, origin: in.Origin, verifier: oauth2.GenerateVerifier(), binding: in.Binding, config: cfg,
 		lang: in.Lang, expires: time.Now().Add(signInFlowExpiry), asked: in.Asked, back: in.Back}
