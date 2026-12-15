@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../data/api";
 import { closePage, openPage, step, store, talkTo, useGraph } from "../data/store";
 import { titleOf } from "../graph/model";
@@ -15,16 +15,20 @@ import { Overview } from "./Overview";
 // time, brought to the user from the attention queue. The same pages, the
 // same bar; only how they come changes.
 //
-// The subject in front is the page the bar talks to (the store's talk);
-// the pages open behind it are those the user came from, and closing it
-// comes back to them; one that waits, closed, is put off. The user answers (an ask: link, its card), and the
-// subject goes to Eriphe's orb: a moment later, in which they may stay,
-// the next one comes. Nothing ever takes the place of what they read: what
-// is heavier says so in Eriphe's line, once. With nothing in front, the
-// overview, until the next subject is ready: it is announced, then comes,
-// unless the user writes, says not now, or put it off.
+// The subject in front is the page the bar talks to (the store's talk); the
+// pages open behind it are those the user came from, and closing it comes
+// back to them; one that waits, closed, is put off. With the bar at the
+// home, the overview.
+//
+// There is no button to move on: the user writes, or picks an answer of the
+// page's, and Eriphe judges whether the subject is settled (flux_move.go).
+// It then goes into Eriphe's orb, and the next one comes; a card answered
+// moves on by itself. Nothing ever takes the place of what they read: what
+// is heavier says so in Eriphe's line. With nothing in front, the next
+// subject is announced, then comes, unless the user writes, asked for the
+// overview, or put it off.
 
-export const LEAVES_AFTER = 1600; // ms the user has to stay on what they answered
+export const LEAVES_AFTER = 1600; // ms the line says what comes next before the subject goes
 export const COMES_AFTER = 2000; // ms between a subject's announcement and its coming
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -50,10 +54,9 @@ export function Flux({ boot }: { boot: api.Boot }) {
   const talk = useGraph((s) => s.talk);
   const { show, dismiss, unfold } = useOrb();
   const front = talk && nodes[talk] ? talk : null;
-  const [point, setPoint] = useState(false); // the overview, over the subject in front
-  const [left, setLeft] = useState<string | null>(null); // the subject just answered, about to go
-  const [held, setHeld] = useState(false); // « not now »: nothing comes by itself
-  const [told, setTold] = useState<ReadonlySet<string>>(new Set()); // the items that spoke and were put aside
+  const leaving = useGraph((s) => s.leaving);
+  const [left, setLeft] = useState<string | null>(null); // the subject settled, about to go
+  const [held, setHeld] = useState(false); // the overview, asked for: nothing comes by itself
   const [brought, setBrought] = useState<string | null>(null); // a page Eriphe opened while the user wrote
   const [away, setAway] = useState(""); // back from an absence: when they left, until they go on
   const card = useRef<HTMLDivElement>(null);
@@ -81,8 +84,9 @@ export function Flux({ boot }: { boot: api.Boot }) {
       void api.cameBack().then(
         (at) => {
           if (!at) return;
+          step(store, talkTo, null);
+          setHeld(true);
           setAway(at);
-          setPoint(true);
         },
         () => undefined,
       );
@@ -96,13 +100,12 @@ export function Flux({ boot }: { boot: api.Boot }) {
   }, [boot.live]);
   // They went on: a subject is in front, on any way there.
   useEffect(() => {
-    if (!away || point) return;
+    if (!away || !front) return;
     void api.sawBack(away).catch(() => undefined);
     setAway("");
-  }, [away, point]);
+  }, [away, front]);
 
   const go = useCallback((id: string, behind = false) => {
-    setPoint(false);
     setLeft(null);
     setHeld(false);
     setBrought(null);
@@ -129,15 +132,25 @@ export function Flux({ boot }: { boot: api.Boot }) {
   }, []);
 
   // A subject comes out of the orb; coming back from the overview too.
-  const key = point ? null : front;
+  const key = front;
   useLayoutEffect(() => {
     const el = card.current;
     if (!key || !el || still()) return;
     el.animate([{ transform: toOrb(el, orb.current, 0.3), opacity: 0 }, { opacity: 1, offset: 0.6 }, { transform: "none", opacity: 1 }], { duration: 460, easing: "cubic-bezier(.22,.8,.25,1)" });
   }, [key]);
 
-  // Answered: an ask: link says it (onAsked); a card, when it was what
-  // waited on the subject in front and nothing waits there any more.
+  // Eriphe moved on: from the subject in front, or, with none, to the first
+  // that waits. One the user left meanwhile is not called back.
+  const done = useRef(leaving?.seq);
+  useEffect(() => {
+    if (!leaving || leaving.seq === done.current) return;
+    done.current = leaving.seq;
+    const first = queue(store.getState().nodes)[0];
+    if (front && leaving.node === front) setLeft(front);
+    else if (!front && !leaving.node && first) go(first.id);
+  }, [leaving, front, go]);
+  // A card answered settles the subject in front, when it was what waited
+  // there and nothing does any more.
   const was = useRef<{ id: string | null; act: boolean }>({ id: null, act: false });
   useEffect(() => {
     if (was.current.id === front && was.current.act && front && !here) setLeft(front);
@@ -158,9 +171,13 @@ export function Flux({ boot }: { boot: api.Boot }) {
     known.current = open;
     if (!fresh) return;
     if (writing()) return setBrought(fresh);
-    setPoint(false);
     step(store, talkTo, fresh);
   }, [open, talk]);
+  useEffect(() => {
+    if (!brought) return;
+    const id = setInterval(() => !writing() && go(brought, true), COMES_AFTER);
+    return () => clearInterval(id);
+  }, [brought, go]);
 
   // Nothing in front: the next subject is announced, then comes; not while
   // Eriphe answers, nor while the user writes.
@@ -171,51 +188,34 @@ export function Flux({ boot }: { boot: api.Boot }) {
     return () => clearInterval(id);
   }, [coming, go]);
 
-  const cut = front && !left ? cuts(nodes, front) : undefined;
-  const cutting = cut && !told.has(itemKey(cut)) ? cut : undefined;
+  const met = useRef(new Set<string>()); // the items they had in front: never announced again
+  if (front && here) met.current.add(itemKey(nodes[front]));
+  const cutting = front && !left ? cuts(nodes, front, met.current) : undefined;
 
-  const put = (id: string, how: "seen" | "later") => void api.attend(id, how).catch(() => false).then(() => leave(id, false));
+  const put = (id: string) => void api.putOff(id).catch(() => false).then(() => leave(id, false));
 
-  // Eriphe's line: what it answers, else what happens now, with what the
-  // user may say to it.
-  const act = (label: string, f: () => void, primary = false) => (
-    <button key={label} type="button" className={primary ? "btn primary" : "btn"} onClick={f}>
-      {label}
-    </button>
-  );
-  const nextUp = after && act(t("espace.flux.next"), () => front && void leave(front, false), true);
-  let said: ReactNode = null, acts: ReactNode[] = [], hot = false;
-  if (left) {
-    const n = open.length > 1 ? open.filter((x) => x !== left).at(-1) : after?.id;
-    said = n ? t("espace.flux.left.next", title(n)) : t("espace.flux.left");
-    acts = [act(t("espace.flux.stay"), () => setLeft(null))];
-  } else if (brought && nodes[brought]) {
-    said = t("espace.flux.brought", title(brought));
-    acts = [act(t("espace.flux.show"), () => go(brought, true), true), act(t("espace.flux.after"), () => setBrought(null))];
-  } else if (cutting) {
-    hot = cutting.attention!.weight >= 5;
-    said = t("espace.flux.cut", title(cutting.id), cutting.attention!.why);
-    acts = [act(t("espace.flux.show"), () => go(cutting.id, true), true), act(t("espace.flux.after"), () => setTold(new Set(told).add(itemKey(cutting))))];
-  } else if (away) {
-    const first = waiting[0] && waiting[0].id !== front ? waiting[0] : undefined;
-    const to = front ?? first?.id;
-    said = to ? t("espace.flux.return", title(first?.id ?? to)) : t("espace.flux.return.none");
-    acts = [act(t("espace.flux.go"), () => (first ? go(first.id) : setPoint(false)), true), front && first && act(t("espace.flux.resume"), () => setPoint(false))];
-  } else if (point && front) {
-    said = t("espace.flux.back", title(front));
-    acts = [act(t("espace.flux.resume"), () => setPoint(false), true)];
-  } else if (front) {
-    said = here ? here.why : nodes[front].status === "running" ? nodes[front].line || t("espace.page.running") : after ? t("espace.flux.free.next", title(after.id)) : t("espace.flux.free");
-    acts = here ? [!here.act && act(t("espace.flux.seen"), () => put(front, "seen")), act(t("espace.flux.after"), () => put(front, "later"))] : [nextUp];
-  } else if (coming) {
-    said = t("espace.flux.coming", title(coming));
-    acts = [act(t("espace.flux.notnow"), () => setHeld(true))];
-  } else if (waiting.length) {
-    said = t("espace.flux.held");
-    acts = [act(t("espace.flux.go"), () => go(waiting[0].id), true)];
-  } else {
-    said = t("espace.flux.idle");
-  }
+  // The overview on request, and back to the subject left there.
+  const overview = () => {
+    if (!front) return go(open.at(-1)!, true);
+    setHeld(true);
+    step(store, talkTo, null);
+  };
+
+  // Eriphe's line: what it answers, else what happens now.
+  const says = (): string => {
+    if (left) {
+      const n = open.length > 1 ? open.filter((x) => x !== left).at(-1) : after?.id;
+      return n ? t("espace.flux.left.next", title(n)) : t("espace.flux.left");
+    }
+    if (brought && nodes[brought]) return t("espace.flux.brought", title(brought));
+    if (cutting) return t("espace.flux.cut", title(cutting.id), cutting.attention!.why);
+    if (away) return waiting.length ? t("espace.flux.return", title(waiting[0].id)) : t("espace.flux.return.none");
+    if (front) return here ? here.why : nodes[front].status === "running" ? nodes[front].line || t("espace.page.running") : after ? t("espace.flux.free.next", title(after.id)) : t("espace.flux.free");
+    if (coming) return t("espace.flux.coming", title(coming));
+    if (open.length && nodes[open.at(-1)!]) return t("espace.flux.back", title(open.at(-1)!));
+    return t(waiting.length ? "espace.flux.held" : "espace.flux.idle");
+  };
+  const said = says(), hot = !!cutting && cutting.attention!.weight >= 5;
   // What Eriphe says of the subject in front, or with none there, is the
   // line. Of another one, the line stays this subject's: its words come
   // above, under that subject's name, and its work is the orb's to show.
@@ -246,12 +246,11 @@ export function Flux({ boot }: { boot: api.Boot }) {
           {said}
         </p>
       )}
-      <span className="fx-acts">{acts}</span>
     </div>
     </>
   );
   const count = (
-    <button type="button" className="fx-count" aria-pressed={point || !front} title={t("espace.flux.point")} disabled={!front} onClick={() => setPoint(!point)}>
+    <button type="button" className="fx-count" aria-pressed={!front} title={t("espace.flux.point")} disabled={!open.length} onClick={overview}>
       {waiting.length === 0 ? t("espace.flux.count.none") : waiting.length === 1 ? t("espace.flux.count.one") : t("espace.flux.count.many", waiting.length)}
     </button>
   );
@@ -262,7 +261,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
         {key ? (
           <>
             <div className="fx-card" ref={card} key={key}>
-              <Page id={key} live={boot.live} talking={false} onTalk={() => undefined} onClose={() => (here ? put(key, "later") : void leave(key, false))} onOpen={(id) => go(id, true)} onAsked={() => setLeft(key)} />
+              <Page id={key} live={boot.live} talking={false} onTalk={() => undefined} onClose={() => (here ? put(key) : void leave(key, false))} onOpen={(id) => go(id, true)} flux />
             </div>
             <Near id={key} onOpen={(id) => go(id, true)} />
           </>

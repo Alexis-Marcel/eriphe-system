@@ -160,9 +160,6 @@ func (w *web) handleNodeAsk(rw http.ResponseWriter, r *http.Request, _ *session)
 		writeJSON(rw, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	if c.flux() {
-		c.nodeAnswered(sum.ID)
-	}
 	c.ping()
 	w.notify()
 	rw.WriteHeader(http.StatusNoContent)

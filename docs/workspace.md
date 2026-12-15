@@ -54,11 +54,13 @@ away, and the same bubbles are behind both.
 - The subject in front is the one that matters most: what breaks, then what someone waits for, then
   the rest, the one that has waited longest first. Beside it, where it sits: what it belongs to,
   what is under it and what it is linked to.
-- You answer, it goes to Eriphe, and the next one comes; you have a moment to say « Stay here ».
-  **Seen** is for what asks nothing, **Later** (or ✕) puts a subject after the others.
+- There is no button to move on: you write, and Eriphe judges. « Go ahead », « seen » or « later »,
+  and the next subject comes, while Eriphe works on the one you left; what it needs from you then
+  brings it back. A question or a correction, and the page stays. Wrong? Say « next », or « back to
+  the quote ». Closing a page (✕) puts it after the others.
 - Nothing takes the place of what you read, and nothing comes while you write. Something heavier
   says so in Eriphe's line, above the bar.
-- With nothing in front, or when you click how many are waiting, the overview: what waits and why,
+- With nothing in front, or when you click how many are waiting (again to go back), the overview: what waits and why,
   what Eriphe works on, what is only there to see.
 
 On a phone the workspace is a list in both displays.

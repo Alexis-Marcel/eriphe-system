@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { stamp } from "../a2ui/format";
 import { type Wiki } from "../a2ui/markdown";
 import { askLine, label, tick, type NodePage } from "../data/api";
@@ -28,7 +28,7 @@ import { Props } from "./Props";
 // tags and properties, its notes (its body), the nodes it is cited in,
 // and the versions that brought a file: choosing one shows that version,
 // its file as it was (onVersion).
-export function Doc({ page, latest, live, onOpen, onAsked, at, onVersion }: { page: NodePage; latest: boolean; live: boolean; onOpen?: (id: string) => void; onAsked?: () => void; at?: Anchor; onVersion?: (n: number) => void }) {
+export function Doc({ page, latest, live, onOpen, at, onVersion }: { page: NodePage; latest: boolean; live: boolean; onOpen?: (id: string) => void; at?: Anchor; onVersion?: (n: number) => void }) {
   const { t } = useWords();
   const nodes = useGraph((s) => s.nodes);
   const wiki = useMemo<Wiki>(() => {
@@ -52,9 +52,7 @@ export function Doc({ page, latest, live, onOpen, onAsked, at, onVersion }: { pa
   const id = page.node.id;
   const acts = latest && live;
   const onTick = useMemo<BodyProps["tick"]>(() => (acts ? (it, line, to) => tick(id, it.line, line, to).catch(() => false) : undefined), [acts, id]);
-  const asked = useRef(onAsked);
-  asked.current = onAsked;
-  const onAsk = useMemo<BodyProps["ask"]>(() => (acts ? (line, n) => void askLine(id, line, n).then((ok) => ok && asked.current?.(), () => undefined) : undefined), [acts, id]);
+  const onAsk = useMemo<BodyProps["ask"]>(() => (acts ? (line, n) => void askLine(id, line, n).catch(() => false) : undefined), [acts, id]);
   // What eriphe-core places on its lines: cards on the rows of the items
   // it references, cards placed by card: links, the original of an item
   // opened below its row (page/items.tsx).

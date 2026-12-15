@@ -772,6 +772,22 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 	}
 	day := n("day")
 	switch {
+	// What settles a subject in Flux, or not (workspace-flux.spec.ts).
+	case sc.c.flux() && slices.Contains([]string{"Envoie-le", "C'est bon pour moi.", "On y va."}, said):
+		b.self("flux_move", map[string]any{"do": "next"})
+		return "C'est noté."
+	case sc.c.flux() && said == "Plus tard.":
+		b.self("flux_move", map[string]any{"do": "later"})
+		return "Je le garde pour plus tard."
+	case sc.c.flux() && said == "Montre.":
+		for _, it := range sc.c.attentionOpen() {
+			if it.Weight == 5 {
+				b.self("node_show", map[string]any{"id": it.Node})
+			}
+		}
+		return "Le voici."
+	case sc.c.flux() && strings.HasPrefix(said, "Pourquoi"):
+		return "Parce que la terrasse est plus grande."
 	case strings.Contains(said, "Prends ton temps"):
 		// Eriphe at work until the page releases it (POST /e2e/finish/hold):
 		// what the user says meanwhile waits (waiting.spec.ts).

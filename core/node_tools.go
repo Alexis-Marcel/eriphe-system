@@ -115,6 +115,8 @@ func registerNodeTools(s *mcp.Server, c *core) {
 	registerNodeArchiveTool(s, c) // node_archive (node_archive.go)
 	tool(s, "node_show", "Open a node's page on the user's screen: asked from the home, the bar moves into it; from a node, it opens beside it. It writes nothing.",
 		func(ctx context.Context, in nodeShowIn) (map[string]any, error) { return c.brainNodeShow(in) })
+	tool(s, "flux_move", "In Flux only: the subject in front of the user leaves the screen, settled for now (next) or put after the others (later), and the next one comes. The user has no button for it: you judge it from their words.",
+		func(ctx context.Context, in fluxMoveIn) (map[string]any, error) { return c.fluxMove(in) })
 	tool(s, "turn_home", "The user's message, said in a node's bar, is not about that node: call it first. The turn is then about no node, as at the home: nothing of it is filed in that node.",
 		func(ctx context.Context, in struct{}) (map[string]any, error) { return c.turnHome() })
 	tool(s, "node_settle", "Decide on an exception of a work in steps, when a [nœud …] event wakes you. On a step: accept (its work holds though its proof failed; never failed checks), retry saying what to fix (2 at most), drop (with the steps after it), or replan (steps in place of it and those after it). On the work (no step): accept gives it more time or holds it done, retry runs its final check again, replan adds steps, drop stops it.",

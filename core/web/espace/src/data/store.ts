@@ -16,7 +16,7 @@ import { DEFAULT_FORCES, forcesFrom, type Forces } from "../graph/layout";
 // the store only holds the result.
 
 export type Progress = { text: string; at: string };
-export type Shown = { node: string; by?: string; at?: string; seq: number; talk?: boolean };
+export type Shown = { node: string; by?: string; at?: string; seq: number; talk?: boolean; leave?: boolean };
 
 export type State = {
   nodes: Record<string, GraphNode>;
@@ -28,6 +28,7 @@ export type State = {
   open: string[];
   talk: string | null;
   shown: number; // the last show applied
+  leaving: { seq: number; node: string } | null; // Eriphe moved on from a subject ("": from none), in Flux
   pending: Shown | null; // a show of a node the graph does not have yet, applied when it comes
   orb: OrbFeed | null; // what Eriphe's orb shows (orb/)
   sent: Sent | null; // what the user just sent, until eriphe-core has it
@@ -50,6 +51,7 @@ export const empty = (): State => ({
   open: [],
   talk: null,
   shown: 0,
+  leaving: null,
   pending: null,
   orb: null,
   sent: null,
@@ -178,12 +180,14 @@ export const SHOW_FRESH = 60_000;
 // talks to the home: the exchange goes on in that page. Each show once. A
 // show of a node the graph does not have yet (its row comes after) waits
 // for it (pending), the last show only: applyNodes opens it; a newer show
-// drops it, so that shows open in their order.
+// drops it, so that shows open in their order. One that leaves opens
+// nothing: the display moves on from that subject (flux/Flux.tsx).
 export function applyShow(s: State, ev: Shown, now = Date.now()): State {
   if (!ev || typeof ev.node !== "string" || !(ev.seq > s.shown)) return s;
   const first = s.shown === 0;
   const seen = { ...s, shown: ev.seq, pending: null };
   if (first && ev.at && now - Date.parse(ev.at) > SHOW_FRESH) return seen;
+  if (ev.leave) return { ...seen, leaving: { seq: ev.seq, node: ev.node } };
   if (!s.nodes[ev.node]) return { ...seen, pending: ev };
   return showNode(seen, ev);
 }

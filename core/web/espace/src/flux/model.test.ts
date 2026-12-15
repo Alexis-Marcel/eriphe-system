@@ -41,8 +41,12 @@ describe("the queue", () => {
     expect(cuts(g, "light")?.id).toBe("read");
   });
 
-  it("tells a new item from the one set aside on the same node", () => {
-    expect(itemKey(n("a", {}))).not.toBe(itemKey(n("a", { at: "2026-12-15T13:00:00Z" })));
+  it("never announces what the user already had in front, but says what is new on it", () => {
+    const g = graph(n("front", {}), n("quote", { weight: 4 }));
+    const met = new Set([itemKey(g.quote)]);
+    expect(cuts(g, "front")?.id).toBe("quote");
+    expect(cuts(g, "front", met)).toBeUndefined();
+    expect(cuts({ ...g, quote: n("quote", { weight: 4, at: "2026-12-15T13:00:00Z" }) }, "front", met)?.id).toBe("quote");
   });
 });
 

@@ -45,8 +45,9 @@ func TestEspaceMode(t *testing.T) {
 }
 
 // On the graph, opening a node is what puts its light out. In Flux, the
-// node in front still waits: only an answer, a word or « seen » does.
-func TestFluxKeepsAnItemUntilAnswered(t *testing.T) {
+// node in front still waits, whatever the user says to it, until Eriphe
+// judges it settled.
+func TestFluxKeepsAnItemUntilEripheMovesOn(t *testing.T) {
 	tw, csrf := graphWeb(t)
 	c := tw.c
 	id := mustNode(t, c, nodestore.New{Title: "Devis", Body: "On signe ?\n\n[Oui](ask:) [Non](ask:)\n"})
@@ -66,31 +67,71 @@ func TestFluxKeepsAnItemUntilAnswered(t *testing.T) {
 	if lit() {
 		t.Fatal("graph: still lit once opened")
 	}
+	c.turn.start(1, 1, 0)
+	c.turn.answersIn(id)
+	if _, err := c.fluxMove(fluxMoveIn{Do: "next"}); err == nil {
+		t.Fatal("graph: moved on")
+	}
 
 	putMode(t, tw, csrf, modeFlux)
 	raise()
 	openIn(t, tw, csrf, id)
-	if !lit() {
-		t.Fatal("flux: opening it took it out of the queue")
+	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/ask", map[string]any{"line": 3, "n": 0}); code != http.StatusNoContent || !lit() {
+		t.Fatalf("flux: an answer of the page's: %d, lit %v", code, lit())
 	}
-	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/ask", map[string]any{"line": 3, "n": 0}); code != http.StatusNoContent {
-		t.Fatalf("ask: %d", code)
-	}
-	if lit() {
-		t.Fatal("flux: still waiting once answered")
+	if code, _, _ := tw.post("/messages", url.Values{"text": {"Pourquoi ce prix ?"}, "node": {id}}, csrf); code != http.StatusNoContent || !lit() {
+		t.Fatalf("flux: a question about it: %d, lit %v", code, lit())
 	}
 
-	raise()
-	if resp, _, _ := tw.post("/messages", url.Values{"text": {"Pas encore"}, "node": {id}}, csrf); resp != http.StatusNoContent || lit() {
-		t.Fatalf("flux: a word about it: %d, lit %v", resp, lit())
+	c.turn.start(0, 0, 0)
+	c.turn.answersIn(id)
+	if _, err := c.fluxMove(fluxMoveIn{Do: "next"}); err == nil || !lit() {
+		t.Fatal("moved on with no word of the user's")
 	}
+	c.turn.start(1, 1, 0)
+	c.turn.answersIn(id)
+	if _, err := c.fluxMove(fluxMoveIn{Do: "later"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := c.graphRow(mustSum(t, c, id)).Attention; a == nil || a.Later == nil {
+		t.Fatalf("later: %+v", a)
+	}
+	if _, err := c.fluxMove(fluxMoveIn{Do: "next"}); err != nil || lit() {
+		t.Fatalf("next: %v, lit %v", err, lit())
+	}
+	if x, _ := c.lastShown(); !x.Leave || x.Node != id {
+		t.Fatalf("the screen is not told: %+v", x)
+	}
+	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/attention", map[string]string{"do": "seen"}); code != http.StatusBadRequest {
+		t.Fatalf("a gesture said it settled: %d", code)
+	}
+}
 
-	raise()
-	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/attention", map[string]string{"do": "seen"}); code != http.StatusNoContent || lit() {
-		t.Fatalf("flux: seen: %d, lit %v", code, lit())
+// Said with no subject in front, « later » puts off all that waits and
+// « next » brings the first; with one in front, its node must be named.
+func TestFluxMoveFromHome(t *testing.T) {
+	tw, csrf := graphWeb(t)
+	c := tw.c
+	putMode(t, tw, csrf, modeFlux)
+	id := mustNode(t, c, nodestore.New{Title: "Devis"})
+	c.signal(signalIn{Node: id, Weight: 4, Why: "Prêt"})
+	if h := c.turnHead(time.Now()); !strings.Contains(h, id+" (4)") {
+		t.Fatalf("what waits is not said: %q", h)
 	}
-	if code, _ := gesture(t, tw, csrf, "POST", "/api/nodes/"+id+"/attention", map[string]string{"do": "x"}); code != http.StatusBadRequest {
-		t.Fatalf("an unknown gesture: %d", code)
+	c.turn.start(1, 1, 0)
+	if _, err := c.fluxMove(fluxMoveIn{Do: "next"}); err != nil {
+		t.Fatal(err)
+	}
+	a := c.graphRow(mustSum(t, c, id)).Attention
+	if x, _ := c.lastShown(); !x.Leave || x.Node != "" || a == nil || a.Later != nil {
+		t.Fatalf("next: %+v, %+v", x, a)
+	}
+	if _, err := c.fluxMove(fluxMoveIn{Do: "later"}); err != nil || c.graphRow(mustSum(t, c, id)).Attention.Later == nil {
+		t.Fatalf("later: %v", err)
+	}
+	openIn(t, tw, csrf, id)
+	if _, err := c.fluxMove(fluxMoveIn{Do: "next"}); err == nil {
+		t.Fatal("settled a subject the message was not said to")
 	}
 }
 
@@ -118,8 +159,8 @@ func TestFluxPutOff(t *testing.T) {
 		t.Fatalf("something new came, still put off: %+v", a)
 	}
 	c.store.db.Exec(`INSERT INTO attention (ref, node, weight, why, time) VALUES ('perm:t:1', ?, 4, 'Une permission', 1)`, id)
-	act("seen")
-	if a := row(); a == nil || a.Why != "Une permission" || a.Later == nil {
+	c.nodeAnswered(id)
+	if a := row(); a == nil || a.Why != "Une permission" {
 		t.Fatalf("a permission was seen away: %+v", a)
 	}
 }
@@ -164,7 +205,7 @@ func TestFluxInstructions(t *testing.T) {
 	if h := c.turnHead(time.Now()); strings.Contains(h, "flux") {
 		t.Fatalf("the way back is said twice: %q", h)
 	}
-	if n := len([]rune(fluxPrompt)); n > 1700 {
+	if n := len([]rune(fluxPrompt)); n > 2600 {
 		t.Errorf("read at every turn, Flux's lines are %d runes", n)
 	}
 	for _, key := range []string{"`until`", "`next`", "`waiting`"} { // what the page's head draws (web/espace, flux/Aim.tsx)

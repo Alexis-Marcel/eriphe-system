@@ -9,6 +9,11 @@ import { expect, test } from "./fixtures";
 
 const front = (page: Page) => page.locator(".fx-card article.pg");
 const line = (page: Page) => page.locator(".fx-line");
+const say = async (page: Page, text: string) => {
+  const input = page.locator(".cs-bar input:not([type=file])");
+  await input.fill(text);
+  await input.press("Enter");
+};
 const errors = (page: Page) => {
   const out: string[] = [];
   page.on("console", (m) => m.type() === "error" && out.push(`console: ${m.text()}`));
@@ -51,6 +56,14 @@ test("flux: subjects come one at a time, each until it is answered, and the grap
   await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
   await expect(page.locator(".fx-count")).toHaveText("3 t'attendent");
 
+  // No button to move on: a question keeps it, Eriphe answers on it.
+  await expect(line(page).getByRole("button")).toHaveCount(0);
+  await say(page, "Pourquoi ce prix ?");
+  await expect(line(page)).toContainText("la terrasse est plus grande");
+  await page.waitForTimeout(2000);
+  await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
+  await expect(page.locator(".fx-count")).toHaveText("3 t'attendent");
+
   // Answered, it goes, and the next comes: who waited the longest.
   await front(page).getByRole("button", { name: "Envoie-le" }).click();
   await expect(line(page)).toContainText("Je t'amène « Article sur les agents »");
@@ -66,23 +79,23 @@ test("flux: subjects come one at a time, each until it is answered, and the grap
   await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
 
   // Put off, it comes after the rest; seen, the other leaves the queue.
-  await line(page).getByRole("button", { name: "Après" }).click();
+  await say(page, "Plus tard.");
   await expect(front(page)).toHaveAttribute("aria-label", "Voyage à Lisbonne");
   // A long page: its question and its answers are in sight without a scroll.
   await expect(front(page).getByText("Je prends celui du matin ?")).toBeInViewport({ ratio: 1 });
   await expect(front(page).getByRole("button", { name: "Oui, celui-là" })).toBeInViewport({ ratio: 1 });
-  await line(page).getByRole("button", { name: "C'est vu" }).click();
+  await say(page, "C'est bon pour moi.");
   await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
   await expect(page.locator(".fx-count")).toHaveText("1 t'attend");
 
   // The overview on request, and back.
   await page.locator(".fx-count").click();
   await expect(page.locator(".fx-point")).toContainText("Un sujet t'attend.");
-  await line(page).getByRole("button", { name: "Reprendre" }).click();
+  await page.locator(".fx-count").click();
   await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
 
   // Alone and put off, it does not come back by itself.
-  await line(page).getByRole("button", { name: "Après" }).click();
+  await say(page, "Plus tard.");
   await expect(page.locator(".fx-point")).toBeVisible();
   await page.waitForTimeout(2600);
   await expect(front(page)).toHaveCount(0);
@@ -102,9 +115,9 @@ test("flux: what is urgent speaks, and never takes the place of what is read", a
   await expect(line(page)).toContainText("Site de Nova : Le site ne répond plus.");
   await page.waitForTimeout(2600);
   await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
-  await line(page).getByRole("button", { name: "Montre-moi" }).click();
+  await say(page, "Montre.");
   await expect(front(page)).toHaveAttribute("aria-label", "Site de Nova");
-  await line(page).getByRole("button", { name: "C'est vu" }).click();
+  await say(page, "C'est bon pour moi.");
   await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova"); // where they were
   expect(problems).toEqual([]);
 });
@@ -132,7 +145,8 @@ test("flux: what Eriphe says of the subject before never takes the line of the o
   await input.fill("Prends ton temps.");
   await input.press("Enter");
   await expect(page.locator(".fx-orb")).toHaveClass(/working/);
-  await line(page).getByRole("button", { name: "La suite" }).click();
+  await page.locator(".fx-count").click();
+  await page.locator(".fx-point").getByRole("button", { name: "Article sur les agents" }).click();
   await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
   await expect(page.locator(".fx-orb")).toHaveClass(/working/);
   await expect(line(page).locator(".fx-said")).toHaveText("L'article attend ton choix de version.");
@@ -142,9 +156,12 @@ test("flux: what Eriphe says of the subject before never takes the line of the o
   await expect(line(page).locator(".fx-said")).toHaveText("L'article attend ton choix de version.");
 
   // Closed while it waits, a subject is put off: it does not come back alone.
+  // The quote comes first: they went on, but nothing settled it.
   await front(page).getByRole("button", { name: "Fermer cette page" }).click();
+  await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
+  await say(page, "C'est bon pour moi.");
   await expect(front(page)).toHaveAttribute("aria-label", "Voyage à Lisbonne");
-  await line(page).getByRole("button", { name: "C'est vu" }).click();
+  await say(page, "C'est bon pour moi.");
   await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
   await front(page).getByRole("button", { name: "Fermer cette page" }).click();
   await page.waitForTimeout(2600);
@@ -174,7 +191,7 @@ test("flux: back from an absence, what moved first, and nothing comes before the
   await expect(line(page)).toContainText("Te revoilà.");
   await page.waitForTimeout(2600);
   await expect(front(page)).toHaveCount(0);
-  await line(page).getByRole("button", { name: "On y va" }).click();
+  await say(page, "On y va.");
   await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
   await expect.poll(() => left).toBe("");
   expect(problems).toEqual([]);
