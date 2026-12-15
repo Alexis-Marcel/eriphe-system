@@ -36,6 +36,11 @@ import (
 // lower, it is not sent again. A node is sent once at a weight until the
 // user opens it: its other items light it, they do not send again.
 //
+// The workspace's Flux display (espace_mode.go) brings the queue's nodes to
+// the user one at a time: there, opening a node answers nothing, so an item
+// stays until the user answers it, says it is seen, or puts it off
+// (nodeAnswered, nodePutOff).
+//
 // The brain reads the open items in its turn (attentionBlock), and nothing
 // waits on an item.
 
@@ -50,7 +55,8 @@ const attentionSchema = `CREATE TABLE IF NOT EXISTS attention (
 	tainted INTEGER NOT NULL DEFAULT 0,
 	seen    INTEGER NOT NULL DEFAULT 0, -- unix: the user opened its node; 0 while it waits
 	pushed  INTEGER NOT NULL DEFAULT 0, -- the weight it was sent to the user at; 0 for none
-	about   TEXT NOT NULL DEFAULT ''    -- what the user's rules know it by: node:<id> or a key (about.go)
+	about   TEXT NOT NULL DEFAULT '',   -- what the user's rules know it by: node:<id> or a key (about.go)
+	later   INTEGER NOT NULL DEFAULT 0  -- unix: the user put its node off (Flux); 0 when they did not
 );`
 
 func init() {
@@ -71,6 +77,9 @@ func attentionToNodes(db *sql.DB) error {
 		if err := attentionAddNode(db); err != nil {
 			return err
 		}
+	}
+	if err := addColumn(db, "attention", "later", `INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
 	}
 	_, err = db.Exec(`CREATE INDEX IF NOT EXISTS attention_node ON attention (node)`)
 	return err
@@ -119,6 +128,7 @@ type attentionItem struct {
 	Time   time.Time `json:"time"`
 	Seen   bool      `json:"seen,omitempty"`
 	Pushed int       `json:"pushed,omitempty"`
+	Later  time.Time `json:"-"` // the user put its node off; zero when they did not (read for the graph's rows only)
 }
 
 // signalIn is what enters the queue: signal's one argument.
@@ -205,9 +215,9 @@ func (c *core) signal(s signalIn) (signalOut, error) {
 		return out, nil
 	}
 	now := time.Now()
-	seen := int64(0)
-	if c.inFrontOf(s.Node) {
-		seen = now.Unix() // in front of the user already: shown, not sent
+	front, seen := c.inFrontOf(s.Node), int64(0) // in front of the user already: shown, not sent
+	if front && !c.flux() {
+		seen = now.Unix()
 	}
 	c.store.db.Exec(`INSERT INTO attention (ref, node, weight, why, say, source, time, seen, pushed, about) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
 		ON CONFLICT (ref) DO UPDATE SET node = excluded.node,
@@ -215,10 +225,13 @@ func (c *core) signal(s signalIn) (signalOut, error) {
 			pushed = CASE WHEN seen > 0 THEN 0 ELSE pushed END,
 			seen = excluded.seen, why = excluded.why, say = excluded.say, source = excluded.source, time = excluded.time, about = excluded.about`,
 		s.Ref, s.Node, d.Weight, why, truncate(oneLine(s.Say), attentionWhyMax), s.Source, now.Unix(), seen, s.About)
+	if s.Node != "" {
+		c.store.db.Exec(`UPDATE attention SET later = 0 WHERE node = ? AND later > 0`, s.Node) // something new: no longer put off
+	}
 	var weight, pushed int
 	c.store.db.QueryRow(`SELECT weight, pushed FROM attention WHERE ref = ?`, s.Ref).Scan(&weight, &pushed)
 	out.Weight, out.Outcome = weight, signalGraph
-	if d.Outcome == outcomeNow && seen == 0 && d.Weight > pushed && !c.nodeCalled(s.Node, s.Ref, d.Weight) {
+	if d.Outcome == outcomeNow && !front && d.Weight > pushed && !c.nodeCalled(s.Node, s.Ref, d.Weight) {
 		n := &notification{Text: truncate(cmpOr(oneLine(s.Say), why), notifyTextMax), Why: why, Ref: s.Ref, About: s.About,
 			Source: cmpOr(s.Source, notifyFromBrain), node: s.Node}
 		if err := c.sendNote(n, d, s); err != nil {
@@ -265,9 +278,8 @@ func (c *core) inFrontOf(node string) bool {
 // attentionSeen marks what waited on nodes seen: the user opened them.
 // A card's item stays until its card is answered.
 func (c *core) attentionSeen(nodes []string) {
-	now := time.Now().Unix()
+	now := c.nodesOpened(nodes)
 	for _, id := range nodes {
-		c.store.set(nodeOpenedKey(id), strconv.FormatInt(now, 10))
 		res, err := c.store.db.Exec(`UPDATE attention SET seen = ? WHERE node = ? AND seen = 0 AND ref NOT LIKE 'card:%'`, now, id)
 		if err != nil {
 			continue
@@ -275,6 +287,43 @@ func (c *core) attentionSeen(nodes []string) {
 		if n, _ := res.RowsAffected(); n > 0 {
 			c.nodeMoved(id, false)
 		}
+	}
+}
+
+// nodesOpened notes when the user last opened nodes (nodeCalled): now.
+func (c *core) nodesOpened(nodes []string) int64 {
+	now := time.Now().Unix()
+	for _, id := range nodes {
+		c.store.set(nodeOpenedKey(id), strconv.FormatInt(now, 10))
+	}
+	return now
+}
+
+// nodeAnswered is the user done with what a node brought them in Flux: they
+// answered it, wrote about it or said it is seen. What has an answer of its
+// own (a card, a permission) waits for it.
+func (c *core) nodeAnswered(id string) {
+	res, err := c.store.db.Exec(`UPDATE attention SET seen = ? WHERE node = ? AND seen = 0 AND ref NOT LIKE 'card:%' AND ref NOT LIKE 'perm:%'`,
+		time.Now().Unix(), id)
+	if err != nil {
+		log.Printf("attention: %s answered: %v", id, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		c.nodeMoved(id, false)
+	}
+}
+
+// nodePutOff puts what waits on a node after everything else that waits,
+// until something new comes on it.
+func (c *core) nodePutOff(id string) {
+	res, err := c.store.db.Exec(`UPDATE attention SET later = ? WHERE node = ? AND (seen = 0 OR ref LIKE 'card:%')`, time.Now().Unix(), id)
+	if err != nil {
+		log.Printf("attention: %s put off: %v", id, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		c.nodeMoved(id, false)
 	}
 }
 
