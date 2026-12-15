@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { attend } from "../data/api";
 import { closePage, depthOf, openPage, step, store, talkTo, useGraph } from "../data/store";
 import { useWords } from "../i18n";
 import { Page } from "../page/Page";
@@ -44,10 +45,31 @@ export function List({ live }: { live: boolean }) {
   useEffect(() => {
     if (shown && shown !== talk) step(store, talkTo, shown);
   }, [shown, talk]);
+  // In Flux a node waits until it is answered, said seen or put off; its
+  // page closed, it is put off, as on a large screen.
+  const flux = useGraph((s) => s.mode) === "flux";
+  const here = shown ? nodes[shown]?.attention : undefined;
+  const close = (id: string, how: "seen" | "later" = "later") => {
+    if (flux && nodes[id]?.attention) void attend(id, how).catch(() => false);
+    step(store, closePage, id);
+  };
   if (shown && nodes[shown]) {
     return (
       <div className="ls-page">
-        <Page id={shown} live={live} talking={false} onTalk={() => undefined} onClose={() => step(store, closePage, shown)} onOpen={(p) => step(store, openPage, p, false)} />
+        {flux && here && (
+          <p className="ls-flux">
+            <span>{here.why}</span>
+            {!here.act && (
+              <button type="button" className="btn" onClick={() => close(shown, "seen")}>
+                {t("espace.flux.seen")}
+              </button>
+            )}
+            <button type="button" className="btn" onClick={() => close(shown)}>
+              {t("espace.flux.after")}
+            </button>
+          </p>
+        )}
+        <Page id={shown} live={live} talking={false} onTalk={() => undefined} onClose={() => close(shown)} onOpen={(p) => step(store, openPage, p, false)} />
       </div>
     );
   }

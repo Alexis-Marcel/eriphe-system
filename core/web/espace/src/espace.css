@@ -1132,3 +1132,81 @@ li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 .gr-breath { animation: zone-breath 6s ease-in-out infinite; }
 @keyframes zone-breath { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .gr-breath { animation: none; opacity: 0.6; } }
+
+/* ---------- Flux (flux/): one subject at a time ---------- */
+/* The stage over Eriphe's line and the bar: the line grows with what
+   Eriphe says, the subject gives way. */
+.fx { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.fx-stage { position: relative; min-height: 0; display: flex; justify-content: center; align-items: safe center; padding: 52px 24px 16px; }
+.fx-card { width: min(780px, 100%); max-height: 100%; min-height: 0; display: flex; }
+.fx-card > .pg { flex: 1; min-width: 0; max-height: none; border-radius: 14px; }
+.fx-card .pg-head { cursor: default; user-select: auto; border-bottom: 0; padding-bottom: 0; }
+/* What is rarely wanted shows when the head is under the pointer. */
+.fx-card :is(.pg-archive, .pg-vchip, .pg-maintained) { opacity: 0; transition: opacity 0.15s; }
+.fx-card .pg-head:is(:hover, :focus-within) :is(.pg-archive, .pg-vchip, .pg-maintained) { opacity: 1; }
+.fx-card > .pg::before { display: none; }
+/* The question at a page's end and its answers stay in sight. */
+.fx-card .pg-doc { --fx-acts: 64px; }
+.fx-card .pg-doc > .md-p:has(+ .md-acts:last-child) { position: sticky; bottom: calc(var(--fx-acts) - var(--sp-5)); z-index: 2; margin: var(--sp-4) calc(-1 * var(--pg-pad)) 0; padding: var(--sp-4) var(--pg-pad) 0; border-top: 1px solid var(--line); background: var(--card); color: var(--fg); font-weight: 500; max-height: 8em; overflow-y: auto; }
+.fx-card .pg-doc > .md-acts:last-child { position: sticky; bottom: calc(-1 * var(--sp-5)); z-index: 2; height: var(--fx-acts); margin: calc(-1 * var(--sp-5)) calc(-1 * var(--pg-pad)) calc(-1 * var(--sp-5)); padding: 0 var(--pg-pad) var(--sp-3); display: flex; align-items: flex-end; background: var(--card); }
+.fx-card .md-acts:last-child .a2-asks { width: 100%; margin: 0; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.fx-card .md-acts:last-child .btn { flex: none; }
+
+.fx .cs { position: relative; left: auto; bottom: auto; translate: none; justify-self: center; width: min(780px, calc(100vw - 48px)); padding-bottom: 18px; }
+.fx .cs-bar { border-radius: 12px; border-color: var(--line-strong); background: var(--card); }
+.fx-line { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 14px; }
+.fx-orb { flex: none; width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle at 36% 32%, color-mix(in oklab, var(--orb) 45%, #fff), var(--orb) 58%, color-mix(in oklab, var(--orb) 70%, #000)); }
+.fx-orb.working { animation: orb-work 1.6s ease-in-out infinite; }
+.fx-said { flex: 1; min-width: 0; margin: 0; display: flex; align-items: flex-start; gap: 8px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.fx-said > .orb-text, .fx-said > .orb-answer { flex: 1; min-width: 0; }
+.fx-other { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 0 0 2px 42px; font-size: 13.5px; line-height: 1.45; color: var(--fg2); }
+.fx-other > :is(.orb-text, .orb-answer) { flex: 1; min-width: 0; }
+.fx-other > .orb-on { max-width: 24ch; }
+.ls-flux { margin: 0 4px 10px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.4; }
+.ls-flux span { flex: 1; min-width: 0; }
+.ls-flux .btn { flex: none; }
+.fx-line.hot .fx-said { color: var(--hot-text); font-weight: 500; }
+.fx-acts { flex: none; display: flex; gap: 8px; }
+.fx-acts .btn { white-space: nowrap; }
+.fx-count { flex: none; border: 0; background: none; color: var(--fg3); font-size: 13px; padding: 6px 10px; border-radius: 6px; white-space: nowrap; cursor: pointer; }
+.fx-count:hover:not(:disabled) { background: var(--fill); color: var(--fg); }
+.fx-count:disabled { cursor: default; }
+
+.fx-point { width: min(780px, 100%); max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.fx-point h1 { margin: 0 0 26px; font-size: 28px; font-weight: 600; letter-spacing: -0.022em; line-height: 1.2; text-wrap: balance; }
+.fx-point h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.fx-point :is(ul, ol) { list-style: none; margin: 0 0 24px; padding: 0; }
+.fx-point li { border-top: 1px solid var(--line-strong); }
+.fx-point li button { width: 100%; padding: 9px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.fx-point li b { display: block; font-weight: 600; line-height: 1.4; }
+.fx-point li span { display: block; font-size: 14px; line-height: 1.4; color: var(--fg2); }
+.fx-point li button:hover b { color: var(--accent-text); }
+.fx-cols { display: grid; grid-template-columns: 1.15fr 1fr; gap: 44px; }
+.fx-cols.one { grid-template-columns: minmax(0, 560px); }
+
+/* Where the subject sits, in the margin beside it: no room, not shown. */
+.fx-near { position: absolute; left: calc(50% + 412px); top: 50%; translate: 0 -50%; width: 206px; max-height: calc(100% - 68px); overflow: hidden; font-size: 12.5px; line-height: 1.35; color: var(--fg2); }
+.fx-near ul { list-style: none; margin: 0 0 0 5px; padding: 6px 0 0; }
+.fx-near-n { max-width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fx-near-n:hover { color: var(--fg); }
+.fx-near :is(.fx-near-n, b) span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-near b { display: flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--fg); font-weight: 600; }
+.fx-near i { flex: none; width: 8px; height: 8px; margin: 0 1px; border-radius: 50%; background: var(--fg3); opacity: 0.7; }
+.fx-near b i { width: 12px; height: 12px; margin: 0 -1px; background: var(--accent); opacity: 1; }
+.fx-near .linked > i { background: none; border: 1.3px solid var(--fg3); }
+.fx-near .yours > i { background: var(--accent); opacity: 1; }
+.fx-near .run > i { background: var(--run); opacity: 1; }
+.fx-near li { position: relative; padding-left: 16px; }
+.fx-near li::before { content: ""; position: absolute; left: 0; top: -14px; bottom: 50%; width: 12px; border: solid var(--line-strong); border-width: 0 0 1.3px 1.3px; }
+.fx-near li.linked::before { border-style: dashed; }
+.fx-near li.more { color: var(--fg3); padding: 3px 0 3px 18px; }
+.fx-near-me.has-up { position: relative; margin-left: 5px; padding-left: 14px; }
+.fx-near-me.has-up::before { content: ""; position: absolute; left: 0; top: -5px; height: 18px; width: 12px; border: solid var(--line-strong); border-width: 0 0 1.3px 1.3px; }
+@media (max-width: 1259px) { .fx-near { display: none; } }
+@media (min-width: 1260px) { .fx-card .pg-kicker { display: none; } }
+
+.hud-mode { margin: 0; padding: 0 0 10px; border: 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.hud-mode legend { padding: 0 0 6px; font-size: 12.5px; font-weight: 600; }
+.hud-mode label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.hud-mode b { display: block; font-size: 13px; font-weight: 500; }
+.hud-mode small { display: block; font-size: 12px; color: var(--fg3); }

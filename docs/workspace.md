@@ -45,6 +45,24 @@ ma garde-robe » and Eriphe keeps it with the shirt's node, tagged; its page sho
 as a link to download it), and a page listing your clothes shows each one's photo as a thumbnail.
 A node keeps 20 files of 5 MB at most: Eriphe tells you when a photo is too large.
 
+## Flux, one subject at a time
+
+The graph shows everything, and you go to what needs you. **Flux** is the other way round: Eriphe
+brings you one subject at a time. Choose it under the gear, **Display**; the graph is one click
+away, and the same bubbles are behind both.
+
+- The subject in front is the one that matters most: what breaks, then what someone waits for, then
+  the rest, the one that has waited longest first. Beside it, where it sits: what it belongs to,
+  what is under it and what it is linked to.
+- You answer, it goes to Eriphe, and the next one comes; you have a moment to say « Stay here ».
+  **Seen** is for what asks nothing, **Later** (or ✕) puts a subject after the others.
+- Nothing takes the place of what you read, and nothing comes while you write. Something heavier
+  says so in Eriphe's line, above the bar.
+- With nothing in front, or when you click how many are waiting, the overview: what waits and why,
+  what Eriphe works on, what is only there to see.
+
+On a phone the workspace is a list in both displays.
+
 ## Eriphe's orb
 
 Eriphe is the small blue orb resting in the bar. It only answers: it leaves the bar in reply to

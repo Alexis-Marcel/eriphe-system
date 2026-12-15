@@ -64,6 +64,9 @@ func TestEspaceScenario(t *testing.T) {
 	mux.HandleFunc("POST /e2e/catalog", sc.handleCatalog)
 	mux.HandleFunc("POST /e2e/conso", sc.handleConso)
 	mux.HandleFunc("POST /e2e/view", sc.handleView)
+	mux.HandleFunc("POST /e2e/flux", sc.handleFlux)
+	mux.HandleFunc("POST /e2e/flux/urgent", sc.handleFluxUrgent)
+	mux.HandleFunc("POST /e2e/flux/end", sc.handleFluxEnd)
 	mux.HandleFunc("POST /e2e/page", sc.handlePage)
 	mux.HandleFunc("POST /e2e/do", sc.handleDo)
 	mux.HandleFunc("POST /e2e/files", sc.handleFiles)
@@ -1436,6 +1439,68 @@ func (sc *scenario) handleView(rw http.ResponseWriter, r *http.Request) {
 	sc.c.store.set(espaceModeKey, modeGraph)
 	raw, _ := json.Marshal(espaceView{Open: []string{}, Shown: int(last.Seq), Orb: &espaceOrbClose{Answer: said, Seen: said, Failed: said}})
 	if err := sc.c.store.set(espaceViewKey, string(raw)); err != nil {
+		http.Error(rw, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	rw.WriteHeader(http.StatusNoContent)
+}
+
+// handleFlux is POST /e2e/flux (workspace-flux.spec.ts): what other specs left
+// waiting put away, and three subjects that wait: a quote to settle (4),
+// an article to read (3) and a trip to book (3), the article with what is
+// around it. Their ids, by name.
+func (sc *scenario) handleFlux(rw http.ResponseWriter, r *http.Request) {
+	c := sc.c
+	c.store.db.Exec(`DELETE FROM attention`)
+	ids := map[string]string{}
+	add := func(name, title, parent, body string) {
+		d, err := c.nodes.Create(nodestore.New{Title: title, Parent: parent, Body: body, Author: byBrain})
+		if err != nil {
+			sc.t.Errorf("flux: %v", err)
+			return
+		}
+		ids[name] = d.Node.Meta.ID
+		c.nodeMoved(d.Node.Meta.ID, false)
+	}
+	add("writing", "Écriture", "", "Ce que j'écris.\n")
+	add("article", "Article sur les agents", ids["writing"], "Il est relu, il manque le titre.\n\nJe garde la version courte ?\n\n[La version courte](ask:) [La longue](ask:)\n")
+	add("sources", "Sources de l'article", ids["article"], "Trois études.\n")
+	add("devis", "Devis pour Nova", "", "Le devis fait 2 400 €.\n\nJe l'envoie à Sam ?\n\n[Envoie-le](ask:) [Pas encore](ask:)\n")
+	add("trip", "Voyage à Lisbonne", "", strings.Repeat("Un vol possible, avec ses horaires et son prix.\n\n", 40)+"Je prends celui du matin ?\n\n[Oui, celui-là](ask:) [Cherche encore](ask:)\n")
+	for _, s := range []signalIn{
+		{Node: ids["article"], Weight: 3, Why: "L'article attend ton choix de version."},
+		{Node: ids["devis"], Weight: 4, Why: "Sam attend le devis avant ce soir."},
+		{Node: ids["trip"], Weight: 3, Why: "Les vols sont trouvés."},
+	} {
+		s.Source = "brain"
+		if _, err := c.signal(s); err != nil {
+			sc.t.Errorf("flux: %v", err)
+		}
+	}
+	// The article has waited longer than the trip.
+	c.store.db.Exec(`UPDATE attention SET time = time - 60 WHERE node = ?`, ids["article"])
+	c.nodeMoved(ids["article"], false)
+	c.bump()
+	writeJSON(rw, http.StatusOK, ids)
+}
+
+// handleFluxEnd is POST /e2e/flux/end: nothing waits any more.
+func (sc *scenario) handleFluxEnd(rw http.ResponseWriter, r *http.Request) {
+	c := sc.c
+	for _, it := range c.attentionOpen() {
+		c.attentionDone(it.Ref)
+	}
+	c.bump()
+	rw.WriteHeader(http.StatusNoContent)
+}
+
+// handleFluxUrgent is POST /e2e/flux/urgent: something urgent comes.
+func (sc *scenario) handleFluxUrgent(rw http.ResponseWriter, r *http.Request) {
+	d, err := sc.c.nodes.Create(nodestore.New{Title: "Site de Nova", Body: "Le serveur n'a plus de mémoire.\n", Author: byBrain})
+	if err == nil {
+		_, err = sc.c.signal(signalIn{Node: d.Node.Meta.ID, Weight: 5, Why: "Le site ne répond plus.", Source: "brain"})
+	}
+	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
 	}
