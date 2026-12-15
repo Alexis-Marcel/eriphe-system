@@ -40,16 +40,27 @@ type mintedToken struct {
 
 // connTokens are the connections' tokens, and a lock each.
 type connTokens struct {
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
-	kept  map[string]mintedToken
+	mu     sync.Mutex
+	locks  map[string]*sync.Mutex
+	kept   map[string]mintedToken
+	failed map[string]failedMint // the provider out of reach, a moment ago
 }
+
+// failedMint is a refresh that could not reach its provider: the requests
+// that follow at once get its error, rather than each waiting its turn.
+type failedMint struct {
+	at  time.Time
+	err error
+}
+
+// mintPause is how long a failure to reach a provider is answered as is.
+const mintPause = 5 * time.Second
 
 func (t *connTokens) lock(id string) *sync.Mutex {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.locks == nil {
-		t.locks, t.kept = map[string]*sync.Mutex{}, map[string]mintedToken{}
+		t.locks, t.kept, t.failed = map[string]*sync.Mutex{}, map[string]mintedToken{}, map[string]failedMint{}
 	}
 	if t.locks[id] == nil {
 		t.locks[id] = &sync.Mutex{}
@@ -74,6 +85,22 @@ func (t *connTokens) forget(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.kept, id)
+	delete(t.failed, id)
+}
+
+func (t *connTokens) fail(id string, err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.failed[id] = failedMint{time.Now(), err}
+}
+
+func (t *connTokens) recentFailure(id string, now time.Time) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if f, ok := t.failed[id]; ok && now.Sub(f.at) < mintPause {
+		return f.err
+	}
+	return nil
 }
 
 // signInToken is the token a connection lends, minted when the one kept
@@ -99,6 +126,9 @@ func (c *core) mintSignIn(ctx context.Context, cn connection, fresh bool) (strin
 	if v, ok := c.connTok.get(cn.ID, time.Now()); ok && !fresh {
 		return v, nil
 	}
+	if err := c.connTok.recentFailure(cn.ID, time.Now()); err != nil && !fresh {
+		return "", err
+	}
 	v := currentVault()
 	if v == nil {
 		return "", errNoVault
@@ -121,6 +151,7 @@ func (c *core) mintSignIn(ctx context.Context, cn connection, fresh bool) (strin
 		"refresh_token": {tok.RefreshToken}, "client_id": {tok.ClientID}, "client_secret": {tok.ClientSecret}})
 	switch {
 	case err != nil:
+		c.connTok.fail(cn.ID, err)
 		return "", err // out of reach
 	case ans.Error == "invalid_grant":
 		c.connTok.forget(cn.ID)

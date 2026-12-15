@@ -392,7 +392,7 @@ func (c *core) startSkillRun(ctx context.Context, sk triggeredSkill, key string,
 		r.Resources = append(r.Resources, ResourceRef{Kind: "tool", Ref: t})
 	}
 	r.approved = c.skillPermissions(sk.Name, sk.Manifest.Uses)
-	r.Resources = permittedTools(r.Resources, r.approved)
+	r.Resources = permittedTools(r.Resources, r.approved, c.isGradedAccess)
 	t, err := c.startTask(ctx, "worker", r, deviceTaskSpec{AppendSystemPrompt: skillVoice(c.userLang())})
 	if err != nil {
 		c.endRun(runID, skillRunRefused, err.Error())

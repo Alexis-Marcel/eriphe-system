@@ -36,6 +36,11 @@ const permissionsMax = 10
 func (c *core) permissionNeed(named string) (accessNeed, string, error) {
 	ref, account, _ := strings.Cut(strings.TrimSpace(named), " ")
 	account = strings.TrimSpace(account)
+	if n, value, err := c.accessPermission(ref, account); err != nil {
+		return accessNeed{}, "", err
+	} else if n != nil { // a category of an access, in a place (lent_access_grid.go)
+		return *n, value, nil
+	}
 	server, tool, ok := strings.Cut(ref, ".")
 	if !ok || server == "" || tool == "" {
 		return accessNeed{}, "", fmt.Errorf("permission %q: name one tool, server.tool (list_tools)", named)
@@ -130,13 +135,19 @@ func (c *core) permissionNeeds(named []string) ([]accessNeed, error) {
 
 // permittedTools lends the tools of the permissions named, when the list
 // does not already.
-func permittedTools(list []ResourceRef, named []string) []ResourceRef {
+func permittedTools(list []ResourceRef, named []string, isAccess func(string) bool) []ResourceRef {
 	out := slices.Clone(list)
 	for _, p := range named {
 		ref, _, _ := strings.Cut(strings.TrimSpace(p), " ")
 		server, tool, ok := strings.Cut(ref, ".")
 		if !ok {
 			continue // permissionNeeds refuses it
+		}
+		if isAccess(server) { // the access itself is lent
+			if !slices.ContainsFunc(out, func(e ResourceRef) bool { return e.Kind == resAccess && e.Ref == server }) {
+				out = append(out, ResourceRef{Kind: resAccess, Ref: server})
+			}
+			continue
 		}
 		if !slices.ContainsFunc(out, func(e ResourceRef) bool { return e.Kind == resTool && grantAllows([]string{e.Ref}, server, tool) }) {
 			out = append(out, ResourceRef{Kind: resTool, Ref: ref})
@@ -152,7 +163,7 @@ func (c *core) permissionWords(n accessNeed, lang string) string {
 }
 
 func permitWords(n accessNeed, title, lang string) string {
-	s := n.Server + "." + n.Tool
+	s := n.Ref()
 	if title = oneLine(title); title != "" {
 		s = fmt.Sprintf(tr(lang, "access.perm.tool"), truncate(title, 60), s)
 	}
@@ -288,7 +299,8 @@ func (c *core) askPermission(task string, in askPermissionIn) (map[string]any, e
 	switch {
 	case value == gridNever:
 		return nil, errors.New("the user never allows this tool: do otherwise")
-	case heldTool(t.Resources, n.Server, n.Tool):
+	case n.Tool == "" && slices.ContainsFunc(t.Resources, func(e ResourceRef) bool { return e.Kind == resAccess && e.Ref == n.Server && e.Hold }),
+		n.Tool != "" && heldTool(t.Resources, n.Server, n.Tool):
 		return nil, errors.New("this tool is held back: call it, and its release is asked")
 	case value == gridFree, c.accessGranted(task, n):
 		return allowed, nil
@@ -297,8 +309,8 @@ func (c *core) askPermission(task string, in askPermissionIn) (map[string]any, e
 		c.store.keepGrant(task, n, byPolicy, handedOnReason)
 		return allowed, nil
 	}
-	if len(c.asksWhere(`task_id = ? AND server = ? AND tool = ? AND account = ? AND call = '' AND state = ?`,
-		task, n.Server, n.Tool, n.Account, startProposed)) == 0 {
+	if len(c.asksWhere(`task_id = ? AND server = ? AND category = ? AND tool = ? AND account = ? AND call = '' AND state = ?`,
+		task, n.Server, n.Category, n.Tool, n.Account, startProposed)) == 0 {
 		c.newAccessAsk(accessQuestion{TaskID: task, Need: n})
 	}
 	return map[string]any{"state": "asked", "note": "A card asks the user. Go on with the rest: you are told what they say."}, nil

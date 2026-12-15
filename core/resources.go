@@ -292,7 +292,7 @@ func (c *core) resolveResources(list []ResourceRef) (*lentResources, error) {
 
 // resolveRequest is resolveResources for a request.
 func (c *core) resolveRequest(r runRequest) (*lentResources, error) {
-	r.Resources = permittedTools(r.Resources, r.Permissions)
+	r.Resources = permittedTools(r.Resources, r.Permissions, c.isGradedAccess)
 	list, err := normalizeResources(r)
 	if err != nil {
 		return nil, err

@@ -147,17 +147,41 @@ into Eriphe (Settings → Access).
 | `value` | `free`, or `approval` (the default) |
 | `header` | the one header the secret goes in; `Authorization` by default, Bearer and Basic alike |
 | `rules` | if any, the only requests the secret goes on: `GET /v1/*`, `* /exact`. A path that may climb on the service, or is still encoded, is refused, and a method override header dropped: a limit against mistakes, the real one being the token's rights |
+| `connection` | a [connection](#connections)'s id: its token, minted at each use, goes in place of the placeholder; no `secret` then. A token the service refuses (401) is minted again |
+| `ca` | certificates in PEM eriphe-core trusts for its hosts beside the system's (a private cluster's authority); the task trusts its own, as for any access |
+| `config`, `config_env` | a file the task gets, its path in `config_env` (`KUBECONFIG`): `{{placeholder}}`, `{{host}}` and `{{server}}` (`https://host[:port]`) are put in. The secret is never in it |
+| `classes`, `grid`, `places` | a grid for the access (below); not with `rules` |
 
 The task never holds the secret. Its variable holds a placeholder; the device's relay decrypts the
 access's hosts only ([device/README](../device/README.md#accesses)) and hands each request to
 `/v1/device/tasks/{id}/access`, where eriphe-core puts the secret in that header and goes on to the
 host the task connected to, whatever its request says. A placeholder sent anywhere else, or in
-another header, stays a placeholder; a request that carries none goes as it is. An access has no
-grid, since Eriphe sees the use of the secret and not what the program does with it. `approval` is
+another header, stays a placeholder; a request that carries none goes as it is if it only fetches.
+An access without classes has no grid, since Eriphe sees the use of the secret and not what the
+program does with it. `approval` is
 asked on the card of a task's start, once for the task, by the user only; `free` holds on a clean
 start, and asks on any other, as a tool's Free writes do. An access lent with `hold` does nothing
 until its release. Each use, and each refusal, is in the `access_log`, shown in the task's
 details. It ends with its task.
+
+**A credential with a grid** (`lent_access_grid.go`). Its `classes` sort each request in a
+category, one line each, the first that matches: `METHODS PATH [CONDITION...] CATEGORY`. Methods
+are `*` or a list (`GET,HEAD`); in the path, `*` is any text within one segment, `{place}` one
+segment naming the request's place (a namespace, a project), and a last `**` any rest, none
+included; a condition is a header (`X-Amz-Target:DynamoDB_*.Delete*`) or a query parameter
+(`?q:value`). No line matches, or the path could be read two ways (`..`, `//`, `%`, `\`): refused.
+`grid` gives each category `free`, `approval` or `never` (one it does not name is never), and a
+place in `places` its own over it. A request On approval is refused, saying what to ask: the task
+calls `ask_permission` with `<access>.<category>` and the place as its account, and the user's yes
+makes that category free there until the task ends; a request is never held open for a card. A
+permission named at launch (`cluster.change staging`) lends the access too. With a grid, every
+request to its hosts carries the placeholder: one with another credential (a token read from a
+pod) is refused whatever it does. The task is told each category's value. No code knows a service:
+presets (`presets_access.go`) only fill the page (`/settings/credentials/new?preset=kubernetes`),
+which the user completes: hosts, the connection, the authority. Kubernetes's sorts secrets first,
+then a GET into a container (exec, attach, port-forward, a proxy) as `exec`, then a namespace's
+reads, deletes and changes, then the cluster's own (`cluster`); it starts with reads free, exec and
+changes On approval, deletes, secrets and the cluster's Never.
 
 What this does not do:
 

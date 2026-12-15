@@ -481,8 +481,9 @@ no token the device could inject; only keeping tasks off its network protects it
 ## Accesses
 
 An access is what a program in the task uses with a secret ([core/README](../core/README.md)). The
-task's spec names each one's `hosts` (`host:port`), `env` and `placeholder`, never its secret, which
-does not come to the device. For exactly those hosts, the relay ends the task's TLS session instead of
+task's spec names each one's `hosts` (`host:port`, any port), `env` and `placeholder`, never its secret, which
+does not come to the device; and maybe a `config` file (the placeholder in it), written as the run file
+`access-<name>.conf`, its path in the variable `config_env`. For exactly those hosts, the relay ends the task's TLS session instead of
 tunnelling it, and hands each request to eriphe-core at `/v1/device/tasks/{id}/access`, with the device's
 secret, streaming; eriphe-core puts the secret in and goes on to the service. The target is what the
 task connected to, never what its request says, and the headers only the relay writes are dropped

@@ -349,3 +349,33 @@ func TestAccessWithARealClient(t *testing.T) {
 		t.Errorf("headers = %v", got.Header)
 	}
 }
+
+// An access on a port other than 443 (a cluster's 6443) is read as well:
+// the relay hands it to eriphe-core, whatever the relay's own ports.
+func TestAccessRelayOnItsOwnPort(t *testing.T) {
+	r, f, ca := accessRelayed(t, upstreamServer(t).Listener.Addr().String())
+	const target = "k8s.example.org:6443"
+	r.accessHosts = []string{target}
+	res, err := tlsClient(t, r, target, rootsOf(ca)).Get("https://k8s.example.org:6443/api/v1/namespaces/staging/pods")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if got := f.last(t); got.Header.Get(accessHostHeader) != target || got.Header.Get(accessTargetHeader) != "/api/v1/namespaces/staging/pods" {
+		t.Fatalf("relayed %v", got.Header)
+	}
+}
+
+// An access's file is a run file, its path in its variable.
+func TestAccessConfigFile(t *testing.T) {
+	task := &Task{ID: "t-1", Spec: TaskSpec{Accesses: []TaskAccess{{Name: "cluster", Hosts: []string{"k8s.example.org:6443"},
+		Placeholder: "eriphe-access-cluster-t-1", Config: "token: eriphe-access-cluster-t-1\n", ConfigEnv: "KUBECONFIG"}}}}
+	env := accessEnv(task)
+	if env["KUBECONFIG"] != runPath("access-cluster.conf") {
+		t.Fatalf("env %v", env)
+	}
+	files, err := withAccessCA(task, nil)
+	if err != nil || string(files["access-cluster.conf"]) != "token: eriphe-access-cluster-t-1\n" || files[accessCAFile] == nil {
+		t.Fatalf("files %v %v", files, err)
+	}
+}
