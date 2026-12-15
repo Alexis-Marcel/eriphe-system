@@ -129,6 +129,7 @@ type accessRequest struct {
 	path, host string
 	query      url.Values
 	form       url.Values
+	service    string // the service a signed request was signed for (lent_access_sigv4.go)
 }
 
 // match tells whether a request is of the class, and its place.
@@ -148,6 +149,8 @@ func (c accessClass) match(q accessRequest) (place string, ok bool) {
 			values = append(slices.Clone(q.query[cond.name]), q.form[cond.name]...)
 		case cond.name == "Host":
 			values = []string{strings.ToLower(q.host)}
+		case cond.name == "Service": // the service checks the scope is its own
+			values = []string{q.service}
 		default:
 			values = r.Header.Values(cond.name)
 		}
@@ -255,7 +258,7 @@ func (a Access) ambiguous(q accessRequest) string {
 			if cond.query {
 				n = len(q.query[cond.name]) + len(q.form[cond.name])
 			}
-			if n > 1 && cond.name != "Host" {
+			if n > 1 && cond.name != "Host" && cond.name != "Service" {
 				return cond.name
 			}
 		}

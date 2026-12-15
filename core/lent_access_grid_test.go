@@ -380,6 +380,7 @@ func TestGoogleCloudClasses(t *testing.T) {
 		{"PATCH", "/sql/v1beta4/projects/acme-prod/instances/db", "change", "acme-prod"},
 		{"DELETE", "/compute/v1/projects/acme-dev/zones/europe-west1-b/instances/web", "delete", "acme-dev"},
 		{"POST", "/storage/v1/b", "change", ""},
+		{"POST", "/v1/projects/-/serviceAccounts/bot@acme-prod.iam.gserviceaccount.com:generateAccessToken", "iam", ""},
 	} {
 		r := httptest.NewRequest(cs.method, "https://compute.googleapis.com"+cs.path, nil)
 		cat, place, err := a.classify(r, cs.path)

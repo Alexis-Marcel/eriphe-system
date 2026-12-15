@@ -142,7 +142,7 @@ into Eriphe (Settings → Access).
 |---|---|
 | `use` | what it is for, for the brain and the user |
 | `secret` | a file, or `vault:<name>`; from the workspace, typed once, straight to the vault as `access.<name>.secret`, and never shown back |
-| `hosts` | the exact names it reaches, with a port if not 443; public addresses only |
+| `hosts` | the exact names it reaches, with a port if not 443, or every name under a domain (`*.example.org`); public addresses only |
 | `env` | the variable holding the placeholder (`NPM_TOKEN`); not one a task depends on (`PATH`, `GIT_*`, `ERIPHE_*`…), nor its agent's own key |
 | `value` | `free`, or `approval` (the default) |
 | `header` | the one header the secret goes in; `Authorization` by default, Bearer and Basic alike |
@@ -151,6 +151,7 @@ into Eriphe (Settings → Access).
 | `ca` | certificates in PEM eriphe-core trusts for its hosts beside the system's (a private cluster's authority); the task trusts its own, as for any access |
 | `config`, `config_env` | a file the task gets, its path in `config_env` (`KUBECONFIG`): `{{placeholder}}`, `{{host}}` and `{{server}}` (`https://host[:port]`) are put in. The secret is never in it |
 | `classes`, `grid`, `places` | a grid for the access (below); not with `rules` |
+| `sign`, `role` | `sigv4`: its requests are signed again (below); `role`, with a connection, the role its identity takes |
 
 The task never holds the secret. Its variable holds a placeholder; the device's relay decrypts the
 access's hosts only ([device/README](../device/README.md#accesses)) and hands each request to
@@ -184,10 +185,28 @@ which the user completes: hosts, the connection, the authority. Kubernetes's sor
 then a GET into a container (exec, attach, port-forward, a proxy) as `exec`, then a namespace's
 reads, deletes and changes, then the cluster's own (`cluster`); it starts with reads free, exec and
 changes On approval, deletes, secrets and the cluster's Never. Google Cloud's gives gcloud its
-token in a file (`CLOUDSDK_AUTH_ACCESS_TOKEN_FILE`), lists the APIs it uses most as hosts, takes the
+token in a file (`CLOUDSDK_AUTH_ACCESS_TOKEN_FILE`), reaches `*.googleapis.com`, takes the
 project as the place, reads what a POST only reads (`:list`, `:query`, `:getIamPolicy`…), and keeps
 a secret's value and IAM changes apart; its connection is a Google account declared as a provider,
 with the `cloud-platform` scope and Google's parameters, lending its access token.
+
+**A signed credential** (`sign: sigv4`, `lent_access_sigv4.go`). AWS's APIs take a signature,
+not a token. The task signs with a placeholder for its key id (in its configuration file) and any
+secret key; eriphe-core finds the placeholder in the signature's scope, keeps the date, region and
+service the task signed for, drops the signature and signs again with the real key, which never
+leaves it. The real key is the secret (`<key id>:<secret key>`), or, with a connection, temporary
+credentials the security token service gives for the account's ID token
+(`AssumeRoleWithWebIdentity` on `role`, kept until five minutes before they end): the user's
+identity, trusted by the AWS account as an OIDC provider, with that role's rights. A body is signed
+by the hash the task named (S3's `x-amz-content-sha256`, `UNSIGNED-PAYLOAD` included), else read
+(32 MiB at most) and hashed; a form body is read whatever its hash, and its fields are sorted by
+classes as query parameters (`?Action:Describe*`); `Service:` sorts by the service the request is
+signed for, which that service checks (any of its endpoints, regional or FIPS). A body signed chunk by chunk, and a
+presigned URL, are not signed again. The AWS preset reaches `*.amazonaws.com`, which includes endpoints run by an account's own code
+(API Gateway's `execute-api`, a Lambda's URL): those get the signed request, the session token with
+it; narrow the hosts to the services used when that matters. It gives the aws
+command its configuration, and sorts query actions, JSON targets and REST methods; secrets
+(Secrets Manager, Parameter Store, KMS decryption) and IAM apart, Never.
 
 What this does not do:
 
