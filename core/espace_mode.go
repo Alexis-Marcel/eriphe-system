@@ -1,8 +1,10 @@
 package main
 
 import (
+	_ "embed"
 	"log"
 	"net/http"
+	"strings"
 )
 
 // The workspace's display (kv espace_mode): the graph, every node at once,
@@ -28,6 +30,40 @@ func (c *core) espaceMode() string {
 }
 
 func (c *core) flux() bool { return c.espaceMode() == modeFlux }
+
+// What Eriphe and its tasks are told while Flux is on, and only then: how a
+// subject comes in front, what its page says. In French, like the prompts
+// it completes (brain-prompt.md, page-prompt.md).
+
+//go:embed flux-prompt.md
+var fluxPrompt string
+
+//go:embed flux-page-prompt.md
+var fluxPagePrompt string
+
+// fluxSaidKey: the brain was last told Flux is on.
+const fluxSaidKey = "espace_flux_said"
+
+// fluxLines is Flux for the brain's turn: the subject in front of the user
+// and the rules above; "" with the graph, but for its first turn after
+// Flux: the session still holds those rules.
+func (c *core) fluxLines() string {
+	if !c.flux() {
+		if c.store.get(fluxSaidKey) == "" {
+			return ""
+		}
+		c.store.set(fluxSaidKey, "")
+		return "[espace : l'affichage est de nouveau le graphe ; les règles du flux ne valent plus]"
+	}
+	c.store.set(fluxSaidKey, "1")
+	front := "rien, la vue d'ensemble"
+	if id := c.view().Talk; id != "" {
+		front = "nœud " + id
+	}
+	user := c.conf().User
+	return "[espace en flux : " + user + " voit un sujet à la fois, celui que tu lui amènes ; devant lui : " + front + ".\n" +
+		strings.TrimSpace(strings.ReplaceAll(fluxPrompt, "{{user}}", user)) + "]"
+}
 
 // handleEspaceMode is PUT /api/espace/mode {mode}: 204, 400 for a mode
 // there is not.

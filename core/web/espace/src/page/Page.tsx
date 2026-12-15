@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as PtrEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as PtrEvent } from "react";
 import { createPortal } from "react-dom";
 import { since, stamp } from "../a2ui/format";
 import { useNow } from "../a2ui/now";
@@ -7,6 +7,7 @@ import { pathOf, subtree, useGraph } from "../data/store";
 import { Doc } from "../doc/Doc";
 import { titleOf } from "../graph/model";
 import { MaintainedMark, UnaskedMark } from "../graph/Title";
+import { Aim, withoutAims } from "../flux/Aim";
 import { useWords } from "../i18n";
 import { Cards } from "./Cards";
 import { MdTab } from "./MdTab";
@@ -52,6 +53,8 @@ export function Page({ id, live, talking, onTalk, onClose, onGrab, onOpen, onAsk
   const [tab, setTab] = useState<Tab>("doc");
   const [asking, setAsking] = useState(false); // whether to archive
   const { page, failed } = usePage(id, version);
+  const flux = !!onAsked; // in front in Flux: its aims are in its head
+  const aimless = useMemo(() => page && withoutAims(page), [page]);
   const anchor = useAnchor(id); // where a link asked it to open ([[Title#page=7]])
   useEffect(() => () => arrived(id), [id]); // closed: opened again, it starts at its start
   const trace = useTrace(id, tab === "trace");
@@ -140,6 +143,7 @@ export function Page({ id, live, talking, onTalk, onClose, onGrab, onOpen, onAsk
             ✕
           </button>
         </div>
+        {flux && page && <Aim page={page} />}
         {!latest && (
           <p className="pg-old">
             {t("espace.page.old", label(shown, shift))}{" "}
@@ -160,7 +164,7 @@ export function Page({ id, live, talking, onTalk, onClose, onGrab, onOpen, onAsk
       {/* The body scrolls as one, the cards at its foot with it; focused,
           it takes the keyboard's arrows and pages. */}
       <div className="pg-body" tabIndex={0}>
-        {tab === "doc" && (page ? <Doc page={page} latest={latest} live={live} onOpen={onOpen} onAsked={onAsked} at={anchor} onVersion={(n) => setVersion(n === last ? 0 : n)} /> : failed ? <p className="pg-empty">{t("espace.page.gone")}</p> : <Skeleton />)}
+        {tab === "doc" && (page ? <Doc page={flux ? aimless! : page} latest={latest} live={live} onOpen={onOpen} onAsked={onAsked} at={anchor} onVersion={(n) => setVersion(n === last ? 0 : n)} /> : failed ? <p className="pg-empty">{t("espace.page.gone")}</p> : <Skeleton />)}
         {tab === "trace" && (trace ? <Trace entries={trace} /> : <Skeleton />)}
         {tab === "md" && (file ? <MdTab key={`${id}@${version}`} id={id} file={file} latest={latest} live={live} shift={shift} /> : <Skeleton />)}
         {waiting.length > 0 && latest && (

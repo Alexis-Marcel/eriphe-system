@@ -322,7 +322,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 				return c.runSince(r, in)
 			})
 	}
-	registerPageFormat(s) // how its node's page is written (page_format.go)
+	c.registerPageFormat(s) // how its node's page is written (page_format.go)
 	return s
 }
 

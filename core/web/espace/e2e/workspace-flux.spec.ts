@@ -40,6 +40,11 @@ test("flux: subjects come one at a time, each until it is answered, and the grap
   await expect(line(page)).toContainText("Sam attend le devis avant ce soir.");
   await expect(page.locator(".fx-count")).toHaveText("3 t'attendent");
 
+  // Where it goes, in its head and only there.
+  await expect(front(page).locator(".fx-aim")).toContainText("Fini quand");
+  await expect(front(page).locator(".fx-aim")).toContainText("la réponse de Sam");
+  await expect(front(page).locator(".pg-props")).toHaveText("clientNova");
+
   // Reading it is no answer: it waits still, kept or reloaded.
   await page.waitForTimeout(1200);
   await page.reload();
