@@ -143,8 +143,9 @@ var declaredParam = regexp.MustCompile(`^[a-z_]{1,40}$`)
 var signInOwnParams = []string{"client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method", "nonce", "login_hint"}
 
 // declaredReserved are names a declared provider cannot take: its pages'
-// own routes (/settings/signins/new, /settings/signins/test).
-var declaredReserved = []string{"new", "test"}
+// own routes (/settings/signins/new, /settings/signins/test), and the
+// servers' own connections' (oauth.go).
+var declaredReserved = []string{"new", "test", mcpProvider}
 
 func (d *declaredProvider) check(name string) error {
 	d.Label, d.Issuer, d.ClientID = strings.TrimSpace(d.Label), strings.TrimRight(strings.TrimSpace(d.Issuer), "/"), strings.TrimSpace(d.ClientID)

@@ -131,7 +131,8 @@ func newCore(cfg *Config, store *Store) *core {
 		store.set("brain_turn", string(raw))
 	}
 	c.pool = newPool(store, m.Servers)
-	c.loadDeclaredProviders() // the providers the user declared (signin_declared.go)
+	c.loadDeclaredProviders()  // the providers the user declared (signin_declared.go)
+	store.convertOAuthTokens() // a server's token kept in the store, from before: to the vault (oauth.go)
 	c.minters = map[string]tokenMinter{}
 	for _, start := range providerStarts {
 		start(c)

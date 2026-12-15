@@ -119,7 +119,7 @@ func (s *Store) deleteCatalog(kind, name string) error {
 // forgetOAuth drops a server's OAuth client and tokens: a server removed,
 // or pointed elsewhere, must not lend them to whatever takes its name.
 func (s *Store) forgetOAuth(server string) {
-	s.db.Exec(`DELETE FROM oauth_tokens WHERE server = ?`, server)
+	s.forgetServerToken(server)
 	s.db.Exec(`DELETE FROM oauth_clients WHERE server = ?`, server)
 	s.db.Exec(`DELETE FROM kv WHERE key = ?`, tokenAccessKey(server))
 }
