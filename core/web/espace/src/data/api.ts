@@ -419,6 +419,15 @@ export async function putMode(mode: Mode): Promise<boolean> {
   return (await sendJSON("PUT", "/api/espace/mode", { mode })).status === 204;
 }
 
+// cameBack is when the user had left, as they come back from an absence
+// and have not seen what moved since; "" else. sawBack: they saw it.
+export async function cameBack(): Promise<string> {
+  return (await getJSON<{ left?: string }>("/api/espace/back"))?.left ?? "";
+}
+export async function sawBack(left: string): Promise<boolean> {
+  return (await sendJSON("PUT", "/api/espace/back", { left })).status === 204;
+}
+
 // attend says the user is done with what a node brought them (seen), or
 // wants it after the rest (later).
 export async function attend(id: string, how: "seen" | "later"): Promise<boolean> {

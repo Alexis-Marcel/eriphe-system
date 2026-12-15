@@ -43,6 +43,8 @@ func (w *web) gestureRoutes(mux *webMux) {
 	mux.Handle("GET /api/archives", w.auth(w.handleArchives))
 	mux.Handle("PUT /api/espace/view", w.auth(w.handleEspaceView))
 	mux.Handle("PUT /api/espace/mode", w.auth(w.handleEspaceMode))
+	mux.Handle("GET /api/espace/back", w.auth(w.handleEspaceBack))
+	mux.Handle("PUT /api/espace/back", w.auth(w.handleEspaceBackSeen))
 	mux.Handle("POST /api/nodes/{id}/attention", w.auth(w.handleNodeAttention))
 }
 

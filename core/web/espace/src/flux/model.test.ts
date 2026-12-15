@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Attention, GraphNode } from "../data/api";
-import { around, cuts, glances, itemKey, next, queue, UNDER } from "./model";
+import { around, cuts, glances, itemKey, moved, next, queue, UNDER } from "./model";
 
 const n = (id: string, attention?: Partial<Attention>, more: Partial<GraphNode> = {}): GraphNode => ({
   id, title: id, weight: 1, status: "idle", created: "2026-12-15T08:00:00Z", updated: "2026-12-15T08:00:00Z", version: 1,
@@ -65,4 +65,14 @@ describe("around a subject", () => {
     const a = around(g, "me");
     expect([a.under.length, a.moreUnder]).toEqual([UNDER, 3]);
   });
+});
+
+it("tells what moved while the user was away, the finished first", () => {
+  const at = (h: number) => `2026-12-15T${String(h).padStart(2, "0")}:00:00Z`;
+  const g = graph(
+    n("before", undefined, { updated: at(9) }), n("wrote", undefined, { updated: at(13) }),
+    n("done", undefined, { updated: at(12), done: at(12) }), n("waits", {}, { updated: at(13) }),
+    n("works", undefined, { updated: at(13), status: "running" }), n("pdf", undefined, { updated: at(13), file: "pdf" }),
+  );
+  expect(ids(moved(g, at(10), 5))).toEqual(["done", "wrote"]);
 });

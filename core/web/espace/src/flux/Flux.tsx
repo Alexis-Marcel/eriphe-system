@@ -55,6 +55,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
   const [held, setHeld] = useState(false); // « not now »: nothing comes by itself
   const [told, setTold] = useState<ReadonlySet<string>>(new Set()); // the items that spoke and were put aside
   const [brought, setBrought] = useState<string | null>(null); // a page Eriphe opened while the user wrote
+  const [away, setAway] = useState(""); // back from an absence: when they left, until they go on
   const card = useRef<HTMLDivElement>(null);
   const orb = useRef<HTMLSpanElement>(null);
   const moving = useRef(false);
@@ -69,6 +70,36 @@ export function Flux({ boot }: { boot: api.Boot }) {
   useEffect(() => {
     if (!talk && open.length) step(store, talkTo, open.at(-1)!);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Back after an absence, the overview first, with what moved meanwhile:
+  // nothing comes before they say so. Asked as the page opens, and as they
+  // come back to it.
+  useEffect(() => {
+    if (!boot.live) return;
+    const ask = () =>
+      document.visibilityState === "visible" &&
+      void api.cameBack().then(
+        (at) => {
+          if (!at) return;
+          setAway(at);
+          setPoint(true);
+        },
+        () => undefined,
+      );
+    ask();
+    window.addEventListener("focus", ask);
+    document.addEventListener("visibilitychange", ask);
+    return () => {
+      window.removeEventListener("focus", ask);
+      document.removeEventListener("visibilitychange", ask);
+    };
+  }, [boot.live]);
+  // They went on: a subject is in front, on any way there.
+  useEffect(() => {
+    if (!away || point) return;
+    void api.sawBack(away).catch(() => undefined);
+    setAway("");
+  }, [away, point]);
 
   const go = useCallback((id: string, behind = false) => {
     setPoint(false);
@@ -133,7 +164,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
 
   // Nothing in front: the next subject is announced, then comes; not while
   // Eriphe answers, nor while the user writes.
-  const coming = !front && !held && show.mode === "rest" ? waiting.find((n) => !n.attention!.later)?.id : undefined;
+  const coming = !front && !held && !away && show.mode === "rest" ? waiting.find((n) => !n.attention!.later)?.id : undefined;
   useEffect(() => {
     if (!coming) return;
     const id = setInterval(() => !writing() && document.visibilityState === "visible" && go(coming), COMES_AFTER);
@@ -165,6 +196,11 @@ export function Flux({ boot }: { boot: api.Boot }) {
     hot = cutting.attention!.weight >= 5;
     said = t("espace.flux.cut", title(cutting.id), cutting.attention!.why);
     acts = [act(t("espace.flux.show"), () => go(cutting.id, true), true), act(t("espace.flux.after"), () => setTold(new Set(told).add(itemKey(cutting))))];
+  } else if (away) {
+    const first = waiting[0] && waiting[0].id !== front ? waiting[0] : undefined;
+    const to = front ?? first?.id;
+    said = to ? t("espace.flux.return", title(first?.id ?? to)) : t("espace.flux.return.none");
+    acts = [act(t("espace.flux.go"), () => (first ? go(first.id) : setPoint(false)), true), front && first && act(t("espace.flux.resume"), () => setPoint(false))];
   } else if (point && front) {
     said = t("espace.flux.back", title(front));
     acts = [act(t("espace.flux.resume"), () => setPoint(false), true)];
@@ -231,7 +267,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
             <Near id={key} onOpen={(id) => go(id, true)} />
           </>
         ) : (
-          <Overview onOpen={(id) => go(id)} />
+          <Overview left={away || undefined} onOpen={(id) => go(id)} />
         )}
       </div>
       <Bar boot={boot} narrow={false} line={line} count={count} />

@@ -47,6 +47,14 @@ export const latest = (nodes: Record<string, GraphNode>, n: number): GraphNode[]
     .sort((a, b) => time(b.updated) - time(a.updated))
     .slice(0, n);
 
+// moved is what changed while the user was away, and neither waits for them
+// nor is at work: what was finished first, then the latest.
+export const moved = (nodes: Record<string, GraphNode>, left: string, n: number): GraphNode[] =>
+  Object.values(nodes)
+    .filter((x) => !x.file && !x.attention && x.status !== "running" && time(x.updated) > time(left))
+    .sort((a, b) => Number(time(b.done) > time(left)) - Number(time(a.done) > time(left)) || time(b.updated) - time(a.updated))
+    .slice(0, n);
+
 // next is what comes after the subject the user leaves.
 export const next = (nodes: Record<string, GraphNode>, leaving: string | null): GraphNode | undefined => queue(nodes).find((n) => n.id !== leaving);
 
