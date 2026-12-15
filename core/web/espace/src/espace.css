@@ -1162,12 +1162,8 @@ li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 .fx-other { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 0 0 2px 42px; font-size: 13.5px; line-height: 1.45; color: var(--fg2); }
 .fx-other > :is(.orb-text, .orb-answer) { flex: 1; min-width: 0; }
 .fx-other > .orb-on { max-width: 24ch; }
-.ls-flux { margin: 0 4px 10px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.4; }
-.ls-flux span { flex: 1; min-width: 0; }
-.ls-flux .btn { flex: none; }
+.ls-flux { margin: 0 4px 10px; font-size: 14px; line-height: 1.4; }
 .fx-line.hot .fx-said { color: var(--hot-text); font-weight: 500; }
-.fx-acts { flex: none; display: flex; gap: 8px; }
-.fx-acts .btn { white-space: nowrap; }
 .fx-count { flex: none; border: 0; background: none; color: var(--fg3); font-size: 13px; padding: 6px 10px; border-radius: 6px; white-space: nowrap; cursor: pointer; }
 .fx-count:hover:not(:disabled) { background: var(--fill); color: var(--fg); }
 .fx-count:disabled { cursor: default; }

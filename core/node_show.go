@@ -24,17 +24,25 @@ type nodeShown struct {
 	At   time.Time `json:"at"`
 	Seq  int64     `json:"seq"`
 	Talk bool      `json:"talk,omitempty"` // the bar, at the home, moves into it
+	// Leave: nothing to open; in Flux the subject in front (Node; "": none
+	// was) leaves the screen for the next one (flux_move, flux_move.go).
+	Leave bool `json:"leave,omitempty"`
 }
 
 // showNode asks the user's screen to open a node's page; talk: and to
 // talk to it, from the home.
 func (c *core) showNode(id, by string, talk bool) {
+	c.askScreen(nodeShown{Node: id, By: by, Talk: talk})
+}
+
+// askScreen keeps a request to the user's screen and tells the pages.
+func (c *core) askScreen(x nodeShown) {
 	last, _ := c.lastShown()
-	x := nodeShown{Node: id, By: by, At: time.Now(), Seq: last.Seq + 1, Talk: talk}
+	x.At, x.Seq = time.Now(), last.Seq+1
 	if raw, err := json.Marshal(x); err == nil {
 		c.store.set(nodeShowKey, string(raw))
 	}
-	c.graphSaid(graphEvent{Kind: graphEvShow, Node: id})
+	c.graphSaid(graphEvent{Kind: graphEvShow, Node: x.Node})
 }
 
 // lastShown is the last request; false when there was none.

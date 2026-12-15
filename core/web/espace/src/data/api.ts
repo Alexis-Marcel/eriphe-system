@@ -428,10 +428,9 @@ export async function sawBack(left: string): Promise<boolean> {
   return (await sendJSON("PUT", "/api/espace/back", { left })).status === 204;
 }
 
-// attend says the user is done with what a node brought them (seen), or
-// wants it after the rest (later).
-export async function attend(id: string, how: "seen" | "later"): Promise<boolean> {
-  return (await sendJSON("POST", `${nodePath(id)}/attention`, { do: how })).status === 204;
+// putOff puts what waits on a node after the rest: its page was closed.
+export async function putOff(id: string): Promise<boolean> {
+  return (await sendJSON("POST", `${nodePath(id)}/attention`, { do: "later" })).status === 204;
 }
 
 // A message of the user's that waits for Eriphe (waitingLine,

@@ -59,10 +59,11 @@ export const moved = (nodes: Record<string, GraphNode>, left: string, n: number)
 export const next = (nodes: Record<string, GraphNode>, leaving: string | null): GraphNode | undefined => queue(nodes).find((n) => n.id !== leaving);
 
 // cuts is what may speak while the user reads front: what waits, not put
-// off, heavy enough and heavier than what they read; undefined: nothing.
-export function cuts(nodes: Record<string, GraphNode>, front: string): GraphNode | undefined {
+// off, heavy enough and heavier than what they read, and that they did not
+// have in front already (met, by itemKey); undefined: nothing.
+export function cuts(nodes: Record<string, GraphNode>, front: string, met: ReadonlySet<string> = new Set()): GraphNode | undefined {
   const here = nodes[front]?.attention?.weight ?? 0;
-  return queue(nodes).find((n) => n.id !== front && !n.attention!.later && n.attention!.weight >= CUTS && n.attention!.weight > here);
+  return queue(nodes).find((n) => n.id !== front && !n.attention!.later && n.attention!.weight >= CUTS && n.attention!.weight > here && !met.has(itemKey(n)));
 }
 
 // itemKey tells an item from the one that comes later on the same node.

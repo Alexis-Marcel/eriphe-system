@@ -54,6 +54,14 @@ describe("the store", () => {
     expect(s.talk).toBe("a1");
   });
 
+  it("leaves a subject without opening anything, once, when Eriphe moves on", () => {
+    const now = Date.now(), at = new Date(now).toISOString();
+    const s = applyShow(withGraph(), { node: "", seq: 1, at, leave: true }, now);
+    expect(s.leaving).toEqual({ seq: 1, node: "" });
+    expect(s.pending).toBeNull();
+    expect(applyShow(s, { node: "", seq: 1, at, leave: true }, now)).toBe(s);
+  });
+
   it("opens the page Eriphe shows, once, beside what is open, the console where it was; an old one is not news", () => {
     const now = Date.parse("2026-11-18T12:00:00Z");
     let s = openPage(withGraph(), "a");

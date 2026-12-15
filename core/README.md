@@ -3741,9 +3741,11 @@ highest weight, the latest why); seen, a new one starts afresh. An item that ent
 is open in front of the user enters seen.
 
 **In Flux** (`espace_mode.go`), the workspace's other display, the queue itself is what the user
-sees, one node at a time, so opening a node answers nothing: its items stay until the user answers
-(an `ask:` link, a message said to the node, its card), says it is seen, or puts the node off
-(`later`: after everything else, until something new comes on it). A card or a permission is never
+sees, one node at a time, so opening a node answers nothing: and neither does a message said to it:
+its items stay until Eriphe judges from the user's words that it is settled, or put off (`later`:
+after everything else, until something new comes on it), with `flux_move` (`flux_move.go`), the
+brain's only, in a turn that answers the user. The user's screen then goes on to the next one (a
+`show` event that says `leave`). Its card answered settles it too; its page closed puts it off. A card or a permission is never
 seen away. Off Flux none of this applies.
 
 While Flux is on, and only then, the brain's turns open with how a subject comes in front and which
@@ -4094,8 +4096,8 @@ token in `X-CSRF-Token`:
   kv `espace_mode`, apart from the view, which any open tab writes whole; the boot gives it (`mode`).
 - `GET /api/espace/back`: `{left}`, when the user had left, once they are back from an absence of an
   hour or more (`lastAbsence`) and have not seen what moved since; `PUT` `{left}`: they saw it.
-- `POST /api/nodes/{id}/attention` `{do}`: `seen`, the user is done with what the node brought them;
-  `later`, after the rest.
+- `POST /api/nodes/{id}/attention` `{do: later}`: what waits on the node goes after the rest (its page
+  was closed in Flux).
 - `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, fileNodes}`: the pages open, the one the bar talks
   to, the last of Eriphe's shows the page took (a page the user closed does not open again on the
   next visit), the theme (`""` follows the system, `light`, `dark`), and what the user closed of

@@ -63,8 +63,27 @@ func (c *core) fluxLines() string {
 		front = "nœud " + id
 	}
 	user := c.conf().User
+	front += c.fluxWaiting()
 	return "[espace en flux : " + user + " voit un sujet à la fois, celui que tu lui amènes ; devant lui : " + front + ".\n" +
 		strings.TrimSpace(strings.ReplaceAll(fluxPrompt, "{{user}}", user)) + "]"
+}
+
+// fluxWaiting is what waits, the heaviest first, as ids and weights: for
+// « show me » or « later » said of a subject that is not in front.
+func (c *core) fluxWaiting() string {
+	var ids []string
+	seen := map[string]bool{}
+	for _, it := range c.attentionOpen() {
+		if it.Node == "" || seen[it.Node] || len(ids) == 8 {
+			continue
+		}
+		seen[it.Node] = true
+		ids = append(ids, it.Node+" ("+strconv.Itoa(it.Weight)+")")
+	}
+	if len(ids) == 0 {
+		return " ; rien n'attend"
+	}
+	return " ; attendent (poids) : " + strings.Join(ids, ", ")
 }
 
 // handleEspaceMode is PUT /api/espace/mode {mode}: 204, 400 for a mode
@@ -132,10 +151,9 @@ func (w *web) handleEspaceBackSeen(rw http.ResponseWriter, r *http.Request, _ *s
 	rw.WriteHeader(http.StatusNoContent)
 }
 
-// handleNodeAttention is POST /api/nodes/{id}/attention {do}: the user is
-// done with what the node brought them (seen), or wants it after the rest
-// (later). What waits for an answer of its own (a card, a permission) is
-// never seen away: it goes after the rest.
+// handleNodeAttention is POST /api/nodes/{id}/attention {do: later}: the
+// user closed a page that waits for them: it goes after the rest. That it is
+// settled is Eriphe's to judge, from their words (flux_move.go).
 func (w *web) handleNodeAttention(rw http.ResponseWriter, r *http.Request, _ *session) {
 	sum, ok := w.gestureNode(rw, r)
 	if !ok {
@@ -147,12 +165,8 @@ func (w *web) handleNodeAttention(rw http.ResponseWriter, r *http.Request, _ *se
 	if !gestureBody(rw, r, 1<<10, &in) {
 		return
 	}
-	switch in.Do {
-	case "seen":
-		w.c.nodeAnswered(sum.ID)
-	case "later":
-	default:
-		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "do is seen or later"})
+	if in.Do != "later" {
+		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "do is later"})
 		return
 	}
 	w.c.nodePutOff(sum.ID)
