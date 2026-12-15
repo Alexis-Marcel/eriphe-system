@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-// Where a task lent a repository downloads from (task_wall.go). The device's
+// Where a task lent a repository, or an access with a program to install,
+// downloads from (task_wall.go). The device's
 // relay reads these sessions and lets fetches through only
 // (device/egress_guard.go): a token a trap gives the task publishes nothing.
 // They are in code_sources.go. Another host is the
@@ -23,11 +24,19 @@ const (
 	catDownload = "download"
 )
 
-// taskSources are a task's: the known ones, its repository's host when it does
-// not go through eriphe-core (git_access.go), and those the user gave it.
+// taskSources are a task's, none for one that downloads nothing: with a
+// repository, the known ones and its host when it does not go through
+// eriphe-core (git_access.go); those of its accesses' programs; and those the
+// user gave it.
 func (c *core) taskSources(t *TaskRow) []string {
-	out := slices.Clone(codeSources)
+	var out []string
+	if c.taskWall(t) == wallCode {
+		out = slices.Clone(codeSources)
+	}
 	for _, e := range t.Resources {
+		if e.Kind == resAccess {
+			out = append(out, c.conf().Accesses[e.Ref].Downloads...)
+		}
 		if u, err := url.Parse(e.Ref); e.Kind == resRepo && err == nil && u.Hostname() != "" && !isRepoRef(e) {
 			out = append(out, strings.ToLower(u.Hostname()))
 		}
@@ -39,6 +48,9 @@ func (c *core) taskSources(t *TaskRow) []string {
 	}
 	return out
 }
+
+// downloads tells whether a task with no Internet has something to download.
+func (c *core) downloads(t *TaskRow) bool { return c.offline(t) && len(c.taskSources(t)) > 0 }
 
 type askSourceIn struct {
 	Host string `json:"host" jsonschema:"the host a download was refused from, such as downloads.example.org"`
@@ -52,8 +64,8 @@ func (c *core) askSource(task string, in askSourceIn) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c.taskWall(t) != wallCode {
-		return nil, errors.New("only a task lent a repository downloads: ask the web with web_research")
+	if !c.downloads(t) {
+		return nil, errors.New("only a task lent a repository, or an access with a program to install, downloads: ask the web with web_research")
 	}
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(in.Host)), ".")
 	if u, err := url.Parse(host); err == nil && u.Host != "" {

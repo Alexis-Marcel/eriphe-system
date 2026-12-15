@@ -846,6 +846,9 @@
       <label class="field span-2"><span>{{t "lent.config"}}</span>
         <textarea name="config" rows="6" class="mono" spellcheck="false" autocapitalize="off" aria-describedby="lent-config-h">{{.Config}}</textarea>
         <small id="lent-config-h">{{t "lent.confighint"}}</small></label>
+      <label class="field span-2"><span>{{t "lent.downloads"}}</span>
+        <textarea name="downloads" rows="2" class="mono" spellcheck="false" autocapitalize="off" placeholder="downloads.example.org" aria-describedby="lent-downloads-h">{{.Downloads}}</textarea>
+        <small id="lent-downloads-h">{{t "lent.downloadshint"}}</small></label>
       <label class="field span-2"><span>{{t "lent.classes"}}</span>
         <textarea name="classes" rows="{{if .Classes}}10{{else}}3{{end}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="GET,HEAD /v1/** read" aria-describedby="lent-classes-h">{{.Classes}}</textarea>
         <small id="lent-classes-h">{{t "lent.classeshint"}}</small></label>
