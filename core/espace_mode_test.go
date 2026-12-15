@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,5 +137,39 @@ func TestFluxSignalInFront(t *testing.T) {
 	}
 	if g := c.graphRow(mustSum(t, c, id)); g.Attention == nil {
 		t.Error("in front, it left the queue unanswered")
+	}
+}
+
+// What Eriphe is told of Flux is said in Flux only, with the subject in
+// front; a page's format too.
+func TestFluxInstructions(t *testing.T) {
+	tw, csrf := graphWeb(t)
+	c := tw.c
+	if h := c.turnHead(time.Now()); strings.Contains(h, "flux") {
+		t.Fatalf("the graph's turn speaks of Flux: %q", h)
+	}
+	putMode(t, tw, csrf, modeFlux)
+	if h := c.turnHead(time.Now()); !strings.Contains(h, "devant lui : rien") || strings.Contains(h, "{{") {
+		t.Fatalf("nothing in front: %q", h)
+	}
+	id := mustNode(t, c, nodestore.New{Title: "Plan"})
+	openIn(t, tw, csrf, id)
+	if h := c.turnHead(time.Now()); !strings.Contains(h, "devant lui : nœud "+id) {
+		t.Fatalf("the subject in front is not said: %q", h)
+	}
+	putMode(t, tw, csrf, modeGraph)
+	if h := c.turnHead(time.Now()); !strings.Contains(h, "de nouveau le graphe") {
+		t.Fatalf("the way back is not said: %q", h)
+	}
+	if h := c.turnHead(time.Now()); strings.Contains(h, "flux") {
+		t.Fatalf("the way back is said twice: %q", h)
+	}
+	if n := len([]rune(fluxPrompt)); n > 1700 {
+		t.Errorf("read at every turn, Flux's lines are %d runes", n)
+	}
+	for _, key := range []string{"`until`", "`next`", "`waiting`"} { // what the page's head draws (web/espace, flux/Aim.tsx)
+		if !strings.Contains(fluxPrompt, key) {
+			t.Errorf("%s is not said to the brain", key)
+		}
 	}
 }

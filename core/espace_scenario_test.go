@@ -1477,6 +1477,16 @@ func (sc *scenario) handleFlux(rw http.ResponseWriter, r *http.Request) {
 			sc.t.Errorf("flux: %v", err)
 		}
 	}
+	cur, err := c.nodes.Read(ids["devis"], 0)
+	if err != nil {
+		http.Error(rw, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	c.nodes.Change(ids["devis"], cur.Version.Hash, byBrain, func(n *nodefile.Node) error {
+		n.Meta.SetProp("until", "le devis est signé")
+		n.Meta.SetProp("client", "Nova")
+		return n.Meta.SetProp("waiting", "la réponse de Sam")
+	})
 	// The article has waited longer than the trip.
 	c.store.db.Exec(`UPDATE attention SET time = time - 60 WHERE node = ?`, ids["article"])
 	c.nodeMoved(ids["article"], false)

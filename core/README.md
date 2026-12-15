@@ -3746,6 +3746,12 @@ sees, one node at a time, so opening a node answers nothing: its items stay unti
 (`later`: after everything else, until something new comes on it). A card or a permission is never
 seen away. Off Flux none of this applies.
 
+While Flux is on, and only then, the brain's turns open with how a subject comes in front and which
+one is there (`flux-prompt.md`, `fluxLines`), and `page_format` adds what a page brought to the user
+asks of them (`flux-page-prompt.md`). A subject that lasts says where it goes in three plain
+properties, drawn under its title: `until` (what finishes it), `next`, `waiting`. They are properties
+like any other: the file format is the same.
+
 **Out of the graph**: from weight 3 the item is also sent to the user, once at a weight and
 once per node until the user opens it (a batch of cards raised on one node is one notification), by the
 router (`sendNote`, `route_send.go`), with a link back to its node, unless the rules decide

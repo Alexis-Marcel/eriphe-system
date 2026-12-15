@@ -198,6 +198,9 @@ func span(d time.Duration) string {
 // (user_lang.go), then the user's state.
 func (c *core) turnHead(now time.Time) string {
 	head := nowLine(now) + "\n" + langLine(c.userLang())
+	if flux := c.fluxLines(); flux != "" {
+		head += "\n" + flux
+	}
 	s, err := c.userState()
 	if err != nil {
 		log.Printf("brain: user state: %v", err)

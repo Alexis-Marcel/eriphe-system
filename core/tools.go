@@ -203,7 +203,7 @@ func newMCPServer(c *core) *mcp.Server {
 	registerMonitorTools(s, c)     // monitors (monitors.go); a task writes skills and monitors (skill_maker.go)
 	registerCardWithdrawTool(s, c) // withdraw_proposal (card_withdraw.go)
 	registerNodeTools(s, c)        // node_open, node_find, node_read, node_write, node_edit, node_set, node_show, turn_home, node_settle (node_tools.go)
-	registerPageFormat(s)          // page_format (page_format.go)
+	c.registerPageFormat(s)        // page_format (page_format.go)
 	registerNotifyTools(s, c)      // draw_attention, notifications, rule; setting (settings_brain.go), where_now (where_now.go)
 	registerSinceTools(s, c)       // since
 	return s

@@ -1210,3 +1210,7 @@ li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 .hud-mode label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
 .hud-mode b { display: block; font-size: 13px; font-weight: 500; }
 .hud-mode small { display: block; font-size: 12px; color: var(--fg3); }
+.fx-aim { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 2px 20px; font-size: 13.5px; line-height: 1.45; }
+.fx-aim > div { display: flex; gap: 6px; min-width: 0; }
+.fx-aim dt { flex: none; color: var(--fg3); }
+.fx-aim dd { margin: 0; min-width: 0; color: var(--fg2); overflow-wrap: anywhere; }
