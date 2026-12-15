@@ -308,7 +308,7 @@ func TestDeclaredProviderNames(t *testing.T) {
 	c := declaredCore(t, f)
 	c.minters["minted"] = &githubClient{}
 	d := declaredProvider{Label: "X", Issuer: f.srv.URL, ClientID: "the-client"}
-	for _, name := range []string{"google", "minted", "new", "test"} {
+	for _, name := range []string{"google", "minted", "new", "test", "mcp"} {
 		wantKey(t, c.putDeclared(name, d, ""), "idp.err.name")
 	}
 	if _, _, err := c.keepConnection("orphan", "sam@example.org", nil, "{}"); err != nil {

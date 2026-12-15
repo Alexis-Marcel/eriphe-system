@@ -73,7 +73,30 @@ func (f *fakeAS) resourceScopes() []string {
 	return f.scopes
 }
 
+// withTestVault gives the test a vault, kept in a store of its own: a
+// server's tokens are there (oauth.go), whatever store the test opens again.
+func withTestVault(t *testing.T) *Vault {
+	t.Helper()
+	if v := currentVault(); v != nil {
+		return v
+	}
+	dir := t.TempDir()
+	s, err := openStore(filepath.Join(dir, "vault.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _ := vaultKey(filepath.Join(dir, "vault.key"))
+	v, err := openVault(s, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setVault(v)
+	t.Cleanup(func() { setVault(nil) })
+	return v
+}
+
 func newFakeAS(t *testing.T) *fakeAS {
+	withTestVault(t)
 	f := &fakeAS{t: t, access: map[string]bool{}, firstExpiry: 3600}
 	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "notion"}, nil)
 	mcp.AddTool(mcpServer, &mcp.Tool{Name: "search", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: closedWorld}},
@@ -372,6 +395,7 @@ func TestConnectRejects(t *testing.T) {
 // this redirect, or a new registration. A client file that cannot be read
 // fails the attempt.
 func TestOAuthHandler(t *testing.T) {
+	withTestVault(t)
 	dir := t.TempDir()
 	store, err := openStore(filepath.Join(dir, "core.db"))
 	if err != nil {

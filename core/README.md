@@ -621,11 +621,15 @@ and its calls fail with the command to run; the brain tells the user.
 | `POST /v1/servers/{name}/connect` | `{redirect_uri}` → `{flow, auth_url}`, or `{status}` if no authorization was needed |
 | `POST /v1/servers/{name}/callback` | `{flow, code, state, iss}` or `{flow, error}` → `{status, error, tools}` once connected |
 
-The dynamic registration and the tokens are kept in eriphe-core's SQLite file (`oauth_clients`,
-`oauth_tokens`) and restored at start, so a restart needs no new authorization, and a later
-connect reuses the registered client for the same redirect. Tokens are secrets: they are never
-logged nor put in a task's spec, and a refresh that rotates the refresh token writes it before the
-new access token is used. The database file is as sensitive as `/secrets`.
+The dynamic registration is kept in eriphe-core's SQLite file (`oauth_clients`), and a server's
+tokens in the vault, as a [connection](#connections) of its own (provider `mcp`, its identity the
+server's name, `connection.<id>.token` holding the token and the client it refreshes with), so a
+restart needs no new authorization, and a later connect reuses the registered client for the same
+redirect. The pool refreshes them itself: the connections' check and the accounts' lists leave them
+out, and they go with their server (removed, or renamed). Tokens an older eriphe-core kept in its
+`oauth_tokens` table move to the vault at start. Tokens are secrets: they are never logged nor put
+in a task's spec, and a refresh that rotates the refresh token writes it before the new access
+token is used.
 
 ### Security model
 

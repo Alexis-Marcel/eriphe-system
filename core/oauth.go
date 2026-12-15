@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,8 +28,8 @@ import (
 // pre-registered, or registered dynamically), PKCE, the resource
 // parameter, the iss check, refresh and step-up.
 //
-// The client registration and the tokens are kept in eriphe-core's store,
-// so a restart reuses them. Tokens are secrets: never logged, never in a
+// The client registration is kept in eriphe-core's store, the tokens in
+// its vault, so a restart reuses them. Tokens are secrets: never logged, never in a
 // task's spec; a rotated refresh token is written before the new access
 // token is used.
 //
@@ -98,36 +97,124 @@ type storedToken struct {
 	Expiry       time.Time `json:"expiry,omitzero"`
 }
 
+// A server's tokens are a connection (connections.go) of the provider
+// mcpProvider, its identity the server's name: in the vault, the client
+// they refresh with beside them, never in the store's tables. The pool
+// refreshes them itself (persistingSource): the connections' check leaves
+// them alone.
+
+// mcpProvider is the provider of the connections of servers' sign-ins.
+const mcpProvider = "mcp"
+
+// serverToken is a server's token as the vault keeps it.
+type serverToken struct {
+	Client tokenClient `json:"client"`
+	Token  storedToken `json:"token"`
+}
+
+// serverConnection is a server's connection, if it has one.
+func (s *Store) serverConnection(server string) (connection, bool) {
+	cn, err := scanConnection(s.db.QueryRow(`SELECT `+connectionColumns+` FROM connections WHERE provider = ? AND identity = ?`, mcpProvider, server))
+	return cn, err == nil
+}
+
 func (s *Store) saveOAuthToken(server string, cfg *oauth2.Config, tok *oauth2.Token) error {
-	client, _ := json.Marshal(tokenClient{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret,
-		TokenURL: cfg.Endpoint.TokenURL, AuthStyle: int(cfg.Endpoint.AuthStyle), Scopes: cfg.Scopes})
-	raw, _ := json.Marshal(storedToken{AccessToken: tok.AccessToken, TokenType: tok.TokenType,
-		RefreshToken: tok.RefreshToken, Expiry: tok.Expiry})
-	_, err := s.db.Exec(`INSERT INTO oauth_tokens (server, client, token, updated) VALUES (?, ?, ?, ?)
-		ON CONFLICT(server) DO UPDATE SET client = excluded.client, token = excluded.token, updated = excluded.updated`,
-		server, string(client), string(raw), time.Now().Unix())
+	v := currentVault()
+	if v == nil {
+		return errNoVault
+	}
+	raw, _ := json.Marshal(serverToken{
+		Client: tokenClient{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, TokenURL: cfg.Endpoint.TokenURL,
+			AuthStyle: int(cfg.Endpoint.AuthStyle), Scopes: cfg.Scopes},
+		Token: storedToken{AccessToken: tok.AccessToken, TokenType: tok.TokenType, RefreshToken: tok.RefreshToken, Expiry: tok.Expiry}})
+	cn, ok := s.serverConnection(server)
+	if !ok {
+		cn.ID = newConnectionID()
+		cn.Secret = "connection." + cn.ID + ".token"
+	}
+	if err := v.set(cn.Secret, string(raw)); err != nil {
+		return err
+	}
+	scopes, _ := json.Marshal(cfg.Scopes)
+	_, err := s.db.Exec(`INSERT INTO connections (id, provider, identity, scopes, secret, lapsed, checked, created) VALUES (?, ?, ?, ?, ?, '', ?, ?)
+		ON CONFLICT (id) DO UPDATE SET scopes = excluded.scopes, lapsed = '', checked = excluded.checked`,
+		cn.ID, mcpProvider, server, string(scopes), cn.Secret, time.Now().Unix(), time.Now().Unix())
 	return err
 }
 
 func (s *Store) oauthToken(server string) (*oauth2.Config, *oauth2.Token, error) {
-	var client, raw string
-	err := s.db.QueryRow(`SELECT client, token FROM oauth_tokens WHERE server = ?`, server).Scan(&client, &raw)
-	if errors.Is(err, sql.ErrNoRows) {
+	cn, ok := s.serverConnection(server)
+	if !ok {
 		return nil, nil, nil
 	}
+	raw, err := vaultSecret(cn.Secret)
 	if err != nil {
 		return nil, nil, err
 	}
-	var tc tokenClient
-	var st storedToken
-	if err := json.Unmarshal([]byte(client), &tc); err != nil {
-		return nil, nil, err
-	}
+	var st serverToken
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		return nil, nil, err
 	}
-	return tc.config(), &oauth2.Token{AccessToken: st.AccessToken, TokenType: st.TokenType,
-		RefreshToken: st.RefreshToken, Expiry: st.Expiry}, nil
+	t := st.Token
+	return st.Client.config(), &oauth2.Token{AccessToken: t.AccessToken, TokenType: t.TokenType, RefreshToken: t.RefreshToken, Expiry: t.Expiry}, nil
+}
+
+// forgetServerToken drops a server's connection and its token.
+func (s *Store) forgetServerToken(server string) {
+	cn, ok := s.serverConnection(server)
+	if !ok {
+		return
+	}
+	if v := currentVault(); v != nil {
+		v.remove(cn.Secret)
+	}
+	s.db.Exec(`DELETE FROM connections WHERE id = ?`, cn.ID)
+}
+
+// moveServerToken gives a server's connection to another name.
+func (s *Store) moveServerToken(from, to string) {
+	if _, ok := s.serverConnection(from); !ok {
+		return
+	}
+	s.forgetServerToken(to)
+	s.db.Exec(`UPDATE connections SET identity = ? WHERE provider = ? AND identity = ?`, to, mcpProvider, from)
+}
+
+// convertOAuthTokens moves the tokens an older eriphe-core kept in its
+// store into the vault, as connections, and drops them from the store.
+func (s *Store) convertOAuthTokens() {
+	if currentVault() == nil {
+		return
+	}
+	rows, err := s.db.Query(`SELECT server, client, token FROM oauth_tokens`)
+	if err != nil {
+		return
+	}
+	type old struct{ server, client, token string }
+	var all []old
+	for rows.Next() {
+		var o old
+		if rows.Scan(&o.server, &o.client, &o.token) == nil {
+			all = append(all, o)
+		}
+	}
+	rows.Close()
+	for _, o := range all {
+		var tc tokenClient
+		var st storedToken
+		if json.Unmarshal([]byte(o.client), &tc) != nil || json.Unmarshal([]byte(o.token), &st) != nil {
+			s.db.Exec(`DELETE FROM oauth_tokens WHERE server = ?`, o.server)
+			log.Printf("server %s: an unreadable token was dropped: connect it again", o.server)
+			continue
+		}
+		if err := s.saveOAuthToken(o.server, tc.config(), &oauth2.Token{AccessToken: st.AccessToken, TokenType: st.TokenType,
+			RefreshToken: st.RefreshToken, Expiry: st.Expiry}); err != nil {
+			log.Printf("server %s: its token stays in the store: %v", o.server, err)
+			continue
+		}
+		s.db.Exec(`DELETE FROM oauth_tokens WHERE server = ?`, o.server)
+		log.Printf("server %s: its token moved to the vault", o.server)
+	}
 }
 
 // persistingSource saves every new token before handing it out: a refresh

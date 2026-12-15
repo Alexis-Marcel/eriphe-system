@@ -83,9 +83,10 @@ func scanConnection(sc interface{ Scan(...any) error }) (connection, error) {
 	return cn, err
 }
 
-// connections are all of them, by provider then identity.
+// connections are all of them, by provider then identity: the accounts
+// signed in, not the servers' own (oauth.go).
 func (c *core) connections() []connection {
-	rows, err := c.store.db.Query(`SELECT ` + connectionColumns + ` FROM connections ORDER BY provider, identity COLLATE NOCASE`)
+	rows, err := c.store.db.Query(`SELECT `+connectionColumns+` FROM connections WHERE provider != ? ORDER BY provider, identity COLLATE NOCASE`, mcpProvider)
 	if err != nil {
 		return nil
 	}
@@ -376,6 +377,15 @@ func (c *core) collectConnectionSecrets() {
 	kept := map[string]bool{}
 	for _, cn := range c.connections() {
 		kept[cn.Secret] = true
+	}
+	if rows, err := c.store.db.Query(`SELECT secret FROM connections WHERE provider = ?`, mcpProvider); err == nil {
+		for rows.Next() { // the servers' own: removed with their server (forgetServerToken)
+			var s string
+			if rows.Scan(&s) == nil {
+				kept[s] = true
+			}
+		}
+		rows.Close()
 	}
 	for _, s := range c.conf().Servers {
 		if spec, err := decodeRun(s.Run); s.local() && err == nil {

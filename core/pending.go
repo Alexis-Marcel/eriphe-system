@@ -171,8 +171,7 @@ func (p *pool) pendingOf(u *upstream) *pendingServer {
 
 // moveOAuth hands an OAuth client and tokens over to another name.
 func (s *Store) moveOAuth(from, to string) {
-	s.db.Exec(`INSERT OR REPLACE INTO oauth_tokens (server, client, token, updated)
-		SELECT ?, client, token, updated FROM oauth_tokens WHERE server = ?`, to, from)
+	s.moveServerToken(from, to)
 	s.db.Exec(`INSERT OR REPLACE INTO oauth_clients (server, client_id, client_secret, redirect_uri, created)
 		SELECT ?, client_id, client_secret, redirect_uri, created FROM oauth_clients WHERE server = ?`, to, from)
 	if granted := s.get(tokenAccessKey(from)); granted != "" {
