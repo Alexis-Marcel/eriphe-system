@@ -1433,6 +1433,7 @@ func (sc *scenario) handleView(rw http.ResponseWriter, r *http.Request) {
 	// home stays until closed, and would greet the next spec.
 	var said int64
 	sc.c.store.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM messages`).Scan(&said)
+	sc.c.store.set(espaceModeKey, modeGraph)
 	raw, _ := json.Marshal(espaceView{Open: []string{}, Shown: int(last.Seq), Orb: &espaceOrbClose{Answer: said, Seen: said, Failed: said}})
 	if err := sc.c.store.set(espaceViewKey, string(raw)); err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)

@@ -3740,6 +3740,12 @@ same ref merge while unseen (the
 highest weight, the latest why); seen, a new one starts afresh. An item that enters while its node
 is open in front of the user enters seen.
 
+**In Flux** (`espace_mode.go`), the workspace's other display, the queue itself is what the user
+sees, one node at a time, so opening a node answers nothing: its items stay until the user answers
+(an `ask:` link, a message said to the node, its card), says it is seen, or puts the node off
+(`later`: after everything else, until something new comes on it). A card or a permission is never
+seen away. Off Flux none of this applies.
+
 **Out of the graph**: from weight 3 the item is also sent to the user, once at a weight and
 once per node until the user opens it (a batch of cards raised on one node is one notification), by the
 router (`sendNote`, `route_send.go`), with a link back to its node, unless the rules decide
@@ -4078,6 +4084,10 @@ token in `X-CSRF-Token`:
 - `POST /api/nodes/{id}/archive` and `.../reopen`: the user's alone (`archiveNode`: what runs
   below it stops, and the cascade leaves the graph; `reopenNode`: back with what was archived with
   it and the archived parents it needs, in one commit).
+- `PUT /api/espace/mode` `{mode}`: the workspace's display, `graph` (the default) or `flux`, in the
+  kv `espace_mode`, apart from the view, which any open tab writes whole; the boot gives it (`mode`).
+- `POST /api/nodes/{id}/attention` `{do}`: `seen`, the user is done with what the node brought them;
+  `later`, after the rest.
 - `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, fileNodes}`: the pages open, the one the bar talks
   to, the last of Eriphe's shows the page took (a page the user closed does not open again on the
   next visit), the theme (`""` follows the system, `light`, `dark`), and what the user closed of

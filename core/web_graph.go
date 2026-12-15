@@ -61,6 +61,7 @@ type espaceBoot struct {
 	CSRF    string            `json:"csrf"`
 	Strings map[string]string `json:"strings"`
 	View    espaceView        `json:"view"` // the pages open, the display settings (web_gestures.go)
+	Mode    string            `json:"mode"` // graph or flux (espace_mode.go)
 	// Setup says Eriphe cannot think yet: "noai" while its wizard was left
 	// for later (web_welcome.go), "nobrain" with no brain in the
 	// configuration; "" once it can. The bar says it, and the way to
@@ -88,7 +89,7 @@ func (w *web) handleEspaceBoot(rw http.ResponseWriter, r *http.Request, s *sessi
 	lang := w.lang(r)
 	w.c.noteUserLang(lang) // Eriphe's lines follow it
 	b := espaceBoot{Lang: lang, Name: assistantName(), CSRF: s.CSRF, Strings: espaceWords(lang, assistantName()),
-		View: w.c.view(), Setup: w.setupState(), Attach: espaceAttach{Many: maxAttached, Size: maxAttachedSize},
+		View: w.c.view(), Mode: w.c.espaceMode(), Setup: w.setupState(), Attach: espaceAttach{Many: maxAttached, Size: maxAttachedSize},
 		Voice: espaceVoice{Listen: w.c.voiceListen().on()}}
 	rw.Header().Set("Content-Type", "application/json")
 	rw.Header().Set("Cache-Control", "no-store")
@@ -136,6 +137,10 @@ type graphAttention struct {
 	Weight int    `json:"weight"`        // 1 to 5
 	Why    string `json:"why"`           // one line, the user's language
 	Act    bool   `json:"act,omitempty"` // a card waits for their yes
+	// At: since when; Later: when the user put it off, absent when they did
+	// not. Flux orders its queue by them (web/espace, flux/model.ts).
+	At    time.Time  `json:"at"`
+	Later *time.Time `json:"later,omitempty"`
 }
 
 // graphRow is a node's row.
@@ -163,7 +168,10 @@ func (c *core) graphRowWith(sum nodestore.Summary, f statusFacts) graphNode {
 	g.Weight = nodeWeight(depth, incoming, g.Status, sum.Updated, time.Now())
 	g.Glance = c.nodeGlance(sum.ID)
 	if it, ok := f.attention[sum.ID]; ok && sum.Archived.IsZero() {
-		g.Attention = &graphAttention{Weight: it.Weight, Why: it.Why, Act: strings.HasPrefix(it.Ref, refCard+":")}
+		g.Attention = &graphAttention{Weight: it.Weight, Why: it.Why, Act: strings.HasPrefix(it.Ref, refCard+":"), At: it.Time}
+		if !it.Later.IsZero() {
+			g.Attention.Later = &it.Later
+		}
 	}
 	if p, ok := c.progressOf(sum.ID); ok && g.Status == nodeRunning && sum.Archived.IsZero() {
 		g.Line = p.Text

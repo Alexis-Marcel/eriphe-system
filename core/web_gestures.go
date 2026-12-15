@@ -27,7 +27,9 @@ import (
 //   - an edit of a node's text in its .md tab, made on the version it was
 //     read at (a newer one is a conflict, never overwritten);
 //   - the pages open and the display settings (kv espace_view): the
-//     workspace as the user left it, on any of their screens. Where the
+//     workspace as the user left it, on any of their screens; and its
+//     display, the graph or Flux, with what Flux brought said seen or put
+//     off (espace_mode.go). Where the
 //     bubbles are is not kept: the graph lays itself out afresh.
 //
 // Every route is the workspace's session, its CSRF token in X-CSRF-Token.
@@ -40,6 +42,8 @@ func (w *web) gestureRoutes(mux *webMux) {
 	mux.Handle("POST /api/nodes/{id}/reopen", w.auth(w.handleNodeReopen))
 	mux.Handle("GET /api/archives", w.auth(w.handleArchives))
 	mux.Handle("PUT /api/espace/view", w.auth(w.handleEspaceView))
+	mux.Handle("PUT /api/espace/mode", w.auth(w.handleEspaceMode))
+	mux.Handle("POST /api/nodes/{id}/attention", w.auth(w.handleNodeAttention))
 }
 
 // gestureBody reads a gesture's JSON body, 64 KiB at most (a node's text
@@ -153,6 +157,9 @@ func (w *web) handleNodeAsk(rw http.ResponseWriter, r *http.Request, _ *session)
 	if err := c.addAsk(text, sum.ID); err != nil {
 		writeJSON(rw, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
+	}
+	if c.flux() {
+		c.nodeAnswered(sum.ID)
 	}
 	c.ping()
 	w.notify()
@@ -460,6 +467,10 @@ func (w *web) handleEspaceView(rw http.ResponseWriter, r *http.Request, _ *sessi
 	// (node_glance.go). What waited for the user on a node is seen once
 	// its page is open on a screen they act on (attention.go).
 	w.c.glanceOpened(slices.DeleteFunc(slices.Clone(in.Open), func(id string) bool { return slices.Contains(was, id) }))
-	w.c.attentionSeen(in.Open)
+	if w.c.flux() {
+		w.c.nodesOpened(in.Open) // in Flux a subject in front still waits for its answer
+	} else {
+		w.c.attentionSeen(in.Open)
+	}
 	rw.WriteHeader(http.StatusNoContent)
 }
