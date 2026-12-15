@@ -75,6 +75,48 @@ var accessPresets = []accessPreset{
 	}},
 }
 
+// The Google Cloud command line reads an access token from a file, and
+// asks for no other: the token of a Google connection with the
+// cloud-platform scope, its placeholder in the file.
+var googleCloudHosts = []string{
+	"cloudresourcemanager.googleapis.com", "compute.googleapis.com", "sqladmin.googleapis.com",
+	"certificatemanager.googleapis.com", "container.googleapis.com", "run.googleapis.com",
+	"logging.googleapis.com", "monitoring.googleapis.com", "storage.googleapis.com",
+	"iam.googleapis.com", "serviceusage.googleapis.com", "dns.googleapis.com",
+	"secretmanager.googleapis.com", "artifactregistry.googleapis.com", "cloudbuild.googleapis.com",
+}
+
+func init() {
+	accessPresets = append(accessPresets, accessPreset{ID: "google-cloud", Name: "gcloud", Access: Access{
+		Use:   "Google Cloud, as the user: gcloud reads its token from its file (install the Google Cloud CLI if it is missing). Its hosts are the APIs it uses: add one gcloud needs.",
+		Hosts: googleCloudHosts, ConfigEnv: "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", Config: "{{placeholder}}",
+		Classes: []string{
+			// A secret's value, and who may do what.
+			"* /**/secrets/*/versions/*:access secrets",
+			"POST /**/*:setIamPolicy iam",
+			"POST /*/projects/{place}/serviceAccounts/*/keys iam",
+			"POST /**/*:getIamPolicy read",
+			"POST /**/*:testIamPermissions read",
+			// What reads with a POST: lists, searches, queries.
+			"POST /**/*:list read",
+			"POST /**/*:search* read",
+			"POST /**/*:query read",
+			"POST /**/*:batchGet* read",
+			// In a project: /compute/v1/projects/p/..., /v1/projects/p/...
+			"GET,HEAD /*/*/projects/{place}/** read",
+			"GET,HEAD /*/projects/{place}/** read",
+			"GET,HEAD /** read",
+			"DELETE /*/*/projects/{place}/** delete",
+			"DELETE /*/projects/{place}/** delete",
+			"DELETE /** delete",
+			"POST,PUT,PATCH /*/*/projects/{place}/** change",
+			"POST,PUT,PATCH /*/projects/{place}/** change",
+			"POST,PUT,PATCH /** change",
+		},
+		Grid: map[string]string{"read": gridFree, "change": gridApproval, "delete": gridNever, "secrets": gridNever, "iam": gridNever},
+	}})
+}
+
 func accessPresetOf(id string) (accessPreset, bool) {
 	for _, p := range accessPresets {
 		if p.ID == id { // a copy: what fills a form never changes the preset

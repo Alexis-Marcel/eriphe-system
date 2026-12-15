@@ -144,6 +144,10 @@
     <label class="field span-2"><span>{{t "idp.scopes"}}</span>
       <input type="text" name="scopes" value="{{.Scopes}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="profile groups" aria-describedby="signin-scopes-h">
       <small id="signin-scopes-h">{{t "idp.scopeshint"}}</small></label>
+    <label class="field span-2"><span>{{t "idp.params"}}</span>
+      <input type="text" name="params" value="{{.Params}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="access_type=offline prompt=consent" aria-describedby="idp-params-h">
+      <small id="idp-params-h">{{t "idp.paramshint"}}</small></label>
+    <label class="check span-2"><input type="checkbox" name="no_offline" value="1"{{if .NoOffline}} checked{{end}}> {{t "idp.nooffline"}}</label>
     <fieldset class="choices span-2"><legend>{{t "idp.lends"}}</legend>
       <label class="check"><input type="radio" name="lends" value="id"{{if ne .Lends "access"}} checked{{end}}> {{t "idp.lends.id"}}</label>
       <label class="check"><input type="radio" name="lends" value="access"{{if eq .Lends "access"}} checked{{end}}> {{t "idp.lends.access"}}</label>

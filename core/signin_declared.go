@@ -50,6 +50,12 @@ type declaredProvider struct {
 	Scopes []string `json:"scopes,omitempty"`
 	// Lends is the token a connection lends: tokenID (default) or tokenAccess.
 	Lends string `json:"lends,omitempty"`
+	// Params are more parameters of the authorization request, as the
+	// provider documents them (access_type=offline prompt=consent).
+	Params map[string]string `json:"params,omitempty"`
+	// NoOffline: offline_access is not asked (a provider that refuses it,
+	// and gives refresh tokens on a parameter instead).
+	NoOffline bool `json:"no_offline,omitempty"`
 }
 
 // declaredScopes are asked of every declared provider: who the account is,
@@ -118,16 +124,24 @@ func signInProviderOf(name string) *signInProvider {
 // provider is a declared provider as a signInProvider.
 func (d declaredProvider) provider(name string) *signInProvider {
 	scopes := slices.Clone(declaredScopes)
+	if d.NoOffline {
+		scopes = slices.DeleteFunc(scopes, func(s string) bool { return s == oidc.ScopeOfflineAccess })
+	}
 	for _, s := range d.Scopes {
 		if !slices.Contains(scopes, s) {
 			scopes = append(scopes, s)
 		}
 	}
 	return &signInProvider{Name: name, Label: d.Label, Scopes: scopes, Issuer: d.Issuer, ClientID: d.ClientID,
-		Public: !d.Secret, RedirectURI: d.Redirect, Lends: cmpOr(d.Lends, tokenID), Declared: true}
+		Public: !d.Secret, RedirectURI: d.Redirect, Lends: cmpOr(d.Lends, tokenID), Declared: true, AuthParams: maps.Clone(d.Params)}
 }
 
 // check checks a declaration as typed.
+var declaredParam = regexp.MustCompile(`^[a-z_]{1,40}$`)
+
+// signInOwnParams are those of the authorization request the sign-in sets.
+var signInOwnParams = []string{"client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method", "nonce", "login_hint"}
+
 // declaredReserved are names a declared provider cannot take: its pages'
 // own routes (/settings/signins/new, /settings/signins/test).
 var declaredReserved = []string{"new", "test"}
@@ -166,6 +180,12 @@ func (d *declaredProvider) check(name string) error {
 		}
 	}
 	d.Scopes = scopes
+	for k, v := range d.Params {
+		// What the sign-in itself sets is not the declaration's.
+		if !declaredParam.MatchString(k) || strings.ContainsAny(v, " \t\r\n") || slices.Contains(signInOwnParams, k) {
+			return bad("idp.err.param", k, fmt.Errorf("%q is not a parameter it may set", k))
+		}
+	}
 	return nil
 }
 

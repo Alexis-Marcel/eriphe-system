@@ -110,7 +110,7 @@ func TestAccessClassConditions(t *testing.T) {
 	if cat, _, _ := a.classify(httptest.NewRequest("GET", "https://api.example.org/search?q=secret-x", nil), "/search"); cat != "secrets" {
 		t.Errorf("query = %s", cat)
 	}
-	for _, bad := range []string{"GET /x", "get /x read", "GET x read", "GET /a/**/b read", "GET /{place}/{place} read", "GET /{x} read", "GET /x Bad read", "GET /x READ"} {
+	for _, bad := range []string{"GET /x", "get /x read", "GET x read", "GET /{place}/{place} read", "GET /{x} read", "GET /x Bad read", "GET /x READ"} {
 		if _, err := parseClass(bad); err == nil {
 			t.Errorf("%q was read", bad)
 		}
@@ -171,7 +171,17 @@ func TestGradedAccess(t *testing.T) {
 	if err != nil || out["state"] != "asked" {
 		t.Fatalf("ask %v %v", out, err)
 	}
-	c.store.grantAccess(task.ID, accessNeed{Server: "cluster", Category: "change", Account: "staging"})
+	// The user's yes, on its card.
+	asks := c.asksWhere(`task_id = ? AND server = ? AND category = ? AND state = ?`, task.ID, "cluster", "change", startProposed)
+	if len(asks) != 1 || asks[0].Need.Account != "staging" {
+		t.Fatalf("asks %+v", asks)
+	}
+	if words := c.accessText(asks[0], "fr"); !strings.Contains(words, "cluster.change") || !strings.Contains(words, "staging") {
+		t.Fatalf("card %q", words)
+	}
+	if err := c.decideAccess(context.Background(), asks[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
 	if rec := call("PATCH", "/apis/apps/v1/namespaces/staging/deployments/web", auth); rec.Code != 200 {
 		t.Fatalf("change granted: %d %s", rec.Code, rec.Body)
 	}
@@ -340,5 +350,85 @@ func TestAccessPresetsAreData(t *testing.T) {
 				t.Errorf("%s names %s", f, word)
 			}
 		}
+	}
+}
+
+// The Google Cloud preset sorts what gcloud sends, by project.
+func TestGoogleCloudClasses(t *testing.T) {
+	p, ok := accessPresetOf("google-cloud")
+	if !ok {
+		t.Fatal("no preset")
+	}
+	a := p.Access
+	a.Secret = "vault:x"
+	if err := a.check("gcloud"); err != nil {
+		t.Fatal(err)
+	}
+	for _, cs := range []struct{ method, path, cat, place string }{
+		{"GET", "/compute/v1/projects/acme-prod/zones/europe-west1-b/instances", "read", "acme-prod"},
+		{"GET", "/sql/v1beta4/projects/acme-prod/instances/db", "read", "acme-prod"},
+		{"GET", "/v1/projects/acme-prod/locations/global/certificates", "read", "acme-prod"},
+		{"GET", "/v1/projects/acme-prod", "read", "acme-prod"},
+		{"POST", "/v2/entries:list", "read", ""},
+		{"POST", "/v3/projects/acme-prod/timeSeries:query", "read", ""},
+		{"POST", "/v1/projects/acme-prod:getIamPolicy", "read", ""},
+		{"POST", "/v1/projects/acme-prod:setIamPolicy", "iam", ""},
+		{"POST", "/v1/projects/acme-prod/serviceAccounts/bot@acme-prod.iam.gserviceaccount.com/keys", "iam", "acme-prod"},
+		{"GET", "/v1/projects/acme-prod/secrets/db/versions/latest:access", "secrets", ""},
+		{"GET", "/v1/projects/acme-prod/secrets", "read", "acme-prod"},
+		{"POST", "/compute/v1/projects/acme-prod/zones/europe-west1-b/instances/web/stop", "change", "acme-prod"},
+		{"PATCH", "/sql/v1beta4/projects/acme-prod/instances/db", "change", "acme-prod"},
+		{"DELETE", "/compute/v1/projects/acme-dev/zones/europe-west1-b/instances/web", "delete", "acme-dev"},
+		{"POST", "/storage/v1/b", "change", ""},
+	} {
+		r := httptest.NewRequest(cs.method, "https://compute.googleapis.com"+cs.path, nil)
+		cat, place, err := a.classify(r, cs.path)
+		if err != nil || cat != cs.cat || place != cs.place {
+			t.Errorf("%s %s = %q %q %v, want %q %q", cs.method, cs.path, cat, place, err, cs.cat, cs.place)
+		}
+	}
+	if got := accessConfig(a, "eriphe-access-gcloud-t"); got != "eriphe-access-gcloud-t" {
+		t.Errorf("token file %q", got)
+	}
+	if _, err := parseClass("GET /**/a/**/b/** read"); err == nil {
+		t.Error("** three times was taken")
+	}
+	if _, err := parseClass("GET /**/** read"); err == nil {
+		t.Error("** twice in a row was taken")
+	}
+}
+
+// A condition reads the task's query, not the relay's request: and a
+// parameter given twice is refused, whichever the service would read.
+func TestGradedAccessQuery(t *testing.T) {
+	c, _, task, auth := gradedCore(t, func(a *Access) {
+		a.Classes = []string{"GET /search ?q:secret* secrets", "GET /** read"}
+		a.Grid = map[string]string{"read": gridFree, "secrets": gridNever}
+	})
+	call := func(target string) int {
+		return viaRelay(c, "nas", task.ID, "k8s.example.com:6443", "GET", target, auth, nil).Code
+	}
+	if code := call("/search?q=plain"); code != 200 {
+		t.Fatalf("a read: %d", code)
+	}
+	if code := call("/search?q=secret-db"); code != 403 {
+		t.Fatalf("a secret: %d", code)
+	}
+	if code := call("/search?q=plain&q=secret-db"); code != 403 {
+		t.Fatalf("twice: %d", code)
+	}
+}
+
+// A refusal stays one: the user's no gives nothing.
+func TestGradedAccessRefused(t *testing.T) {
+	c, _, task, auth := gradedCore(t, nil)
+	c.askPermission(task.ID, askPermissionIn{Tool: "cluster.change", Account: "staging"})
+	asks := c.asksWhere(`task_id = ? AND server = ? AND state = ?`, task.ID, "cluster", startProposed)
+	if len(asks) != 1 {
+		t.Fatalf("asks %+v", asks)
+	}
+	c.decideAccess(context.Background(), asks[0].ID, false)
+	if rec := viaRelay(c, "nas", task.ID, "k8s.example.com:6443", "PATCH", "/apis/apps/v1/namespaces/staging/deployments/web", auth, nil); rec.Code != 403 {
+		t.Fatalf("refused, then: %d", rec.Code)
 	}
 }

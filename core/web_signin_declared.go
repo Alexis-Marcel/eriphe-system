@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -52,21 +53,22 @@ func (w *web) declaredRows() []declaredRow {
 
 // declaredForm is the page of a declared provider, as typed.
 type declaredForm struct {
-	Name, Label, Issuer, ClientID, Redirect, Scopes, Lends string
-	HasSecret, Edit                                        bool
-	Error                                                  string
+	Name, Label, Issuer, ClientID, Redirect, Scopes, Lends, Params string
+	NoOffline                                                      bool
+	HasSecret, Edit                                                bool
+	Error                                                          string
 }
 
 func declaredFormOf(name string, d declaredProvider) declaredForm {
 	return declaredForm{Name: name, Label: d.Label, Issuer: d.Issuer, ClientID: d.ClientID, Redirect: d.Redirect,
-		Scopes: strings.Join(d.Scopes, " "), Lends: cmpOr(d.Lends, tokenID), HasSecret: d.Secret, Edit: true}
+		Scopes: strings.Join(d.Scopes, " "), Lends: cmpOr(d.Lends, tokenID), HasSecret: d.Secret, Edit: true, Params: paramsText(d.Params), NoOffline: d.NoOffline}
 }
 
 func readDeclaredForm(r *http.Request, name string) declaredForm {
 	r.ParseForm()
 	f := declaredForm{Name: cmpOr(name, strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))), Label: r.PostFormValue("label"),
 		Issuer: r.PostFormValue("issuer"), ClientID: r.PostFormValue("client_id"), Redirect: r.PostFormValue("redirect"),
-		Scopes: r.PostFormValue("scopes"), Lends: r.PostFormValue("lends"), Edit: name != ""}
+		Scopes: r.PostFormValue("scopes"), Lends: r.PostFormValue("lends"), Params: r.PostFormValue("params"), NoOffline: r.PostFormValue("no_offline") != "", Edit: name != ""}
 	if d, ok := declaredOf(f.Name); ok && f.Edit {
 		f.HasSecret = d.Secret
 	}
@@ -75,7 +77,30 @@ func readDeclaredForm(r *http.Request, name string) declaredForm {
 
 func (f declaredForm) declared() declaredProvider {
 	return declaredProvider{Label: f.Label, Issuer: f.Issuer, ClientID: f.ClientID, Redirect: f.Redirect,
-		Scopes: strings.FieldsFunc(f.Scopes, func(r rune) bool { return r == ' ' || r == ',' || r == '\n' }), Lends: f.Lends}
+		Scopes: strings.FieldsFunc(f.Scopes, func(r rune) bool { return r == ' ' || r == ',' || r == '\n' }), Lends: f.Lends,
+		Params: readParams(f.Params), NoOffline: f.NoOffline}
+}
+
+// paramsText and readParams are a provider's parameters as typed:
+// key=value, by spaces or lines.
+func paramsText(p map[string]string) string {
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(p)) {
+		out = append(out, k+"="+p[k])
+	}
+	return strings.Join(out, " ")
+}
+
+func readParams(s string) map[string]string {
+	out := map[string]string{}
+	for _, kv := range strings.Fields(s) {
+		k, v, _ := strings.Cut(kv, "=")
+		out[k] = v
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func (w *web) handleDeclaredPage(rw http.ResponseWriter, r *http.Request, s *session) {

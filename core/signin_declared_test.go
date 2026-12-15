@@ -346,3 +346,29 @@ func TestDeclaredProviderChanged(t *testing.T) {
 	d.ClientID = "another"
 	wantKey(t, c.putDeclared("company", d, ""), "idp.err.inuse")
 }
+
+// A provider that takes no offline_access (its discovery says which it
+// takes) is not asked it: its parameters ask the refresh token instead.
+func TestDeclaredProviderParams(t *testing.T) {
+	f := newFakeOIDC(t)
+	c := newDynamicCore(t, nil).core
+	t.Cleanup(func() { declaredSet.Lock(); declaredSet.m = map[string]declaredProvider{}; declaredSet.Unlock() })
+	d := declaredProvider{Label: "Cloud", Issuer: f.srv.URL, ClientID: "the-client", Redirect: "http://localhost:8000",
+		Scopes: []string{"https://www.example.org/auth/cloud"}, Lends: tokenAccess, Params: map[string]string{"access_type": "offline", "prompt": "consent"}, NoOffline: true}
+	if err := c.putDeclared("cloud", d, ""); err != nil {
+		t.Fatal(err)
+	}
+	authURL, err := c.startAccountSignIn(connectAsk{Provider: "cloud", Origin: "https://eriphe.example.org", Binding: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(authURL)
+	q := u.Query()
+	if q.Get("scope") != "openid email https://www.example.org/auth/cloud" || q.Get("access_type") != "offline" || q.Get("prompt") != "consent" {
+		t.Fatalf("auth URL %s", authURL)
+	}
+	for _, bad := range []map[string]string{{"redirect_uri": "x"}, {"state": "x"}, {"Bad": "x"}, {"prompt": "a b"}} {
+		d.Params = bad
+		wantKey(t, c.putDeclared("cloud", d, ""), "idp.err.param")
+	}
+}
