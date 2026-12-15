@@ -4096,6 +4096,8 @@ token in `X-CSRF-Token`:
   kv `espace_mode`, apart from the view, which any open tab writes whole; the boot gives it (`mode`).
 - `GET /api/espace/back`: `{left}`, when the user had left, once they are back from an absence of an
   hour or more (`lastAbsence`) and have not seen what moved since; `PUT` `{left}`: they saw it.
+- `GET /api/nodes/{id}/talk`: `{lines: [{seq, at, mine, text}]}`, what the user and Eriphe said on the node in the
+  last day (`node_talk.go`), which Flux shows whole beside its page.
 - `POST /api/nodes/{id}/attention` `{do: later}`: what waits on the node goes after the rest (its page
   was closed in Flux).
 - `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, fileNodes}`: the pages open, the one the bar talks
