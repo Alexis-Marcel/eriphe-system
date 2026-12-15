@@ -65,7 +65,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 		Endpoint:   oauth2.Endpoint{AuthURL: f.srv.URL + "/auth", TokenURL: f.srv.URL + "/token", AuthStyle: oauth2.AuthStyleInParams},
 		RevokeURL:  f.srv.URL + "/revoke",
 		Scopes:     []string{"openid", "email"},
-		AuthParams: map[string]string{"prompt": "consent"},
+		AuthParams: map[string]string{"prompt": "consent", "access_type": "offline"},
 		ForgetAt:   "example.org/apps"}
 	return f
 }
@@ -129,23 +129,6 @@ func TestSignInFlow(t *testing.T) {
 		t.Fatalf("denied: %+v", fl)
 	}
 
-	// The refresh check, then revocation.
-	f.refreshes["gone"] = "invalid_grant"
-	for raw, want := range map[string]int{
-		kept.secretJSON(): refreshWorks,
-		`{"client_id":"app-id","refresh_token":"gone"}`:  refreshRevoked,
-		`{"client_id":"other-app","refresh_token":"rt"}`: refreshBadClient,
-		`{"client_id":"app-id"}`:                         refreshUnreadable,
-		`not json`:                                       refreshUnreadable,
-	} {
-		if got, err := f.checkRefresh(context.Background(), raw); err != nil || got != want {
-			t.Errorf("checkRefresh(%s) = %d %v, want %d", raw, got, err, want)
-		}
-	}
-	f.srv.Close()
-	if _, err := f.checkRefresh(context.Background(), kept.secretJSON()); err == nil {
-		t.Error("an unreachable provider must say nothing is known")
-	}
 }
 
 func (l lentToken) secretJSON() string { raw, _ := json.Marshal(l); return string(raw) }

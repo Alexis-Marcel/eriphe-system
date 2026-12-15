@@ -3042,6 +3042,34 @@ a provider: the provider's data (`signin_providers.go`) says how to refresh and 
 - **Removed.** Removing an account removes its tools first, then its token, revoked at the
   provider. The check also collects the tokens (`connection.*.token`, `google.*.token`) no
   connection and no tool reads.
+- **Tokens lent.** A connection lends short tokens minted from its refresh token, never the
+  refresh token (`connection_tokens.go`): to a server on it (`{"auth": {"connection": "<id>"}}`)
+  and to what else borrows it. One refresh at a time per connection, the check included; a refresh
+  token the provider rotates is written to the vault before the new token is handed out. The token
+  is kept until a minute before it ends. A provider that mints its own (GitHub's app) mints it.
+
+#### Providers the user declares
+
+Any OpenID Connect provider, a company's for instance, is declared as data, no code knowing it
+(`signin_declared.go`, the `sign_in_providers` table): Settings → Tools → Accounts at a provider →
+Add a provider (`/settings/signins/new`). Its spec is a label, an id (`[a-z0-9-]`, not a built-in
+provider's), the issuer (https), the client id, the client secret if the client is not public (kept
+as `signin.<id>.secret` in the vault, never shown again), the redirect registered for the client,
+more scopes (`openid email offline_access` are always asked), and which token it lends: the ID
+token (`id`, for Kubernetes or a service that trusts the provider) or the access token (`access`).
+
+- **Discovery.** Its endpoints are read from the issuer's discovery (go-oidc, which checks the
+  issuer it names), kept an hour, a failure retried after a minute. Test reads it and says whether
+  the provider gives refresh tokens.
+- **Sign-in.** Authorization code with PKCE; a public client sends no secret. With no redirect, the
+  workspace's own `/oauth/callback`, to register at the provider. With one (a loopback address such
+  as a command-line tool's `http://localhost:8000`, or any https address), the provider's page opens
+  aside and the user pastes the address the browser lands on (`POST /settings/connections/{id}/paste`):
+  its state finds the sign-in this browser started, as the callback does. Its connection serves no
+  tool by itself.
+- **Its page** (`/settings/connections/{id}`) lists its accounts, each tested (`/who`: a token
+  minted now, the identity and the groups it names, never the token), reconnected or removed.
+  Removing the provider removes its accounts first.
 
 ## Google Drive (cloud Folders)
 

@@ -152,7 +152,7 @@ func (c *core) keepConnection(provider, identity string, scopes []string, token 
 func (c *core) dropConnection(ctx context.Context, cn connection) {
 	if v := currentVault(); v != nil && cn.Secret != "" {
 		if raw, err := v.get(cn.Secret); err == nil {
-			if p := signInProviders[cn.Provider]; p != nil {
+			if p := signInProviderOf(cn.Provider); p != nil {
 				p.revoke(ctx, raw)
 			}
 		}
@@ -161,6 +161,7 @@ func (c *core) dropConnection(ctx context.Context, cn connection) {
 	c.conns.mu.Lock()
 	c.store.db.Exec(`DELETE FROM connections WHERE id = ?`, cn.ID)
 	c.conns.mu.Unlock()
+	c.connTok.forget(cn.ID)
 }
 
 // specSecrets are the vault secrets a local server's spec reads.
@@ -249,7 +250,7 @@ func (c *core) connectionHold(name string) (why, where string) {
 
 // providerLabel is a provider's name as the user knows it.
 func providerLabel(name string) string {
-	if p := signInProviders[name]; p != nil {
+	if p := signInProviderOf(name); p != nil {
 		return p.Label
 	}
 	if m := mintersLabel[name]; m != "" {
@@ -311,17 +312,15 @@ func (c *core) checkConnection(ctx context.Context, cn connection) (string, erro
 		c.markConnection(cn.ID, why)
 		return why, nil
 	}
-	p := signInProviders[cn.Provider]
-	if p == nil {
+	if signInProviderOf(cn.Provider) == nil {
 		return "", errors.New("no such provider")
 	}
-	why := lapsedNoToken
-	if raw, err := readSecret(vaultPrefix + cn.Secret); err == nil {
-		res, err := p.checkRefresh(ctx, raw)
-		if err != nil {
+	why := ""
+	if _, err := c.signInToken(ctx, cn, true); err != nil {
+		if !errors.Is(err, errTokenRevoked) && !errors.Is(err, errTokenBadClient) && !errors.Is(err, errTokenUnread) {
 			return "", err // out of reach: checked again later
 		}
-		why = map[int]string{refreshWorks: "", refreshRevoked: lapsedRevoked, refreshBadClient: lapsedBadClient, refreshUnreadable: lapsedNoToken}[res]
+		why = err.Error()
 	}
 	c.markConnection(cn.ID, why)
 	return why, nil
@@ -460,23 +459,28 @@ func (c *core) keepMinted(provider, identity string) (connection, error) {
 	return cn, err
 }
 
-// connectionToken is a server's token on a minted connection (the pool's
-// connToken).
+// connectionToken is a token on a connection, for a server on it (the
+// pool's connToken) or an access: minted by its provider, or from its
+// refresh token (connection_tokens.go).
 func (c *core) connectionToken(ctx context.Context, id string, readOnly bool) (string, error) {
 	cn, ok := c.connectionByID(id)
 	if !ok {
-		return "", errors.New("the connection of this tool is gone: connect it again")
+		return "", errors.New("the connection is gone: connect it again")
 	}
-	m := c.minters[cn.Provider]
-	if m == nil {
-		return "", errors.New(providerLabel(cn.Provider) + " does not mint tokens")
+	if m := c.minters[cn.Provider]; m != nil {
+		return m.mint(ctx, cn.Identity, readOnly)
 	}
-	return m.mint(ctx, cn.Identity, readOnly)
+	return c.signInToken(ctx, cn, false)
 }
 
-// connectionRefused forgets a minted token a server refused.
+// connectionRefused forgets a token a server refused.
 func (c *core) connectionRefused(id string, readOnly bool) {
-	if cn, ok := c.connectionByID(id); ok && c.minters[cn.Provider] != nil {
+	cn, ok := c.connectionByID(id)
+	switch {
+	case !ok:
+	case c.minters[cn.Provider] != nil:
 		c.minters[cn.Provider].refused(cn.Identity, readOnly)
+	default:
+		c.connTok.forget(cn.ID)
 	}
 }

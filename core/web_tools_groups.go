@@ -126,7 +126,7 @@ func groupTools(tools []toolView) []toolGroup {
 				switch {
 				case t.Connection != "":
 					name = providerLabel(t.ConnProvider)
-				case signInProviders[t.Provider] != nil: // a mailbox on a password at a provider one signs in at
+				case signInProviderOf(t.Provider) != nil: // a mailbox on a password at a provider one signs in at
 					name = providerLabel(t.Provider)
 				case t.Provider == "other" || t.Provider == "caldav":
 					name = ""
