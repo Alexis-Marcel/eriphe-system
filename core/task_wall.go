@@ -8,7 +8,8 @@ import "slices"
 //
 //   - inside, the default: the graph and what it is lent, no Internet. Its
 //     egress rule is closed: only its model's hosts (agents_kinds.go), and
-//     those of the accesses it is lent. What is on the web, it asks
+//     those of the accesses it is lent, with where their programs are
+//     downloaded from (Access.Downloads). What is on the web, it asks
 //     (web_research, web_research.go).
 //   - web: a research someone asked for: the Internet and the question,
 //     neither the graph nor anything lent.
@@ -61,8 +62,8 @@ func (c *core) taskEgress(t *TaskRow) *deviceEgress {
 	if k, a := c.conf().agentKind(t.Agent); harnessOf(a.Runtime).GuardedAPI == k.API && k.API != "" && len(hosts) == 1 {
 		e.Hosts, e.Model = nil, &deviceEgressModel{Host: hosts[0], API: k.API, KeyEnv: k.Env}
 	}
+	e.Sources = c.taskSources(t)
 	if c.taskWall(t) == wallCode {
-		e.Sources = c.taskSources(t)
 		e.Hosts = append(e.Hosts, tunnelSources...)
 	}
 	return e

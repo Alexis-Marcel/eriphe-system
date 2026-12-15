@@ -40,7 +40,7 @@ current-context: cluster
 
 var accessPresets = []accessPreset{
 	{ID: "kubernetes", Name: "cluster", Access: Access{
-		Use: "A Kubernetes cluster, as the user: kubectl reads its configuration (install kubectl from dl.k8s.io if it is missing).", Hosts: []string{"k8s.example.org:6443"},
+		Use: "A Kubernetes cluster, as the user: kubectl reads its configuration.", Downloads: []string{"dl.k8s.io"},
 		ConfigEnv: "KUBECONFIG", Config: kubeconfig,
 		Classes: []string{
 			// Secrets first, whatever reads them.
@@ -80,8 +80,8 @@ var accessPresets = []accessPreset{
 // cloud-platform scope, its placeholder in the file.
 func init() {
 	accessPresets = append(accessPresets, accessPreset{ID: "google-cloud", Name: "gcloud", Access: Access{
-		Use:   "Google Cloud, as the user: gcloud reads its token from its file (install the Google Cloud CLI if it is missing).",
-		Hosts: []string{"*.googleapis.com"}, ConfigEnv: "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", Config: "{{placeholder}}",
+		Use:   "Google Cloud, as the user: gcloud reads its token from its file.",
+		Hosts: []string{"*.googleapis.com"}, Downloads: []string{"dl.google.com/dl/cloudsdk/"}, ConfigEnv: "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", Config: "{{placeholder}}",
 		Classes: []string{
 			// A secret's value, and who may do what.
 			"* /**/secrets/*/versions/*:access secrets",
@@ -123,8 +123,8 @@ aws_secret_access_key = signed-by-eriphe
 
 func init() {
 	accessPresets = append(accessPresets, accessPreset{ID: "aws", Name: "aws", Access: Access{
-		Use:   "AWS, as the user: the aws command reads its configuration (install the AWS CLI if it is missing; set the region there or with --region).",
-		Hosts: []string{"*.amazonaws.com"}, Sign: signSigV4, ConfigEnv: "AWS_CONFIG_FILE", Config: awsConfig,
+		Use:   "AWS, as the user: the aws command (uvx --from awscli aws) reads its configuration; set the region with --region.",
+		Hosts: []string{"*.amazonaws.com"}, Downloads: []string{"pypi.org", "files.pythonhosted.org"}, Sign: signSigV4, ConfigEnv: "AWS_CONFIG_FILE", Config: awsConfig,
 		Classes: []string{
 			// A secret's value, and who may do what.
 			"* /** X-Amz-Target:secretsmanager.GetSecretValue secrets",
@@ -168,6 +168,7 @@ func accessPresetOf(id string) (accessPreset, bool) {
 	for _, p := range accessPresets {
 		if p.ID == id { // a copy: what fills a form never changes the preset
 			p.Access.Hosts, p.Access.Classes, p.Access.Grid = slices.Clone(p.Access.Hosts), slices.Clone(p.Access.Classes), maps.Clone(p.Access.Grid)
+			p.Access.Downloads = slices.Clone(p.Access.Downloads)
 			return p, true
 		}
 	}

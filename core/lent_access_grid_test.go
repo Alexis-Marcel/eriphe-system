@@ -26,6 +26,7 @@ import (
 // GET into a container as exec, writes in a namespace, the cluster's own.
 func TestKubernetesClasses(t *testing.T) {
 	p, _ := accessPresetOf("kubernetes")
+	p.Access.Hosts = []string{"k8s.example.org:6443"} // the user's to give
 	a := p.Access
 	for _, cs := range []struct{ method, path, cat, place string }{
 		{"GET", "/api", "read", ""},

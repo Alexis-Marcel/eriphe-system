@@ -58,6 +58,8 @@ type accessForm struct {
 	// the host key's fingerprint, to show.
 	Kind, User, HostKey, PublicKey, Fingerprint string
 
+	Downloads string // where its program is downloaded from, one per line
+
 	Edit   bool
 	Tested bool
 	Error  string
@@ -72,7 +74,7 @@ func accessFormOf(name string, a Access) accessForm {
 	f := accessForm{Name: name, Use: a.Use, Hosts: strings.Join(a.Hosts, "\n"), Env: a.Env, Value: a.Value, Header: a.Header,
 		Rules: strings.Join(a.Rules, "\n"), Kind: a.Kind, User: a.User, HostKey: a.HostKey, Edit: true,
 		Connection: a.Connection, CA: a.CA, Config: a.Config, ConfigEnv: a.ConfigEnv, Classes: strings.Join(a.Classes, "\n"),
-		Sign: a.Sign, Role: a.Role}
+		Sign: a.Sign, Role: a.Role, Downloads: strings.Join(a.Downloads, "\n")}
 	if f.Value != gridFree {
 		f.Value = gridApproval
 	}
@@ -141,7 +143,7 @@ func readAccessForm(r *http.Request, name string) accessForm {
 		Kind: r.PostFormValue("kind"), User: strings.TrimSpace(r.PostFormValue("user")), HostKey: strings.TrimSpace(r.PostFormValue("host_key")),
 		Connection: r.PostFormValue("connection"), CA: strings.TrimSpace(r.PostFormValue("ca")), Config: r.PostFormValue("config"),
 		ConfigEnv: strings.TrimSpace(r.PostFormValue("config_env")), Classes: r.PostFormValue("classes"), Places: r.PostFormValue("places"),
-		Sign: r.PostFormValue("sign"), Role: strings.TrimSpace(r.PostFormValue("role"))}
+		Sign: r.PostFormValue("sign"), Role: strings.TrimSpace(r.PostFormValue("role")), Downloads: r.PostFormValue("downloads")}
 	for _, cat := range r.PostForm["grid_category"] {
 		f.Grid = append(f.Grid, accessGridRow{cat, r.PostFormValue("grid-" + cat)})
 	}
@@ -161,7 +163,7 @@ func (f accessForm) access() Access {
 	}
 	a := Access{Use: f.Use, Hosts: lines(f.Hosts), Env: f.Env, Value: f.Value, Header: f.Header, Rules: lines(f.Rules),
 		Connection: f.Connection, CA: f.CA, ConfigEnv: f.ConfigEnv, Classes: textLines(f.Classes), Places: readPlaces(f.Places),
-		Sign: f.Sign, Role: f.Role}
+		Sign: f.Sign, Role: f.Role, Downloads: lines(strings.ToLower(f.Downloads))}
 	if strings.TrimSpace(f.Config) != "" {
 		a.Config = strings.ReplaceAll(f.Config, "\r\n", "\n")
 	}

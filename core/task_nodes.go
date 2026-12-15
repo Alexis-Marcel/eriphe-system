@@ -282,7 +282,7 @@ func (c *core) taskNodesServer(t *TaskRow) *mcp.Server {
 		func(ctx context.Context, in webResearchIn) (map[string]any, error) {
 			return c.webResearch(ctx, w.task, in)
 		})
-	if t.Kind == "worker" && c.taskWall(t) == wallCode {
+	if t.Kind == "worker" && c.downloads(t) {
 		tool(s, "ask_source", askSourceText,
 			func(_ context.Context, in askSourceIn) (map[string]any, error) { return c.askSource(w.task, in) })
 	}

@@ -149,6 +149,7 @@ into Eriphe (Settings → Access).
 | `rules` | if any, the only requests the secret goes on: `GET /v1/*`, `* /exact`. A path that may climb on the service, or is still encoded, is refused, and a method override header dropped: a limit against mistakes, the real one being the token's rights |
 | `connection` | a [connection](#connections)'s id: its token, minted at each use, goes in place of the placeholder; no `secret` then. A token the service refuses (401) is minted again |
 | `ca` | certificates in PEM eriphe-core trusts for its hosts beside the system's (a private cluster's authority); the task trusts its own, as for any access |
+| `downloads` | where its program is downloaded from, for a task that has no Internet (Walls between tasks): a host, or a host and the start of a path (`dl.k8s.io`). Fetches only, never with the secret |
 | `config`, `config_env` | a file the task gets, its path in `config_env` (`KUBECONFIG`): `{{placeholder}}`, `{{host}}` and `{{server}}` (`https://host[:port]`) are put in. The secret is never in it |
 | `classes`, `grid`, `places` | a grid for the access (below); not with `rules` |
 | `sign`, `role` | `sigv4`: its requests are signed again (below); `role`, with a connection, the role its identity takes |
@@ -1552,7 +1553,7 @@ model:
 
 | Side | Which | Has | Has not |
 |---|---|---|---|
-| inside | any worker, the default | its node, the graph, what it is lent | the Internet |
+| inside | any worker, the default | its node, the graph, what it is lent | the Internet, but where the programs of its accesses are downloaded from |
 | web | a research a task asked for | the Internet, the question | a node, the graph, tools, folders, skills |
 | code | a task lent a repository | its repository, the graph, what it is lent, downloads from known sources | the rest of the Internet |
 
@@ -1563,6 +1564,8 @@ model:
   `WebSearch`, which may run at the provider, are refused by the policy; Codex's search is turned off
   by the device. Catalog tools are as the grid says: they run elsewhere. An agent whose provider's
   hosts are not known (an ACP agent's own) keeps the Internet, as a task with no node does.
+  An access may say where its program is downloaded from (`downloads`): the task lent it fetches from
+  there, and nothing else, and `ask_source` asks for another host.
 - **Code** is closed too, and downloads from known sources (`code_sources.go`): registries, GitHub's
   files, Debian's mirrors. Fetches only (device/README.md). Java's repositories are reached unread:
   Java would refuse the relay's certificate, and nothing is published there. Another host is asked with

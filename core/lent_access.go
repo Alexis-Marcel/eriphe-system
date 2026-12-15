@@ -96,6 +96,10 @@ type Access struct {
 	// (a command-line tool's): {{placeholder}}, {{host}} and {{server}} are put in.
 	Config    string `json:"config,omitempty"`
 	ConfigEnv string `json:"config_env,omitempty"`
+	// Downloads are where its program comes from, for a task that has no
+	// Internet (task_wall.go): a host, or a host and the start of a path.
+	// Fetches only, and never with the secret.
+	Downloads []string `json:"downloads,omitempty"`
 	// Classes, Grid and Places sort its requests in categories, each with
 	// its value (lent_access_grid.go).
 	Classes []string                     `json:"classes,omitempty"`
@@ -245,6 +249,15 @@ func (a Access) check(name string) error {
 		if ip, err := netip.ParseAddr(host); err == nil && !accessAddr(ip) {
 			return accessRefusal("lent.err.private", host, name, "%s is not on the public Internet: eriphe-core only goes to public addresses", host)
 		}
+	}
+	for _, d := range a.Downloads {
+		host, _, _ := strings.Cut(d, "/")
+		if !accessHostName.MatchString(host) || !strings.Contains(host, ".") || strings.Contains(d, "..") || strings.ContainsAny(d, " \t") {
+			return accessRefusal("lent.err.download", d, name, "%q is not a host its program is downloaded from", d)
+		}
+	}
+	if a.Env == "" && a.Config == "" {
+		return accessRefusal("lent.err.noenv", "", name, "it needs a variable, or a configuration file")
 	}
 	if err := checkAccessEnv(a.Env); err != nil && (a.Env != "" || a.Config == "") { // with a file, its variable may be all
 		return accessRefusal("lent.err.env", a.Env, name, "%w", err)
@@ -723,6 +736,9 @@ func (c *core) accessInstructions(list []ResourceRef) string {
 		}
 		if a.Config != "" {
 			fmt.Fprintf(&b, "; its configuration file is ready, at $%s: use it as it is", a.ConfigEnv)
+		}
+		if len(a.Downloads) > 0 {
+			fmt.Fprintf(&b, "; if its program is missing, download it from %s: open to you, for fetches only", strings.Join(a.Downloads, ", "))
 		}
 		if a.Use != "" {
 			fmt.Fprintf(&b, " (%s)", oneLine(truncate(a.Use, 200)))
