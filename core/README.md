@@ -4101,6 +4101,11 @@ token in `X-CSRF-Token`:
 
 **The app** (`web/espace/src`):
 
+- `flux/`: the other display (`Flux.tsx`), chosen in the settings of the corner: the subject in
+  front, brought from the attention queue (`model.ts`: the order, what may speak while the user
+  reads, what is around a subject), Eriphe's line over the bar, the overview when nothing is in
+  front or on request, and beside the subject what it belongs to, holds and links (`Near.tsx`). On a
+  phone the workspace is the list in both displays.
 - `data/`: the requests (`api.ts`), the stream (`stream.ts`: one per page) and the store (`store.ts`, Zustand): the graph as streamed, what is
   open, the theme and the graph's settings, each event a pure step tested on its own. `keep.ts` sends what
   is open, the theme and the graph's settings back to eriphe-core a moment after they change. `presence.ts` says the

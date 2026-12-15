@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { useStore } from "zustand";
-import type { GraphNode, Moved, Note, OrbClosed, OrbFeed, OrbWords, Theme, View, Waiting } from "./api";
+import type { GraphNode, Mode, Moved, Note, OrbClosed, OrbFeed, OrbWords, Theme, View, Waiting } from "./api";
 import { DEFAULT_FORCES, forcesFrom, type Forces } from "../graph/layout";
 
 // The workspace's state: the graph as eriphe-core streams it (stream.ts),
@@ -38,6 +38,7 @@ export type State = {
   closed: OrbClosed; // what the user closed of the orb's
   forces: Forces; // the graph's forces (graph/layout.ts): the defaults and what the user changed
   centring: boolean; // the open node becomes the graph's centre
+  mode: Mode; // the display: the graph, or Flux (flux/Flux.tsx)
   files: boolean; // the graph shows the nodes that carry a file (graph/files.ts)
 };
 
@@ -59,6 +60,7 @@ export const empty = (): State => ({
   closed: { answer: 0, seen: 0, failed: 0 },
   forces: { ...DEFAULT_FORCES },
   centring: true,
+  mode: "graph",
   files: false,
 });
 
@@ -114,6 +116,11 @@ export function setGraphCentring(s: State, on: boolean): State {
 // setGraphFiles says whether the graph shows the nodes that carry a file.
 export function setGraphFiles(s: State, on: boolean): State {
   return on === s.files ? s : { ...s, files: on };
+}
+
+// setMode changes the display: what is open stays open.
+export function setMode(s: State, mode: Mode): State {
+  return mode === s.mode ? s : { ...s, mode };
 }
 
 export function setTheme(s: State, theme: Theme): State {

@@ -18,7 +18,8 @@ import type { Lang } from "../i18n";
 //   or a page's ask: link, which only asks), .../task (a task ticked, its
 //   line written on the last version), .../open (an item read in full), .../archive and
 //   .../reopen, PUT /api/espace/view (the pages open, the display settings:
-//   the theme, the graph's forces);
+//   the theme, the graph's forces), PUT /api/espace/mode (the display) and
+//   POST .../attention (what Flux brought: seen, or later);
 // - POST /presence: whether this tab is in front of the user (presence.ts).
 // No control of the page keeps a rule or a preference about what Eriphe
 // does: the user says it to Eriphe, who remembers it. Only how the page
@@ -35,7 +36,12 @@ export type Theme = "" | "light" | "dark";
 export type OrbClosed = { answer: number; seen: number; failed: number };
 export type View = { open: string[]; talk?: string; shown?: number; theme?: Theme; orb?: OrbClosed; forces?: Record<string, number>; centring?: boolean; fileNodes?: boolean };
 
+// The workspace's display (espace_mode.go): the graph, or Flux, one subject
+// at a time (flux/Flux.tsx).
+export type Mode = "graph" | "flux";
+
 export type Boot = {
+  mode?: Mode; // the graph when absent
   lang: Lang;
   name: string;
   csrf: string;
@@ -169,7 +175,8 @@ export type FileKind = "pdf" | "image" | "video" | "audio" | "text";
 
 // Attention is a node's heaviest item in the attention queue: 1 a
 // background thing to 5 what interrupts; act when a card waits for a yes.
-export type Attention = { weight: number; why: string; act?: boolean };
+// at: since when; later: when the user put it off (Flux, flux/model.ts).
+export type Attention = { weight: number; why: string; act?: boolean; at?: string; later?: string };
 
 // Glance is a node's glance as eriphe-core reads it (graphGlance,
 // node_glance.go): its label (the author's words), its last value, the reference and the
@@ -405,6 +412,17 @@ export async function archives(): Promise<ArchivedNode[]> {
 // putView keeps what is open; keepalive, as the page leaves.
 export async function putView(v: View, keepalive = false): Promise<boolean> {
   return (await sendJSON("PUT", "/api/espace/view", v, keepalive)).status === 204;
+}
+
+// putMode changes the workspace's display.
+export async function putMode(mode: Mode): Promise<boolean> {
+  return (await sendJSON("PUT", "/api/espace/mode", { mode })).status === 204;
+}
+
+// attend says the user is done with what a node brought them (seen), or
+// wants it after the rest (later).
+export async function attend(id: string, how: "seen" | "later"): Promise<boolean> {
+  return (await sendJSON("POST", `${nodePath(id)}/attention`, { do: how })).status === 204;
 }
 
 // A message of the user's that waits for Eriphe (waitingLine,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { attend } from "../data/api";
 import { closePage, depthOf, openPage, step, store, talkTo, useGraph } from "../data/store";
 import { useWords } from "../i18n";
 import { Page } from "../page/Page";
@@ -44,10 +45,16 @@ export function List({ live }: { live: boolean }) {
   useEffect(() => {
     if (shown && shown !== talk) step(store, talkTo, shown);
   }, [shown, talk]);
+  // In Flux a node waits until it is answered or said seen: on a phone,
+  // closing its page says it seen.
+  const close = (id: string) => {
+    if (store.getState().mode === "flux" && nodes[id]?.attention) void attend(id, "seen").catch(() => false);
+    step(store, closePage, id);
+  };
   if (shown && nodes[shown]) {
     return (
       <div className="ls-page">
-        <Page id={shown} live={live} talking={false} onTalk={() => undefined} onClose={() => step(store, closePage, shown)} onOpen={(p) => step(store, openPage, p, false)} />
+        <Page id={shown} live={live} talking={false} onTalk={() => undefined} onClose={() => close(shown)} onOpen={(p) => step(store, openPage, p, false)} />
       </div>
     );
   }

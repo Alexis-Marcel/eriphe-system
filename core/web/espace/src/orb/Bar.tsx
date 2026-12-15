@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type ReactNode } from "react";
 import * as api from "../data/api";
 import { lastSeq, setSent, step, store, useGraph } from "../data/store";
 import { titleOf } from "../graph/model";
@@ -45,7 +45,9 @@ export function waitingShown(x: api.OrbFeed | null, gone: ReadonlySet<number>): 
   return { shown, more: all.length - shown.length };
 }
 
-export function Bar({ boot, narrow }: { boot: api.Boot; narrow: boolean }) {
+// In Flux (flux/Flux.tsx) the orb is in Eriphe's line above the field (line),
+// and the field's end says how many subjects wait (count).
+export function Bar({ boot, narrow, line, count }: { boot: api.Boot; narrow: boolean; line?: ReactNode; count?: ReactNode }) {
   const { t } = useWords();
   const talk = useGraph((s) => s.talk);
   const node = useGraph((s) => (s.talk ? s.nodes[s.talk] : undefined));
@@ -212,8 +214,9 @@ export function Bar({ boot, narrow }: { boot: api.Boot; narrow: boolean }) {
             ))}
           </ol>
         )}
-        {(narrow || crowded) && <Line mini={narrow} />}
+        {!line && (narrow || crowded) && <Line mini={narrow} />}
       </div>
+      {line}
       {!boot.live && <p className="cs-note">{t("espace.sent.sample")}</p>}
       {boot.setup === "noai" && (
         <p className="cs-note" role="status">
@@ -291,7 +294,7 @@ export function Bar({ boot, narrow }: { boot: api.Boot; narrow: boolean }) {
           </button>
         )}
         {/* The orb's resting place: on the phone the orb stays in it. */}
-        <span className="cs-dock">{narrow && <span className={`orb docked${show.mode === "work" ? " working" : ""}`} aria-hidden="true" />}</span>
+        {count ?? <span className="cs-dock">{narrow && <span className={`orb docked${show.mode === "work" ? " working" : ""}`} aria-hidden="true" />}</span>}
       </form>
     </div>
   );
