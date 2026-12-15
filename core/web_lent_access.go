@@ -46,6 +46,14 @@ func (w *web) accessRows() []accessRow {
 type accessForm struct {
 	Name, Use, Hosts, Env, Value, Header, Rules string
 
+	// Where its token comes from, its authority, its file, its classes and
+	// their values (lent_access_grid.go), its places a line each:
+	// "staging change=free exec=free".
+	Connection, CA, Config, ConfigEnv, Classes, Places string
+	Grid                                               []accessGridRow
+	Connections                                        []connection // to choose from
+	Presets                                            []accessPreset
+
 	// An SSH access: its account and host key as typed; its public key and
 	// the host key's fingerprint, to show.
 	Kind, User, HostKey, PublicKey, Fingerprint string
@@ -57,11 +65,59 @@ type accessForm struct {
 
 func (f accessForm) SSH() bool { return f.Kind == accessSSH }
 
+// accessGridRow is a category of an access and its value.
+type accessGridRow struct{ Category, Value string }
+
 func accessFormOf(name string, a Access) accessForm {
-	f := accessForm{Name: name, Use: a.Use, Hosts: strings.Join(a.Hosts, "\n"), Env: a.Env, Value: a.value(), Header: a.Header,
-		Rules: strings.Join(a.Rules, "\n"), Kind: a.Kind, User: a.User, HostKey: a.HostKey, Edit: true}
+	f := accessForm{Name: name, Use: a.Use, Hosts: strings.Join(a.Hosts, "\n"), Env: a.Env, Value: a.Value, Header: a.Header,
+		Rules: strings.Join(a.Rules, "\n"), Kind: a.Kind, User: a.User, HostKey: a.HostKey, Edit: true,
+		Connection: a.Connection, CA: a.CA, Config: a.Config, ConfigEnv: a.ConfigEnv, Classes: strings.Join(a.Classes, "\n")}
+	if f.Value != gridFree {
+		f.Value = gridApproval
+	}
+	f.Grid, f.Places = gridRows(a), placeLines(a.Places)
 	f.showSSH(a)
 	return f
+}
+
+// gridRows are the categories its classes name, each with its value.
+func gridRows(a Access) []accessGridRow {
+	var out []accessGridRow
+	for _, cat := range a.categories() {
+		out = append(out, accessGridRow{cat, a.valueOf(cat, "")})
+	}
+	return out
+}
+
+func placeLines(places map[string]map[string]string) string {
+	var out []string
+	for _, p := range slices.Sorted(maps.Keys(places)) {
+		line := p
+		for _, cat := range slices.Sorted(maps.Keys(places[p])) {
+			line += " " + cat + "=" + places[p][cat]
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}
+
+// readPlaces reads the places' lines; a line that is not one is kept as a
+// place of that name, for the check to refuse.
+func readPlaces(text string) map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for _, line := range textLines(text) {
+		f := strings.Fields(line)
+		g := map[string]string{}
+		for _, kv := range f[1:] {
+			k, v, _ := strings.Cut(kv, "=")
+			g[k] = v
+		}
+		out[f[0]] = g
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // showSSH fills what the page of an SSH access shows of it.
@@ -81,7 +137,12 @@ func readAccessForm(r *http.Request, name string) accessForm {
 	f := accessForm{Name: strings.TrimSpace(r.PostFormValue("name")), Use: strings.TrimSpace(r.PostFormValue("use")),
 		Hosts: r.PostFormValue("hosts"), Env: strings.TrimSpace(r.PostFormValue("env")), Value: r.PostFormValue("value"),
 		Header: strings.TrimSpace(r.PostFormValue("header")), Rules: r.PostFormValue("rules"),
-		Kind: r.PostFormValue("kind"), User: strings.TrimSpace(r.PostFormValue("user")), HostKey: strings.TrimSpace(r.PostFormValue("host_key"))}
+		Kind: r.PostFormValue("kind"), User: strings.TrimSpace(r.PostFormValue("user")), HostKey: strings.TrimSpace(r.PostFormValue("host_key")),
+		Connection: r.PostFormValue("connection"), CA: strings.TrimSpace(r.PostFormValue("ca")), Config: r.PostFormValue("config"),
+		ConfigEnv: strings.TrimSpace(r.PostFormValue("config_env")), Classes: r.PostFormValue("classes"), Places: r.PostFormValue("places")}
+	for _, cat := range r.PostForm["grid_category"] {
+		f.Grid = append(f.Grid, accessGridRow{cat, r.PostFormValue("grid-" + cat)})
+	}
 	if name != "" {
 		f.Name, f.Edit = name, true
 	}
@@ -96,7 +157,28 @@ func (f accessForm) access() Access {
 		}
 		return Access{Kind: accessSSH, Use: f.Use, Hosts: lines(f.Hosts), Value: f.Value, User: f.User, HostKey: key}
 	}
-	return Access{Use: f.Use, Hosts: lines(f.Hosts), Env: f.Env, Value: f.Value, Header: f.Header, Rules: lines(f.Rules)}
+	a := Access{Use: f.Use, Hosts: lines(f.Hosts), Env: f.Env, Value: f.Value, Header: f.Header, Rules: lines(f.Rules),
+		Connection: f.Connection, CA: f.CA, ConfigEnv: f.ConfigEnv, Classes: textLines(f.Classes), Places: readPlaces(f.Places)}
+	if strings.TrimSpace(f.Config) != "" {
+		a.Config = strings.ReplaceAll(f.Config, "\r\n", "\n")
+	}
+	if a.graded() {
+		a.Grid = map[string]string{}
+		for _, row := range f.Grid {
+			a.Grid[row.Category] = row.Value
+		}
+		for _, cat := range a.categories() { // a category new in the classes starts at On approval
+			if _, ok := a.Grid[cat]; !ok {
+				a.Grid[cat] = gridApproval
+			}
+		}
+		for cat := range a.Grid {
+			if !slices.Contains(a.categories(), cat) {
+				delete(a.Grid, cat)
+			}
+		}
+	}
+	return a
 }
 
 func (w *web) handleNewAccess(rw http.ResponseWriter, r *http.Request, s *session) {
@@ -104,7 +186,13 @@ func (w *web) handleNewAccess(rw http.ResponseWriter, r *http.Request, s *sessio
 	if r.URL.Query().Get("kind") == accessSSH {
 		kind, title = accessSSH, "lent.addssh"
 	}
-	w.render(rw, r, s, "settings", "", page{Title: title, Nav: "settings", Tab: "tools", View: "lent-access", Data: accessForm{Value: gridApproval, Kind: kind}})
+	f := accessForm{Value: gridApproval, Kind: kind, Presets: accessPresets}
+	if p, ok := accessPresetOf(r.URL.Query().Get("preset")); ok && kind == "" {
+		f = accessFormOf(p.Name, p.Access)
+		f.Edit, f.Presets = false, accessPresets
+	}
+	f.Connections = w.c.connections()
+	w.render(rw, r, s, "settings", "", page{Title: title, Nav: "settings", Tab: "tools", View: "lent-access", Data: f})
 }
 
 func (w *web) handleEditAccess(rw http.ResponseWriter, r *http.Request, s *session) {
@@ -115,6 +203,7 @@ func (w *web) handleEditAccess(rw http.ResponseWriter, r *http.Request, s *sessi
 		return
 	}
 	f := accessFormOf(name, a)
+	f.Connections = w.c.connections()
 	f.Tested = r.URL.Query().Get("tested") != ""
 	w.render(rw, r, s, "settings", "", page{Title: "lent.title", Nav: "settings", Tab: "tools", View: "lent-access", Data: f})
 }
@@ -127,6 +216,7 @@ func (w *web) handleSaveAccess(rw http.ResponseWriter, r *http.Request, s *sessi
 	}
 	if err := w.c.putAccess(mode, f.Name, f.access(), strings.TrimSpace(r.PostFormValue("secret"))); err != nil {
 		f.Error = w.formError(r, err)
+		f.Connections = w.c.connections()
 		w.render(rw, r, s, "settings", "lent-access-form-frag", page{Data: f})
 		return
 	}
@@ -185,4 +275,16 @@ func (w *web) handleWebValue(rw http.ResponseWriter, r *http.Request, s *session
 	}
 	log.Printf("web: the web is %s", r.PostFormValue("value"))
 	w.handleTools(rw, r, s)
+}
+
+// textLines are a textarea's lines, as typed: a comma is part of a line (a
+// class's methods).
+func textLines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(strings.ReplaceAll(s, "\r", ""), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }

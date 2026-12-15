@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"html"
 	"io"
@@ -27,6 +28,7 @@ type fakeService struct {
 	mu   sync.Mutex
 	got  []*http.Request
 	body string
+	cert *x509.Certificate // its authority's, as the test server's own
 }
 
 func (f *fakeService) last(t *testing.T) *http.Request {
@@ -54,10 +56,23 @@ func startService(t *testing.T) *fakeService {
 		f.got = append(f.got, r.Clone(context.Background()))
 		f.body = string(body)
 		f.mu.Unlock()
+		if r.Header.Get("Upgrade") != "" { // an exec: what comes is echoed
+			w.Header().Set("Connection", "Upgrade")
+			w.Header().Set("Upgrade", r.Header.Get("Upgrade"))
+			w.WriteHeader(http.StatusSwitchingProtocols)
+			conn, buf, err := http.NewResponseController(w).Hijack()
+			if err == nil {
+				defer conn.Close()
+				line, _ := buf.ReadString('\n')
+				io.WriteString(conn, line)
+			}
+			return
+		}
 		// A service that reflects what it was sent, in a header.
 		w.Header().Set("X-Echo", r.Header.Get("Authorization"))
 		io.WriteString(w, "ok")
 	}))
+	f.cert = srv.Certificate()
 	t.Cleanup(srv.Close)
 	old := accessTransport
 	accessTransport = &http.Transport{
@@ -66,7 +81,13 @@ func startService(t *testing.T) *fakeService {
 			return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
 		},
 	}
-	t.Cleanup(func() { accessTransport = old })
+	forgetTransports := func() {
+		accessTransports.Lock()
+		accessTransports.m = map[string]http.RoundTripper{}
+		accessTransports.Unlock()
+	}
+	forgetTransports() // those of another test's service
+	t.Cleanup(func() { accessTransport = old; forgetTransports() })
 	return f
 }
 

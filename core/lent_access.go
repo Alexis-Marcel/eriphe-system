@@ -85,6 +85,22 @@ type Access struct {
 	// machine's, "ssh-ed25519 AAAA...", recorded by the test connection.
 	User    string `json:"user,omitempty"`
 	HostKey string `json:"host_key,omitempty"`
+
+	// Connection, when set, is the connection whose token goes in place of
+	// the placeholder, minted at each use (connection_tokens.go): no Secret.
+	Connection string `json:"connection,omitempty"`
+	// CA are certificates in PEM eriphe-core trusts for its hosts, beside
+	// the system's: a private cluster's own authority.
+	CA string `json:"ca,omitempty"`
+	// Config is a file the task gets, its path in the variable ConfigEnv
+	// (a command-line tool's): {{placeholder}}, {{host}} and {{server}} are put in.
+	Config    string `json:"config,omitempty"`
+	ConfigEnv string `json:"config_env,omitempty"`
+	// Classes, Grid and Places sort its requests in categories, each with
+	// its value (lent_access_grid.go).
+	Classes []string                     `json:"classes,omitempty"`
+	Grid    map[string]string            `json:"grid,omitempty"`
+	Places  map[string]map[string]string `json:"places,omitempty"`
 }
 
 var (
@@ -120,7 +136,7 @@ func accessHeldBack(header string) bool {
 }
 
 func (a Access) value() string {
-	if a.Value == gridFree {
+	if a.Value == gridFree || a.graded() { // a grid decides each request
 		return gridFree
 	}
 	return gridApproval
@@ -180,8 +196,19 @@ func (a Access) check(name string) error {
 	if a.Kind != "" && a.Kind != accessHTTP {
 		return fmt.Errorf("access %s: unknown kind %q", name, a.Kind)
 	}
-	if a.Secret == "" {
+	if a.Secret == "" && a.Connection == "" {
 		return accessRefusal("lent.err.secret", "", name, "it needs a secret")
+	}
+	if err := checkCA(a.CA); err != nil {
+		return accessRefusal("lent.err.ca", "", name, "%w", err)
+	}
+	if a.Config != "" || a.ConfigEnv != "" {
+		if err := checkAccessEnv(a.ConfigEnv); err != nil || a.ConfigEnv == a.Env || a.Config == "" || len(a.Config) > 64<<10 {
+			return accessRefusal("lent.err.config", a.ConfigEnv, name, "its file needs a variable of its own, and at most 64 KiB")
+		}
+	}
+	if err := a.checkGrid(name); err != nil {
+		return err
 	}
 	if len(a.Hosts) == 0 {
 		return accessRefusal("lent.err.nohost", "", name, "it needs at least one host")
@@ -196,7 +223,7 @@ func (a Access) check(name string) error {
 			return accessRefusal("lent.err.private", host, name, "%s is not on the public Internet: eriphe-core only goes to public addresses", host)
 		}
 	}
-	if err := checkAccessEnv(a.Env); err != nil {
+	if err := checkAccessEnv(a.Env); err != nil && (a.Env != "" || a.Config == "") { // with a file, its variable may be all
 		return accessRefusal("lent.err.env", a.Env, name, "%w", err)
 	}
 	if a.Value != "" && a.Value != gridFree && a.Value != gridApproval {
@@ -420,9 +447,18 @@ func (c *core) taskAccessHandler() http.Handler {
 				return
 			}
 		}
-		scrub, err := c.injectAccess(t, names, target, r, uri)
+		scrub, used, err := c.injectAccess(t, names, target, r, uri)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
+		var cas []string
+		for _, name := range names {
+			cas = append(cas, c.conf().Accesses[name].CA)
+		}
+		transport, err := transportFor(cas)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
 		proxy := &httputil.ReverseProxy{
@@ -431,6 +467,11 @@ func (c *core) taskAccessHandler() http.Handler {
 				pr.Out.Host = strings.TrimSuffix(target, ":443")
 			},
 			ModifyResponse: func(res *http.Response) error {
+				if res.StatusCode == http.StatusUnauthorized {
+					for _, id := range used { // a token the service refused is not lent again
+						c.connectionRefused(id, false)
+					}
+				}
 				for k, vs := range res.Header {
 					for i := range vs {
 						res.Header[k][i] = gitScrub.Replace(scrub.Replace(vs[i]))
@@ -439,7 +480,7 @@ func (c *core) taskAccessHandler() http.Handler {
 				return nil
 			},
 			FlushInterval: -1,
-			Transport:     accessTransport,
+			Transport:     transport,
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 				if r.Context().Err() == nil {
 					log.Printf("access: task %s: %s: %v", t.ID, target, err)
@@ -455,12 +496,14 @@ func (c *core) taskAccessHandler() http.Handler {
 // placeholder of in its header, or says why not. A request carrying none
 // asks for no secret and goes as it is if it only fetches. What it answers takes the secrets
 // out of the response's headers.
-func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.Request, uri *url.URL) (*strings.Replacer, error) {
-	var pairs []string
+func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.Request, uri *url.URL) (*strings.Replacer, []string, error) {
+	var pairs, used []string
+	graded := false
 	conf := c.conf()
 	host := strings.TrimSuffix(target, ":443")
 	for _, name := range names {
 		a := conf.Accesses[name]
+		graded = graded || a.graded()
 		placeholder := accessPlaceholder(t.ID, name)
 		header := a.header()
 		value := r.Header.Get(header)
@@ -475,15 +518,25 @@ func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.R
 			return why
 		}
 		if err := c.accessUsable(t, name); err != nil {
-			return nil, deny(err)
+			return nil, nil, deny(err)
 		}
-		if !a.allows(r.Method, uri.Path) {
-			return nil, deny(fmt.Errorf("the access %s does not allow %s %s", name, r.Method, uri.Path))
+		if a.graded() {
+			if err := c.gradedNeed(t, name, a, r, uri.Path); err != nil {
+				return nil, nil, deny(err)
+			}
+		} else if !a.allows(r.Method, uri.Path) {
+			return nil, nil, deny(fmt.Errorf("the access %s does not allow %s %s", name, r.Method, uri.Path))
 		}
-		secret, err := readSecret(a.Secret)
+		secret, err := c.accessSecret(r.Context(), a)
 		if err != nil {
 			log.Printf("access: %s: %v", name, err)
-			return nil, deny(fmt.Errorf("the secret of the access %s cannot be read", name))
+			if a.Connection != "" {
+				return nil, nil, deny(fmt.Errorf("the access %s has no token: %v", name, err))
+			}
+			return nil, nil, deny(fmt.Errorf("the secret of the access %s cannot be read", name))
+		}
+		if a.Connection != "" {
+			used = append(used, a.Connection)
 		}
 		swapped, _ := swapPlaceholder(value, placeholder, secret)
 		r.Header.Set(header, swapped)
@@ -500,10 +553,13 @@ func (c *core) injectAccess(t *TaskRow, names []string, target string, r *http.R
 		}
 		c.store.logAccess(t.ID, accessLogTool, host, name, r.Method, decideAllow, byPolicy, "", truncate(oneLine(uri.Path), 200))
 	}
-	if why := notFetching(r, uri.Path); len(pairs) == 0 && why != "" && !gitLent(t, target) { // GitHub's was decided (gitRequest, ghRequest)
-		return nil, errors.New(why)
+	if graded && len(pairs) == 0 && !gitLent(t, target) {
+		return nil, nil, errCredential // whatever it does: lent_access_grid.go
 	}
-	return strings.NewReplacer(pairs...), nil
+	if why := notFetching(r, uri.Path); len(pairs) == 0 && why != "" && !gitLent(t, target) { // GitHub's was decided (gitRequest, ghRequest)
+		return nil, nil, errors.New(why)
+	}
+	return strings.NewReplacer(pairs...), used, nil
 }
 
 // lentAccesses are a task's accesses as its device gets them: no secret.
@@ -522,7 +578,9 @@ func (c *core) lentAccesses(taskID string, list []ResourceRef) []deviceAccess {
 			}
 			out = append(out, deviceAccess{Name: e.Ref, SSH: &deviceSSH{Target: a.sshTarget(), User: a.User, HostKey: a.HostKey, PublicKey: public}})
 		default:
-			out = append(out, deviceAccess{Name: e.Ref, Hosts: a.targets(), Env: a.Env, Placeholder: accessPlaceholder(taskID, e.Ref)})
+			placeholder := accessPlaceholder(taskID, e.Ref)
+			out = append(out, deviceAccess{Name: e.Ref, Hosts: a.targets(), Env: a.Env, Placeholder: placeholder,
+				Config: accessConfig(a, placeholder), ConfigEnv: a.ConfigEnv})
 		}
 	}
 	return out
@@ -536,8 +594,11 @@ func (c *core) checkAgentEnv(list []ResourceRef, agentEnv map[string]string) err
 		if e.Kind != resAccess {
 			continue
 		}
-		if env := c.conf().Accesses[e.Ref].Env; env != "" && agentEnv[env] != "" {
-			return fmt.Errorf("access %s uses the variable %s, which holds this task's agent's own key: rename it, or use another agent", e.Ref, env)
+		a := c.conf().Accesses[e.Ref]
+		for _, env := range []string{a.Env, a.ConfigEnv} {
+			if env != "" && agentEnv[env] != "" {
+				return fmt.Errorf("access %s uses the variable %s, which holds this task's agent's own key: rename it, or use another agent", e.Ref, env)
+			}
 		}
 	}
 	return nil
@@ -562,11 +623,15 @@ func (c *core) checkLentAccesses(list []ResourceRef) error {
 			}
 			continue
 		}
-		env := a.Env
-		if other, ok := byEnv[env]; ok && other != e.Ref {
-			return fmt.Errorf("accesses %s and %s both use the variable %s: lend one per task", other, e.Ref, env)
+		for _, env := range []string{a.Env, a.ConfigEnv} {
+			if env == "" {
+				continue
+			}
+			if other, ok := byEnv[env]; ok && other != e.Ref {
+				return fmt.Errorf("accesses %s and %s both use the variable %s: lend one per task", other, e.Ref, env)
+			}
+			byEnv[env] = e.Ref
 		}
-		byEnv[env] = e.Ref
 	}
 	return nil
 }
@@ -594,9 +659,22 @@ func (c *core) accessInstructions(list []ResourceRef) string {
 			}
 			continue
 		}
-		fmt.Fprintf(&b, "\n- %s: $%s, for %s", e.Ref, a.Env, strings.Join(a.Hosts, ", "))
+		fmt.Fprintf(&b, "\n- %s", e.Ref)
+		if a.Env != "" {
+			fmt.Fprintf(&b, ": $%s", a.Env)
+		}
+		fmt.Fprintf(&b, ", for %s", strings.Join(a.Hosts, ", "))
 		if a.header() != accessDefaultHeader {
 			fmt.Fprintf(&b, " (in the header %s)", a.header())
+		}
+		if a.Config != "" {
+			fmt.Fprintf(&b, "; its configuration file is ready, at $%s: use it as it is", a.ConfigEnv)
+		}
+		if a.Use != "" {
+			fmt.Fprintf(&b, " (%s)", oneLine(truncate(a.Use, 200)))
+		}
+		if a.graded() {
+			b.WriteString("; " + a.gridWords())
 		}
 		if e.Hold {
 			b.WriteString(" (held back until the user releases it)")
@@ -670,6 +748,11 @@ func (c *core) putAccess(mode, name string, a Access, secret string) error {
 		ref := entrySecret(kindAccess, name, "secret")
 		a.Secret = vaultPrefix + ref
 		writes[ref] = key
+	case a.Connection != "":
+		if _, ok := c.connectionByID(a.Connection); !ok {
+			return accessRefusal("lent.err.connection", "", name, "its connection is gone")
+		}
+		a.Secret = "" // its token is minted
 	case secret != "":
 		ref := entrySecret(kindAccess, name, "secret")
 		a.Secret = vaultPrefix + ref

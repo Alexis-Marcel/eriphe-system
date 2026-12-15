@@ -50,7 +50,14 @@ type TaskAccess struct {
 	Env         string   `json:"env"`   // the variable holding the placeholder
 	Placeholder string   `json:"placeholder"`
 	SSH         *TaskSSH `json:"ssh,omitempty"` // an SSH access: no hosts, no placeholder (egress_ssh.go)
+	// Config is a file the task gets (a kubeconfig), its placeholder in it,
+	// at the path the variable ConfigEnv holds.
+	Config    string `json:"config,omitempty"`
+	ConfigEnv string `json:"config_env,omitempty"`
 }
+
+// accessConfigFile is the run file of an access's file.
+func accessConfigFile(name string) string { return "access-" + name + ".conf" }
 
 const (
 	// accessCAFile is the run file holding the task's authority's certificate.
@@ -90,6 +97,9 @@ func accessEnv(t *Task) map[string]string {
 	for _, a := range t.Spec.Accesses {
 		if a.Env != "" {
 			env[a.Env] = a.Placeholder
+		}
+		if a.Config != "" && a.ConfigEnv != "" {
+			env[a.ConfigEnv] = runPath(accessConfigFile(a.Name))
 		}
 	}
 	return env
@@ -197,6 +207,11 @@ func withAccessCA(t *Task, files map[string][]byte) (map[string][]byte, error) {
 		files = map[string][]byte{}
 	}
 	files[accessCAFile] = ca.pem
+	for _, a := range t.Spec.Accesses {
+		if a.Config != "" && a.ConfigEnv != "" {
+			files[accessConfigFile(a.Name)] = []byte(a.Config)
+		}
+	}
 	return files, nil
 }
 

@@ -797,17 +797,49 @@
     <label class="field"><span>{{t "lent.env"}}</span>
       <input type="text" name="env" value="{{.Env}}" class="mono" spellcheck="false" autocapitalize="characters" placeholder="NPM_TOKEN" aria-describedby="lent-env-h">
       <small id="lent-env-h">{{t "lent.envhint"}}</small></label>
+    <label class="field"><span>{{t "lent.connection"}}</span>
+      <select name="connection" aria-describedby="lent-conn-h">
+        <option value="">{{t "lent.connection.none"}}</option>
+        {{range .Connections}}<option value="{{.ID}}"{{if eq .ID $.Connection}} selected{{end}}>{{.Label}} · {{.Identity}}</option>{{end}}
+      </select>
+      <small id="lent-conn-h">{{t "lent.connectionhint"}}</small></label>
     {{template "secret-field" dict "Name" "secret" "Label" (t "lent.secret") "Hint" (t "lent.secrethint") "IsSet" .Edit "Keep" .Error}}
   </div>
+  {{if .Grid}}<fieldset class="choices" id="lent-grid"><legend>{{t "lent.grid"}}</legend>
+    <p class="small muted">{{t "lent.gridlead"}}</p>
+    <div class="form-grid">{{range .Grid}}
+      <label class="field"><span class="mono">{{.Category}}</span><input type="hidden" name="grid_category" value="{{.Category}}">
+        <select name="grid-{{.Category}}">
+          <option value="free"{{if eq .Value "free"}} selected{{end}}>{{t "grid.free"}}</option>
+          <option value="approval"{{if eq .Value "approval"}} selected{{end}}>{{t "grid.approval"}}</option>
+          <option value="never"{{if eq .Value "never"}} selected{{end}}>{{t "grid.never"}}</option>
+        </select></label>{{end}}
+    </div>
+    <label class="field"><span>{{t "lent.places"}}</span>
+      <textarea name="places" rows="3" class="mono" spellcheck="false" autocapitalize="off" placeholder="staging change=free exec=free" aria-describedby="lent-places-h">{{.Places}}</textarea>
+      <small id="lent-places-h">{{t "lent.placeshint"}}</small></label>
+  </fieldset>
+  {{else}}
   <fieldset class="choices"><legend>{{t "lent.value"}}</legend>
     <div class="checks">
       <label class="check"><input type="radio" name="value" value="approval"{{if ne .Value "free"}} checked{{end}}><span><b>{{t "lent.value.approval"}}</b><small>{{t "lent.value.approvalhint"}}</small></span></label>
       <label class="check"><input type="radio" name="value" value="free"{{if eq .Value "free"}} checked{{end}}><span><b>{{t "lent.value.free"}}</b><small>{{t "lent.value.freehint"}}</small></span></label>
     </div>
-  </fieldset>
-  <details class="advanced-opts"{{if or .Header .Rules}} open{{end}}>
+  </fieldset>{{end}}
+  <details class="advanced-opts"{{if or .Header .Rules .CA .Config .Classes}} open{{end}}>
     <summary>{{t "form.advanced"}}</summary>
     <div class="form-grid">
+      <label class="field span-2"><span>{{t "lent.ca"}}</span>
+        <textarea name="ca" rows="3" class="mono" spellcheck="false" autocapitalize="off" placeholder="-----BEGIN CERTIFICATE-----" aria-describedby="lent-ca-h">{{.CA}}</textarea>
+        <small id="lent-ca-h">{{t "lent.cahint"}}</small></label>
+      <label class="field"><span>{{t "lent.configenv"}}</span>
+        <input type="text" name="config_env" value="{{.ConfigEnv}}" class="mono" spellcheck="false" autocapitalize="characters" placeholder="KUBECONFIG"></label>
+      <label class="field span-2"><span>{{t "lent.config"}}</span>
+        <textarea name="config" rows="6" class="mono" spellcheck="false" autocapitalize="off" aria-describedby="lent-config-h">{{.Config}}</textarea>
+        <small id="lent-config-h">{{t "lent.confighint"}}</small></label>
+      <label class="field span-2"><span>{{t "lent.classes"}}</span>
+        <textarea name="classes" rows="{{if .Classes}}10{{else}}3{{end}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="GET,HEAD /v1/** read" aria-describedby="lent-classes-h">{{.Classes}}</textarea>
+        <small id="lent-classes-h">{{t "lent.classeshint"}}</small></label>
       <label class="field"><span>{{t "lent.header"}}</span>
         <input type="text" name="header" value="{{.Header}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="Authorization" aria-describedby="lent-header-h">
         <small id="lent-header-h">{{t "lent.headerhint"}}</small></label>
@@ -886,6 +918,7 @@
   <a class="back" href="/settings/tools">{{template "i-back"}}{{t "settings.tools"}}</a>
   <h2>{{if .Edit}}{{.Name}}{{else if .SSH}}{{t "lent.addssh"}}{{else}}{{t "lent.add"}}{{end}}</h2>
   <p>{{if .SSH}}{{t "lent.ssh.lead"}}{{else}}{{t "lent.lead"}}{{end}}</p>
+  {{if and (not .Edit) (not .SSH) .Presets}}<p class="small">{{t "lent.presets"}} {{range $i, $p := .Presets}}{{if $i}} · {{end}}<a href="/settings/credentials/new?preset={{$p.ID}}">{{t (printf "lent.preset.%s" $p.ID)}}</a>{{end}}</p>{{end}}
 </header>
 {{if and .SSH .Edit}}{{template "lent-ssh-key" .}}{{end}}
 {{template "lent-access-form" .}}

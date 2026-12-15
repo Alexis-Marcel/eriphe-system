@@ -147,7 +147,9 @@ type deviceAccess struct {
 	Hosts       []string   `json:"hosts"` // host:port
 	Env         string     `json:"env"`
 	Placeholder string     `json:"placeholder"`
-	SSH         *deviceSSH `json:"ssh,omitempty"` // an SSH access: no hosts, no placeholder
+	SSH         *deviceSSH `json:"ssh,omitempty"`        // an SSH access: no hosts, no placeholder
+	Config      string     `json:"config,omitempty"`     // a file the task gets, the placeholder in it
+	ConfigEnv   string     `json:"config_env,omitempty"` // the variable holding its path
 }
 
 // deviceSSH is what a task's ssh is configured with: no secret.

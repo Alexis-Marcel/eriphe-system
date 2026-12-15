@@ -470,6 +470,14 @@ func (c *core) connectionToken(ctx context.Context, id string, readOnly bool) (s
 	if m := c.minters[cn.Provider]; m != nil {
 		return m.mint(ctx, cn.Identity, readOnly)
 	}
+	if cn.Lapsed != "" { // the user connects it again: the provider is not asked at each use
+		for _, err := range []error{errTokenRevoked, errTokenBadClient, errTokenUnread} {
+			if err.Error() == cn.Lapsed {
+				return "", err
+			}
+		}
+		return "", errors.New(cn.Lapsed)
+	}
 	return c.signInToken(ctx, cn, false)
 }
 
@@ -484,3 +492,6 @@ func (c *core) connectionRefused(id string, readOnly bool) {
 		c.connTok.forget(cn.ID)
 	}
 }
+
+// Label names a connection's provider, for a list to choose from.
+func (cn connection) Label() string { return providerLabel(cn.Provider) }
