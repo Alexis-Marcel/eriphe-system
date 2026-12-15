@@ -20,13 +20,15 @@ var providerGoogle = &signInProvider{
 	RevokeURL: "https://oauth2.googleapis.com/revoke",
 	Scopes:    []string{"openid", "email"},
 	AuthParams: map[string]string{
-		// Google gives a refresh token at every consent, not only the first.
-		"prompt": "consent",
+		// A refresh token, given at every consent, not only the first.
+		"access_type": "offline",
+		"prompt":      "consent",
 		// The scopes granted before stay with the new token: a service
 		// added keeps the others.
 		"include_granted_scopes": "true",
 	},
 	ClientIDSuffix: ".apps.googleusercontent.com",
+	Lends:          tokenAccess,
 	Redirect:       redirectPublicHTTPS,
 	ForgetAt:       "myaccount.google.com/connections",
 	App: appGuide{
@@ -47,7 +49,8 @@ var providerGoogle = &signInProvider{
 	},
 }
 
-// signInProviders are the providers, by name.
+// signInProviders are the providers built in, by name; signInProviderOf
+// finds those the user declared too.
 var signInProviders = map[string]*signInProvider{providerGoogle.Name: providerGoogle}
 
 // Google's scopes for the tools.

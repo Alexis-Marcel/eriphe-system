@@ -69,6 +69,7 @@ type core struct {
 
 	signIns signInFlows     // sign-ins in progress (oauth_client.go)
 	conns   connectionWatch // the connections' changes and checks (connections.go)
+	connTok connTokens      // the tokens minted from connections (connection_tokens.go)
 
 	push        *pusher          // notifications on the user's devices (push.go); nil without the workspace
 	notifyClock func() time.Time // the time of notify's decisions (notify.go); nil: now
@@ -130,6 +131,7 @@ func newCore(cfg *Config, store *Store) *core {
 		store.set("brain_turn", string(raw))
 	}
 	c.pool = newPool(store, m.Servers)
+	c.loadDeclaredProviders() // the providers the user declared (signin_declared.go)
 	c.minters = map[string]tokenMinter{}
 	for _, start := range providerStarts {
 		start(c)

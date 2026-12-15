@@ -21,6 +21,7 @@
 {{else}}<div class="empty tools-empty"><span class="empty-art" aria-hidden="true">{{template "i-plug"}}</span><p>{{t "tools.empty"}}</p>{{template "add-tool-btn"}}</div>{{end}}
 </div>
 {{template "web-tool" .}}
+{{template "signin-providers" .}}
 {{template "lent-accesses" .}}
 
 {{/* Two steps: the search, then the tool picked, loaded in #tool-step

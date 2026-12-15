@@ -32,7 +32,8 @@ import (
 //
 // Nothing here names a provider: a signInProvider says where to send the
 // browser, where to exchange and refresh, how to revoke, what a client id
-// looks like and which redirects it takes (signin_providers.go):
+// looks like and which redirects it takes (signin_providers.go, and those
+// the user declares, signin_declared.go):
 //
 //	workspace → provider (PKCE, state = e1.<payload>.<mac>)
 //	provider → <workspace>/oauth/callback?code&state   (in the browser)
@@ -64,8 +65,7 @@ type signInProvider struct {
 	RevokeURL string
 	// Scopes are asked at every sign-in, for the identity: "openid email".
 	Scopes []string
-	// AuthParams are added to the authorization URL, beside
-	// access_type=offline and PKCE.
+	// AuthParams are added to the authorization URL, beside PKCE.
 	AuthParams map[string]string
 	// ClientIDSuffix ends every client id of the provider, or "".
 	ClientIDSuffix string
@@ -78,7 +78,37 @@ type signInProvider struct {
 	// App is how the user makes their own app at the provider
 	// (connection_apps.go).
 	App appGuide
+
+	// A provider the user declared (signin_declared.go): its endpoints come
+	// from its Issuer's discovery, its client is ClientID (Public: no
+	// secret), it sends the browser back to RedirectURI, the one registered
+	// there ("" for the workspace's own callback), and a connection lends
+	// the token Lends says (tokenID or tokenAccess).
+	Issuer      string
+	ClientID    string
+	Public      bool
+	RedirectURI string
+	Lends       string
+	Declared    bool
 }
+
+// What a connection lends: its access token, or the ID token.
+const (
+	tokenAccess = "access"
+	tokenID     = "id"
+)
+
+// redirect is where the provider sends the browser back.
+func (p *signInProvider) redirect(origin string) string {
+	if p.RedirectURI != "" {
+		return p.RedirectURI
+	}
+	return origin + "/oauth/callback"
+}
+
+// Pasted tells a provider whose redirect does not come back to the
+// workspace: its address is pasted (web_connections.go).
+func (p *signInProvider) Pasted() bool { return p.RedirectURI != "" }
 
 // signInHTTP talks to the providers; tests replace it.
 var signInHTTP = &http.Client{Timeout: 30 * time.Second}
@@ -139,7 +169,7 @@ func (p *signInProvider) parseClient(raw []byte) (oauthApp, []string, error) {
 // (eriphe.local, nas.lan, a single label), "http" for plain http except to
 // localhost.
 func (p *signInProvider) refuses(origin string) string {
-	if p.Redirect != redirectPublicHTTPS {
+	if p.Redirect != redirectPublicHTTPS || p.RedirectURI != "" {
 		return ""
 	}
 	u, err := url.Parse(origin)
@@ -284,14 +314,18 @@ func (c *core) startSignIn(p *signInProvider, app oauthApp, in signInStart) (str
 	if why := p.refuses(in.Origin); why != "" {
 		return "", &catalogError{http.StatusBadRequest, "app.origin." + why, in.Origin, errors.New(p.Label + " takes no redirect to " + in.Origin)}
 	}
-	cfg := &oauth2.Config{ClientID: app.ID, ClientSecret: app.Secret, Endpoint: p.Endpoint,
-		RedirectURL: in.Origin + "/oauth/callback", Scopes: append(append([]string{}, p.Scopes...), in.Scopes...)}
+	endpoint, err := p.endpoint(context.Background())
+	if err != nil {
+		return "", err
+	}
+	cfg := &oauth2.Config{ClientID: app.ID, ClientSecret: app.Secret, Endpoint: endpoint,
+		RedirectURL: p.redirect(in.Origin), Scopes: append(append([]string{}, p.Scopes...), in.Scopes...)}
 	nonce := randomToken(18)
 	fl := &signInFlow{provider: p, origin: in.Origin, verifier: oauth2.GenerateVerifier(), binding: in.Binding, config: cfg,
 		lang: in.Lang, expires: time.Now().Add(signInFlowExpiry), asked: in.Asked, back: in.Back}
 	c.signIns.put(nonce, fl)
 	state := signState(c.stateKey(), statePayload{Origin: in.Origin, Nonce: nonce, Expires: fl.expires.Unix()})
-	opts := []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.S256ChallengeOption(fl.verifier)}
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(fl.verifier)}
 	for k, v := range p.AuthParams {
 		opts = append(opts, oauth2.SetAuthURLParam(k, v))
 	}
@@ -349,6 +383,9 @@ func (c *core) finishSignIn(ctx context.Context, origin, state, code, errCode, b
 		return fl, signedIn{}, fmt.Errorf("exchanging the code: %w", err)
 	}
 	if tok.RefreshToken == "" {
+		if p.ForgetAt == "" {
+			return fl, signedIn{}, fmt.Errorf("%s gave no refresh token: its client must allow refresh tokens (offline_access)", p.Label)
+		}
 		return fl, signedIn{}, fmt.Errorf("%s gave no refresh token: remove Eriphe's access at %s, then connect again", p.Label, p.ForgetAt)
 	}
 	email := idTokenEmail(fmt.Sprint(tok.Extra("id_token")))
@@ -384,32 +421,42 @@ func idTokenEmail(idToken string) string {
 	return e
 }
 
+// tokenAnswer is what a token endpoint answered.
+type tokenAnswer struct {
+	Error       string `json:"error"`
+	Description string `json:"error_description"`
+	Access      string `json:"access_token"`
+	ID          string `json:"id_token"`
+	Refresh     string `json:"refresh_token"`
+	ExpiresIn   int64  `json:"expires_in"`
+}
+
 // tokenCall posts to the provider's token endpoint: the error code and its
-// description when it refuses, else the access token.
-func (p *signInProvider) tokenCall(ctx context.Context, hc *http.Client, form url.Values) (code, desc, access string, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.Endpoint.TokenURL, strings.NewReader(form.Encode()))
+// description when it refuses, else the tokens. An error means the
+// provider could not be asked.
+func tokenCall(ctx context.Context, hc *http.Client, tokenURL string, form url.Values) (tokenAnswer, error) {
+	if form.Get("client_secret") == "" {
+		form.Del("client_secret") // a public client sends none
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", "", "", err
+		return tokenAnswer{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return "", "", "", err
+		return tokenAnswer{}, err
 	}
 	defer resp.Body.Close()
-	var body struct {
-		Error       string `json:"error"`
-		Description string `json:"error_description"`
-		Access      string `json:"access_token"`
-	}
+	var body tokenAnswer
 	if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&body) != nil && resp.StatusCode != http.StatusOK {
-		return "http " + strconv.Itoa(resp.StatusCode), "", "", nil
+		return tokenAnswer{Error: "http " + strconv.Itoa(resp.StatusCode)}, nil
 	}
 	if body.Error == "" && resp.StatusCode != http.StatusOK {
 		body.Error = "http " + strconv.Itoa(resp.StatusCode)
 	}
-	return body.Error, body.Description, body.Access, nil
+	return body, nil
 }
 
 // lentToken is a token kept in the vault, as secret makes it.
@@ -420,46 +467,23 @@ type lentToken struct {
 	TokenURL     string `json:"token_url,omitempty"`
 }
 
-// What a refresh says of a token.
-const (
-	refreshWorks      = iota
-	refreshRevoked    // revoked, or expired
-	refreshBadClient  // the app it was given to is refused
-	refreshUnreadable // no token to try
-)
-
-// checkRefresh asks the provider for an access token with a kept token. An
-// error means the provider could not be asked: nothing is known.
-func (p *signInProvider) checkRefresh(ctx context.Context, raw string) (int, error) {
-	var tok lentToken
-	if json.Unmarshal([]byte(raw), &tok) != nil || tok.RefreshToken == "" {
-		return refreshUnreadable, nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	code, _, _, err := p.tokenCall(ctx, signInHTTP, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tok.RefreshToken},
-		"client_id": {tok.ClientID}, "client_secret": {tok.ClientSecret}})
-	switch {
-	case err != nil:
-		return 0, err
-	case code == "invalid_grant":
-		return refreshRevoked, nil
-	case code == "invalid_client" || code == "unauthorized_client" || code == "deleted_client":
-		return refreshBadClient, nil
-	}
-	return refreshWorks, nil
-}
-
 // revoke asks the provider to forget a kept token; a failure, or a
 // provider with no revocation, leaves it to the user.
 func (p *signInProvider) revoke(ctx context.Context, raw string) {
 	var tok lentToken
-	if p.RevokeURL == "" || json.Unmarshal([]byte(raw), &tok) != nil || tok.RefreshToken == "" {
+	if json.Unmarshal([]byte(raw), &tok) != nil || tok.RefreshToken == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.RevokeURL, strings.NewReader(url.Values{"token": {tok.RefreshToken}}.Encode()))
+	revokeURL := p.RevokeURL
+	if p.Declared {
+		revokeURL = p.discovered(ctx).revoke
+	}
+	if revokeURL == "" {
+		return
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, revokeURL, strings.NewReader(url.Values{"token": {tok.RefreshToken}}.Encode()))
 	if err != nil {
 		return
 	}

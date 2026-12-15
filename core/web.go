@@ -292,26 +292,27 @@ func (w *web) routes() http.Handler {
 	mux.Handle("POST /settings/address", w.auth(w.handleSaveAddress)) // web_address.go
 	mux.Handle("POST /settings/signin/issuer", w.auth(w.handleTestIssuer))
 	mux.Handle("POST /settings/signin/try", w.auth(w.handleTrySignin))
-	w.intentionRoutes(mux)  // web_intentions.go
-	w.remoteRoutes(mux)     // web_remote.go
-	w.appRoutes(mux)        // connection_apps.go
-	w.connectionRoutes(mux) // web_connections.go
-	w.placeRoutes(mux)      // web_places.go
-	w.folderRoutes(mux)     // web_folders.go
-	w.skillRoutes(mux)      // web_skills.go
-	w.monitorRoutes(mux)    // web_monitors.go
-	w.welcomeRoutes(mux)    // web_welcome.go
-	w.pushRoutes(mux)       // web_push.go
-	w.voiceRoutes(mux)      // web_voice.go
-	w.channelRoutes(mux)    // web_channels.go
-	w.whereRoutes(mux)      // web_where.go
-	w.alertRoutes(mux)      // web_alerts.go
-	w.activityRoutes(mux)   // web_activity.go
-	w.cardRoutes(mux)       // web_convo_cards.go
-	w.graphRoutes(mux)      // web_graph.go
-	w.gestureRoutes(mux)    // web_gestures.go
-	w.itemOpenRoutes(mux)   // item_open.go
-	w.actRoutes(mux)        // page_acts.go
+	w.intentionRoutes(mux)      // web_intentions.go
+	w.remoteRoutes(mux)         // web_remote.go
+	w.appRoutes(mux)            // connection_apps.go
+	w.connectionRoutes(mux)     // web_connections.go
+	w.signInDeclaredRoutes(mux) // web_signin_declared.go
+	w.placeRoutes(mux)          // web_places.go
+	w.folderRoutes(mux)         // web_folders.go
+	w.skillRoutes(mux)          // web_skills.go
+	w.monitorRoutes(mux)        // web_monitors.go
+	w.welcomeRoutes(mux)        // web_welcome.go
+	w.pushRoutes(mux)           // web_push.go
+	w.voiceRoutes(mux)          // web_voice.go
+	w.channelRoutes(mux)        // web_channels.go
+	w.whereRoutes(mux)          // web_where.go
+	w.alertRoutes(mux)          // web_alerts.go
+	w.activityRoutes(mux)       // web_activity.go
+	w.cardRoutes(mux)           // web_convo_cards.go
+	w.graphRoutes(mux)          // web_graph.go
+	w.gestureRoutes(mux)        // web_gestures.go
+	w.itemOpenRoutes(mux)       // item_open.go
+	w.actRoutes(mux)            // page_acts.go
 	for _, routes := range providerRoutes {
 		routes(w, mux)
 	}

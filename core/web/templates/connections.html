@@ -10,7 +10,8 @@
   <p>{{t "conn.lead"}}</p>
 </header>
 <div class="stack">
-{{if .OriginWhy}}
+{{if .Provider.Declared}}{{template "connect-declared" .}}
+{{else if .OriginWhy}}
 <section class="panel">
   <h3>{{template "i-link"}}{{tf "app.origin.title" .Provider.Label}}</h3>
   <p class="alert" role="alert">{{tf (printf "app.origin.%s" .OriginWhy) .Origin}}</p>
@@ -46,3 +47,112 @@
   <button class="btn {{if .Primary}}btn-primary{{else}}btn-ghost{{end}} sm" type="submit">{{t "conn.reconnect"}}</button></form>{{end}}
 
 {{define "connection-result"}}{{with .Data}}{{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}{{end}}{{end}}
+
+{{/* The connect page of a provider the user declared (web_signin_declared.go): connect an account, and its accounts. . is a connectPageView. */}}
+{{define "connect-declared"}}
+{{if .Connected}}<p class="ok-note" role="status">{{t "conn.connected"}}</p>{{end}}
+<section class="panel stack">
+  <p class="small muted">{{t "idp.issuer"}} <span class="mono">{{.Provider.Issuer}}</span> · {{t "idp.client"}} <span class="mono">{{.App}}</span> · <a href="/settings/signins/{{.Provider.Name}}/edit">{{t "idp.change"}}</a></p>
+  <form class="stack" hx-post="/settings/connections/{{.Provider.Name}}/connect" hx-target="#connect-result" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="back" value="/settings/connections/{{.Provider.Name}}">
+    <div id="connect-result" aria-live="polite"></div>
+    <div class="actions"><button class="btn btn-primary" type="submit">{{template "i-link"}}{{t "conn.connect"}}</button></div>
+  </form>
+</section>
+{{if .Accounts}}<section class="stack">
+  <h3>{{t "idp.accounts"}}</h3>
+  <ul class="tools">{{range $i, $a := .Accounts}}
+  <li class="tool">
+    <span class="mark tint-{{tint $a.Identity}}" aria-hidden="true">{{initial $a.Identity}}</span>
+    <div class="tool-main">
+      <div class="tool-head"><h3>{{$a.Identity}}</h3>{{if $a.Lapsed}} <span class="chip srv-needs_auth">{{t "idp.lapsed"}}</span>{{end}}</div>
+      <div class="test-box" id="who-{{$i}}" aria-live="polite"></div>
+    </div>
+    <div class="tool-actions">
+      <form class="inline" hx-post="/settings/connections/{{$.Provider.Name}}/who" hx-target="#who-{{$i}}" hx-disabled-elt="find button"><input type="hidden" name="account" value="{{$a.Identity}}"><button class="btn btn-soft sm" type="submit">{{t "idp.who"}}</button></form>
+      <form class="inline" hx-post="/settings/connections/{{$.Provider.Name}}/connect" hx-target="#connect-result" hx-disabled-elt="find button"><input type="hidden" name="account" value="{{$a.Identity}}"><input type="hidden" name="back" value="/settings/connections/{{$.Provider.Name}}"><button class="btn {{if $a.Lapsed}}btn-primary{{else}}btn-ghost{{end}} sm" type="submit">{{t "conn.reconnect"}}</button></form>
+      <form class="inline" hx-post="/settings/connections/{{$.Provider.Name}}/remove" hx-confirm="{{tf "conn.removeconfirm" $a.Identity}}"><input type="hidden" name="account" value="{{$a.Identity}}"><button class="link-btn danger" type="submit">{{t "catalog.remove"}}</button></form>
+    </div>
+  </li>{{end}}</ul>
+</section>{{end}}
+{{end}}
+
+{{/* A provider that sends the browser back to its own redirect: open it aside, then paste the address it ended on. . is the provider and the URL. */}}
+{{define "connection-paste"}}{{with .Data}}
+<ol class="steps">
+  <li><span>{{tf "paste.step1" .Provider.Label}}</span> <a class="btn btn-primary sm" href="{{.AuthURL}}" target="_blank" rel="noopener noreferrer">{{template "i-link"}}{{tf "paste.open" .Provider.Label}}</a></li>
+  <li><form class="paste" hx-post="/settings/connections/{{.Provider.Name}}/paste" hx-target="#paste-result" hx-disabled-elt="find button">
+    <label class="field"><span>{{tf "idp.paste" .Provider.RedirectURI}}</span>
+      <input type="text" name="url" required placeholder="{{.Provider.RedirectURI}}?code=…" spellcheck="false" autocomplete="off" class="mono"></label>
+    <div id="paste-result"></div>
+    <div class="actions"><button class="btn btn-primary" type="submit">{{t "paste.finish"}}</button></div>
+  </form></li>
+</ol>
+{{end}}{{end}}
+
+{{/* The providers the user declared, in the tools page, above the accesses. . is a toolsPage. */}}
+{{define "signin-providers"}}
+<section class="stack" id="signins">
+  <header class="page-head page-head-row">
+    <div><h3>{{t "idp.list"}}</h3><p class="muted small">{{t "idp.listlead"}}</p></div>
+    <div class="tool-actions"><a class="btn btn-soft sm" href="/settings/signins/new">{{template "i-plus"}}{{t "idp.add"}}</a></div>
+  </header>
+  {{if .SignIns}}<ul class="tools">{{range .SignIns}}
+  <li class="tool" id="signin-{{.Name}}">
+    <span class="mark tint-{{tint .Name}}" aria-hidden="true">{{initial .Label}}</span>
+    <div class="tool-main">
+      <div class="tool-head"><h3>{{.Label}}</h3>{{if .Lapsed}} <span class="chip srv-needs_auth">{{t "idp.lapsed"}}</span>{{end}}</div>
+      <p class="muted small meta-line"><span class="mono">{{.Issuer}}</span> · {{if .Accounts}}{{join .Accounts ", "}}{{else}}{{t "idp.noaccount"}}{{end}}</p>
+    </div>
+    <div class="tool-actions"><a class="btn btn-ghost sm" href="/settings/connections/{{.Name}}">{{t "idp.open"}}</a></div>
+  </li>{{end}}</ul>
+  {{else}}<p class="muted small">{{t "idp.empty"}}</p>{{end}}
+</section>
+{{end}}
+
+{{/* Declare a provider, or change one. . is a declaredForm. */}}
+{{define "signin-declared-page"}}{{with .Data}}
+<header class="page-head">
+  <a class="back" href="/settings/tools#signins">{{template "i-back"}}{{t "settings.tools"}}</a>
+  <h2>{{if .Edit}}{{.Label}}{{else}}{{t "idp.add"}}{{end}}</h2>
+  <p>{{t "idp.lead"}}</p>
+</header>
+{{template "signin-declared-form" .}}
+{{if .Edit}}<form class="actions" hx-post="/settings/signins/{{.Name}}/delete" hx-confirm="{{tf "idp.removeconfirm" .Label}}"><button class="btn btn-ghost sm" type="submit">{{t "idp.remove"}}</button></form>{{end}}
+{{end}}{{end}}
+
+{{define "signin-declared-form-frag"}}{{template "signin-declared-form" .Data}}{{end}}
+
+{{define "signin-declared-form"}}
+<form class="panel stack" id="signin-form" hx-post="{{if .Edit}}/settings/signins/{{.Name}}{{else}}/settings/signins{{end}}" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" autocomplete="off" novalidate>
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+  <div class="form-grid">
+    <label class="field"><span>{{t "idp.label"}}</span>
+      <input type="text" name="label" value="{{.Label}}" required></label>
+    <label class="field"><span>{{t "idp.name"}}</span>
+      <input type="text" name="name" value="{{.Name}}" class="mono" spellcheck="false" autocapitalize="off"{{if .Edit}} readonly{{end}} aria-describedby="signin-name-h">
+      <small id="signin-name-h">{{t "idp.namehint"}}</small></label>
+    <label class="field span-2"><span>{{t "idp.issuer"}}</span>
+      <input type="url" name="issuer" value="{{.Issuer}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="https://id.example.org" aria-describedby="signin-issuer-h">
+      <small id="signin-issuer-h">{{t "idp.issuerhint"}}</small></label>
+    <label class="field"><span>{{t "idp.client"}}</span>
+      <input type="text" name="client_id" value="{{.ClientID}}" class="mono" spellcheck="false" autocapitalize="off"></label>
+    {{template "secret-field" dict "Name" "client_secret" "Label" (t "idp.secret") "Hint" (t "idp.secrethint") "IsSet" .HasSecret "Keep" .Error}}
+    <label class="field span-2"><span>{{t "idp.redirect"}}</span>
+      <input type="text" name="redirect" value="{{.Redirect}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="http://localhost:8000" aria-describedby="signin-redirect-h">
+      <small id="signin-redirect-h">{{t "idp.redirecthint"}}</small></label>
+    <label class="field span-2"><span>{{t "idp.scopes"}}</span>
+      <input type="text" name="scopes" value="{{.Scopes}}" class="mono" spellcheck="false" autocapitalize="off" placeholder="profile groups" aria-describedby="signin-scopes-h">
+      <small id="signin-scopes-h">{{t "idp.scopeshint"}}</small></label>
+    <fieldset class="choices span-2"><legend>{{t "idp.lends"}}</legend>
+      <label class="check"><input type="radio" name="lends" value="id"{{if ne .Lends "access"}} checked{{end}}> {{t "idp.lends.id"}}</label>
+      <label class="check"><input type="radio" name="lends" value="access"{{if eq .Lends "access"}} checked{{end}}> {{t "idp.lends.access"}}</label>
+    </fieldset>
+  </div>
+  <div class="test-box" aria-live="polite"></div>
+  <div class="actions">
+    <button class="btn btn-soft test-btn" type="button" hx-post="/settings/signins/test" hx-include="closest form" hx-target="previous .test-box" hx-swap="innerHTML">{{t "idp.test"}}</button>
+    <button class="btn btn-primary" type="submit">{{t "idp.save"}}</button>
+  </div>
+</form>
+{{end}}

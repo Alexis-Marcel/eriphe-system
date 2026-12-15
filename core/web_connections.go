@@ -50,6 +50,10 @@ type connectPageView struct {
 	Origin    string
 	OriginWhy string // why the provider would refuse the workspace's address
 	Error     string
+	// A provider the user declared (signin_declared.go): its accounts, each
+	// tested, reconnected or removed here, and just connected.
+	Accounts  []connection
+	Connected bool
 }
 
 // connectTool is a kind of tool to tick.
@@ -59,16 +63,19 @@ type connectTool struct {
 }
 
 func (w *web) handleConnectionPage(rw http.ResponseWriter, r *http.Request, s *session) {
-	p := signInProviders[r.PathValue("provider")]
+	p := signInProviderOf(r.PathValue("provider"))
 	if p == nil {
 		http.NotFound(rw, r)
 		return
 	}
 	lang, ticked := w.lang(r), r.URL.Query()["tool"]
-	v := connectPageView{Provider: p, Origin: w.origin(r)}
+	v := connectPageView{Provider: p, Origin: w.origin(r), Connected: r.URL.Query().Get("connected") != ""}
 	v.OriginWhy = p.refuses(v.Origin)
-	if app, err := appClient(p); err == nil {
+	if app, err := p.client(); err == nil {
 		v.App = app.ID
+	}
+	if p.Declared {
+		v.Accounts = w.c.connectionsAt(p.Name)
 	}
 	for _, k := range toolsAt(p.Name) {
 		v.Tools = append(v.Tools, connectTool{Kind: k, Product: productName(lang, p.Name, k), Ticked: len(ticked) == 0 || slices.Contains(ticked, k)})
@@ -106,7 +113,7 @@ func (c *core) reconnectAsk(cn connection) connectAsk {
 func (w *web) handleConnectionConnect(rw http.ResponseWriter, r *http.Request, s *session) {
 	r.ParseForm()
 	provider := r.PathValue("provider")
-	if signInProviders[provider] == nil {
+	if signInProviderOf(provider) == nil {
 		http.NotFound(rw, r)
 		return
 	}
@@ -116,7 +123,7 @@ func (w *web) handleConnectionConnect(rw http.ResponseWriter, r *http.Request, s
 		in = w.c.reconnectAsk(cn)
 		in.Back = "/settings/tools"
 	}
-	if back := r.PostFormValue("back"); slices.Contains(connectionBacks, back) {
+	if back := r.PostFormValue("back"); slices.Contains(connectionBacks, back) || back == connectPage(provider) {
 		in.Back = back
 	}
 	w.startSignInFlow(rw, r, s, in, "connection-result", func(err error) any {
@@ -133,6 +140,11 @@ func (w *web) handleConnectionRemove(rw http.ResponseWriter, r *http.Request, s 
 	}
 	log.Printf("web: an account was removed")
 	w.notify()
+	if p := signInProviderOf(r.PathValue("provider")); p != nil && p.Declared {
+		rw.Header().Set("HX-Redirect", connectPage(p.Name))
+		rw.WriteHeader(http.StatusOK)
+		return
+	}
 	rw.Header().Set("HX-Refresh", "true")
 	rw.WriteHeader(http.StatusOK)
 }

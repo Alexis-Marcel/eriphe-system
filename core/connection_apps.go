@@ -186,8 +186,9 @@ func (c *core) testApp(ctx context.Context, lang, origin string, p *signInProvid
 		add("err", "app.test.clientunreadable")
 	default:
 		hide := func(s string) string { return truncate(strings.ReplaceAll(s, app.Secret, "••••"), 200) }
-		code, desc, _, err := p.tokenCall(ctx, signInHTTP, url.Values{"grant_type": {"authorization_code"}, "code": {appTestCode},
+		ans, err := tokenCall(ctx, signInHTTP, p.Endpoint.TokenURL, url.Values{"grant_type": {"authorization_code"}, "code": {appTestCode},
 			"redirect_uri": {redirect}, "client_id": {app.ID}, "client_secret": {app.Secret}})
+		code, desc := ans.Error, ans.Description
 		bad := code == "invalid_client" || code == "unauthorized_client"
 		switch {
 		case err != nil:

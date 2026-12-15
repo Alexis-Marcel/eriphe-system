@@ -215,15 +215,15 @@ func (c *core) connectScopes(in connectAsk) []string {
 // startAccountSignIn starts a sign-in for tools and returns where to send the
 // browser.
 func (c *core) startAccountSignIn(in connectAsk) (string, error) {
-	p := signInProviders[in.Provider]
+	p := signInProviderOf(in.Provider)
 	if p == nil {
 		return "", &catalogError{http.StatusNotFound, "", "", errors.New("no such provider")}
 	}
 	in.Tools = slices.DeleteFunc(slices.Clone(in.Tools), func(k string) bool { return !slices.Contains(toolsAt(p.Name), k) })
-	if len(in.Tools) == 0 {
+	if len(in.Tools) == 0 && len(toolsAt(p.Name)) > 0 {
 		return "", &catalogError{http.StatusBadRequest, "conn.notool", "", errors.New("pick at least one service")}
 	}
-	app, err := appClient(p)
+	app, err := p.client()
 	if errors.Is(err, errNoAppClient) {
 		return "", &catalogError{http.StatusBadRequest, "conn.noclient", "", err}
 	}
@@ -256,6 +256,17 @@ func (c *core) finishAccountSignIn(ctx context.Context, origin, state, code, err
 		return res, err
 	}
 	res.Identity = tok.Identity
+	if len(fl.asked) == 0 { // a provider that serves no tool: the connection alone, for what borrows its token
+		cn, wasLapsed, err := c.keepConnection(res.Provider, tok.Identity, tok.Scopes, tok.secret(fl))
+		if err == nil {
+			c.connTok.forget(cn.ID)
+			if wasLapsed {
+				c.connectionWoken(cn)
+			}
+			log.Printf("connections: an account connected")
+		}
+		return res, err
+	}
 	for _, k := range fl.asked {
 		if t, ok := signInOf(k, res.Provider); ok {
 			if granted, _ := t.granted(tok.Scopes); granted {
@@ -278,6 +289,7 @@ func (c *core) connectTools(lang, provider, identity string, scopes []string, se
 	if err != nil {
 		return err
 	}
+	c.connTok.forget(cn.ID)
 	log.Printf("connections: an account connected (%s)", strings.Join(tools, ", ")) // never the address nor the token
 
 	have := map[string]bool{}

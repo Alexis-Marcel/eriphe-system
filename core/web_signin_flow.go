@@ -26,6 +26,15 @@ func (w *web) startSignInFlow(rw http.ResponseWriter, r *http.Request, s *sessio
 		w.render(rw, r, s, "settings", frag, page{Data: view(err)})
 		return
 	}
+	if p := signInProviderOf(in.Provider); p != nil && p.Pasted() {
+		// It sends the browser back to its own redirect: opened aside, its
+		// address pasted here (web_signin_declared.go).
+		w.render(rw, r, s, "settings", "connection-paste", page{Data: struct {
+			Provider *signInProvider
+			AuthURL  string
+		}{p, authURL}})
+		return
+	}
 	rw.Header().Set("HX-Redirect", authURL)
 	rw.WriteHeader(http.StatusOK)
 }
