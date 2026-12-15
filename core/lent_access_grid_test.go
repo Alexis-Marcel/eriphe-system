@@ -110,7 +110,7 @@ func TestAccessClassConditions(t *testing.T) {
 	if cat, _, _ := a.classify(httptest.NewRequest("GET", "https://api.example.org/search?q=secret-x", nil), "/search"); cat != "secrets" {
 		t.Errorf("query = %s", cat)
 	}
-	for _, bad := range []string{"GET /x", "get /x read", "GET x read", "GET /a/**/b read", "GET /{place}/{place} read", "GET /{x} read", "GET /x Bad read", "GET /x READ"} {
+	for _, bad := range []string{"GET /x", "get /x read", "GET x read", "GET /{place}/{place} read", "GET /{x} read", "GET /x Bad read", "GET /x READ"} {
 		if _, err := parseClass(bad); err == nil {
 			t.Errorf("%q was read", bad)
 		}
@@ -340,5 +340,50 @@ func TestAccessPresetsAreData(t *testing.T) {
 				t.Errorf("%s names %s", f, word)
 			}
 		}
+	}
+}
+
+// The Google Cloud preset sorts what gcloud sends, by project.
+func TestGoogleCloudClasses(t *testing.T) {
+	p, ok := accessPresetOf("google-cloud")
+	if !ok {
+		t.Fatal("no preset")
+	}
+	a := p.Access
+	a.Secret = "vault:x"
+	if err := a.check("gcloud"); err != nil {
+		t.Fatal(err)
+	}
+	for _, cs := range []struct{ method, path, cat, place string }{
+		{"GET", "/compute/v1/projects/acme-prod/zones/europe-west1-b/instances", "read", "acme-prod"},
+		{"GET", "/sql/v1beta4/projects/acme-prod/instances/db", "read", "acme-prod"},
+		{"GET", "/v1/projects/acme-prod/locations/global/certificates", "read", "acme-prod"},
+		{"GET", "/v1/projects/acme-prod", "read", "acme-prod"},
+		{"POST", "/v2/entries:list", "read", ""},
+		{"POST", "/v3/projects/acme-prod/timeSeries:query", "read", ""},
+		{"POST", "/v1/projects/acme-prod:getIamPolicy", "read", ""},
+		{"POST", "/v1/projects/acme-prod:setIamPolicy", "iam", ""},
+		{"POST", "/v1/projects/acme-prod/serviceAccounts/bot@acme-prod.iam.gserviceaccount.com/keys", "iam", "acme-prod"},
+		{"GET", "/v1/projects/acme-prod/secrets/db/versions/latest:access", "secrets", ""},
+		{"GET", "/v1/projects/acme-prod/secrets", "read", "acme-prod"},
+		{"POST", "/compute/v1/projects/acme-prod/zones/europe-west1-b/instances/web/stop", "change", "acme-prod"},
+		{"PATCH", "/sql/v1beta4/projects/acme-prod/instances/db", "change", "acme-prod"},
+		{"DELETE", "/compute/v1/projects/acme-dev/zones/europe-west1-b/instances/web", "delete", "acme-dev"},
+		{"POST", "/storage/v1/b", "change", ""},
+	} {
+		r := httptest.NewRequest(cs.method, "https://compute.googleapis.com"+cs.path, nil)
+		cat, place, err := a.classify(r, cs.path)
+		if err != nil || cat != cs.cat || place != cs.place {
+			t.Errorf("%s %s = %q %q %v, want %q %q", cs.method, cs.path, cat, place, err, cs.cat, cs.place)
+		}
+	}
+	if got := accessConfig(a, "eriphe-access-gcloud-t"); got != "eriphe-access-gcloud-t" {
+		t.Errorf("token file %q", got)
+	}
+	if _, err := parseClass("GET /**/a/**/b/** read"); err == nil {
+		t.Error("** three times was taken")
+	}
+	if _, err := parseClass("GET /**/** read"); err == nil {
+		t.Error("** twice in a row was taken")
 	}
 }

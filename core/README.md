@@ -167,8 +167,8 @@ details. It ends with its task.
 **A credential with a grid** (`lent_access_grid.go`). Its `classes` sort each request in a
 category, one line each, the first that matches: `METHODS PATH [CONDITION...] CATEGORY`. Methods
 are `*` or a list (`GET,HEAD`); in the path, `*` is any text within one segment, `{place}` one
-segment naming the request's place (a namespace, a project), and a last `**` any rest, none
-included; a condition is a header (`X-Amz-Target:DynamoDB_*.Delete*`) or a query parameter
+segment naming the request's place (a namespace, a project), and `**` any number of segments,
+none included (twice at most); a condition is a header (`X-Amz-Target:DynamoDB_*.Delete*`) or a query parameter
 (`?q:value`). No line matches, or the path could be read two ways (`..`, `//`, `%`, `\`): refused.
 `grid` gives each category `free`, `approval` or `never` (one it does not name is never), and a
 place in `places` its own over it. A request On approval is refused, saying what to ask: the task
@@ -181,7 +181,11 @@ presets (`presets_access.go`) only fill the page (`/settings/credentials/new?pre
 which the user completes: hosts, the connection, the authority. Kubernetes's sorts secrets first,
 then a GET into a container (exec, attach, port-forward, a proxy) as `exec`, then a namespace's
 reads, deletes and changes, then the cluster's own (`cluster`); it starts with reads free, exec and
-changes On approval, deletes, secrets and the cluster's Never.
+changes On approval, deletes, secrets and the cluster's Never. Google Cloud's gives gcloud its
+token in a file (`CLOUDSDK_AUTH_ACCESS_TOKEN_FILE`), lists the APIs it uses most as hosts, takes the
+project as the place, reads what a POST only reads (`:list`, `:query`, `:getIamPolicy`…), and keeps
+a secret's value and IAM changes apart; its connection is a Google account declared as a provider,
+with the `cloud-platform` scope and Google's parameters, lending its access token.
 
 What this does not do:
 
@@ -3079,7 +3083,10 @@ Any OpenID Connect provider, a company's for instance, is declared as data, no c
 Add a provider (`/settings/signins/new`). Its spec is a label, an id (`[a-z0-9-]`, not a built-in
 provider's), the issuer (https), the client id, the client secret if the client is not public (kept
 as `signin.<id>.secret` in the vault, never shown again), the redirect registered for the client,
-more scopes (`openid email offline_access` are always asked), and which token it lends: the ID
+more scopes (`openid email offline_access` are always asked, but `offline_access` not of a provider
+whose discovery lists the scopes it takes without it), more parameters of the authorization request
+(`access_type=offline prompt=consent` for Google, which gives refresh tokens on them; never one the
+sign-in sets itself), and which token it lends: the ID
 token (`id`, for Kubernetes or a service that trusts the provider) or the access token (`access`).
 
 - **Discovery.** Its endpoints are read from the issuer's discovery (go-oidc, which checks the

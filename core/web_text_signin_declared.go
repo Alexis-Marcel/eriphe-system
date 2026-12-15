@@ -61,6 +61,9 @@ var signInDeclaredStrings = map[string]map[string]string{
 		"idp.err.issuer":         "L'émetteur est une adresse https.",
 		"idp.err.redirect":       "L'adresse de retour est une adresse http locale (localhost) ou une adresse https.",
 		"idp.err.scope":          "« %s » n'est pas une autorisation.",
+		"idp.params":             "Paramètres en plus",
+		"idp.paramshint":         "Ceux que le fournisseur demande pour donner un jeton de renouvellement, clé=valeur : Google veut access_type=offline prompt=consent.",
+		"idp.err.param":          "« %s » n'est pas un paramètre que tu peux fixer.",
 		"idp.err.inuse":          "Des comptes sont connectés avec l'autre client : retire-les d'abord.",
 	},
 	"en": {
@@ -112,6 +115,9 @@ var signInDeclaredStrings = map[string]map[string]string{
 		"idp.err.issuer":         "The issuer is an https address.",
 		"idp.err.redirect":       "The redirect is a local http address (localhost) or an https one.",
 		"idp.err.scope":          "“%s” is not a scope.",
+		"idp.params":             "More parameters",
+		"idp.paramshint":         "Those the provider asks to give a refresh token, key=value: Google wants access_type=offline prompt=consent.",
+		"idp.err.param":          "“%s” is not a parameter you may set.",
 		"idp.err.inuse":          "Accounts are connected with the other client: remove them first.",
 	},
 }

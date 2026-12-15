@@ -29,7 +29,8 @@ import (
 //
 // METHODS is * or a list. PATH is matched segment by segment: * is any
 // text within one segment, {place} one segment that names the request's
-// place (a namespace, a project), and a last ** any rest, none included. A
+// place (a namespace, a project), and ** any number of segments, none
+// included. A
 // CONDITION is a header (Name:glob) or a query parameter (?name:glob). The
 // first line that matches sorts the request; none, it is refused.
 //
@@ -89,11 +90,14 @@ func parseClass(line string) (accessClass, error) {
 	c.segments = strings.Split(f[1], "/")[1:]
 	for i, s := range c.segments {
 		switch {
-		case s == restSegment && i != len(c.segments)-1:
-			return c, fmt.Errorf("class %q: ** only ends a path", line)
+		case s == restSegment && i > 0 && c.segments[i-1] == restSegment:
+			return c, fmt.Errorf("class %q: ** twice in a row", line)
 		case strings.Contains(s, "{") && s != placeSegment:
 			return c, fmt.Errorf("class %q: {place} is a whole segment", line)
 		}
+	}
+	if strings.Count(f[1], restSegment) > 2 {
+		return c, fmt.Errorf("class %q: ** twice at most", line)
 	}
 	if strings.Count(f[1], placeSegment) > 1 {
 		return c, fmt.Errorf("class %q: one {place} at most", line)
@@ -121,24 +125,9 @@ func (c accessClass) match(r *http.Request, path string) (place string, ok bool)
 	if c.methods != nil && !slices.Contains(c.methods, r.Method) {
 		return "", false
 	}
-	segs, pat := strings.Split(path, "/")[1:], c.segments
-	if n := len(pat); n > 0 && pat[n-1] == restSegment {
-		if pat = pat[:n-1]; len(segs) < len(pat) {
-			return "", false
-		}
-	} else if len(segs) != len(pat) {
+	place, ok = matchSegments(c.segments, strings.Split(path, "/")[1:])
+	if !ok {
 		return "", false
-	}
-	for i, p := range pat {
-		switch {
-		case p == placeSegment:
-			if !placeName.MatchString(segs[i]) {
-				return "", false
-			}
-			place = segs[i]
-		case !globMatch(p, segs[i]):
-			return "", false
-		}
 	}
 	for _, cond := range c.conds {
 		var values []string
@@ -152,6 +141,38 @@ func (c accessClass) match(r *http.Request, path string) (place string, ok bool)
 		}
 	}
 	return place, true
+}
+
+// matchSegments matches a path's segments, ** standing for any number of
+// them, and says which one is the place.
+func matchSegments(pat, segs []string) (place string, ok bool) {
+	for i, p := range pat {
+		if p == restSegment {
+			for k := i; k <= len(segs); k++ {
+				if place, ok := matchSegments(pat[i+1:], segs[k:]); ok {
+					return place, true
+				}
+			}
+			return "", false
+		}
+		if i >= len(segs) {
+			return "", false
+		}
+		switch {
+		case p == placeSegment:
+			if !placeName.MatchString(segs[i]) {
+				return "", false
+			}
+			rest, ok := matchSegments(pat[i+1:], segs[i+1:])
+			if !ok {
+				return "", false
+			}
+			return cmpOr(rest, segs[i]), true
+		case !globMatch(p, segs[i]):
+			return "", false
+		}
+	}
+	return "", len(pat) == len(segs)
 }
 
 // globMatch matches * as any text, and nothing else as special.
