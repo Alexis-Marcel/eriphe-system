@@ -56,7 +56,7 @@ export function Overview({ onOpen }: { onOpen: (id: string) => void }) {
             {seen.length > 0 && (
               <>
                 <h2>{t("espace.flux.point.glances")}</h2>
-                <ul>{seen.map((n) => row(n, n.attention!.why))}</ul>
+                <ul>{seen.map((n) => row(n, n.attention?.why ?? t("espace.flux.point.result")))}</ul>
               </>
             )}
           </div>

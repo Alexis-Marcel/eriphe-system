@@ -17,7 +17,7 @@ import { Overview } from "./Overview";
 //
 // The subject in front is the page the bar talks to (the store's talk);
 // the pages open behind it are those the user came from, and closing it
-// comes back to them. The user answers (an ask: link, its card), and the
+// comes back to them; one that waits, closed, is put off. The user answers (an ask: link, its card), and the
 // subject goes to Eriphe's orb: a moment later, in which they may stay,
 // the next one comes. Nothing ever takes the place of what they read: what
 // is heavier says so in Eriphe's line, once. With nothing in front, the
@@ -180,8 +180,25 @@ export function Flux({ boot }: { boot: api.Boot }) {
   } else {
     said = t("espace.flux.idle");
   }
-  const answering = show.mode !== "rest" && !cutting && !left && !brought;
+  // What Eriphe says of the subject in front, or with none there, is the
+  // line. Of another one, the line stays this subject's: its words come
+  // above, under that subject's name, and its work is the orb's to show.
+  const speaks = show.mode !== "rest" && !cutting && !left && !brought;
+  const elsewhere = speaks && !!front && show.node !== front;
+  const answering = speaks && !elsewhere;
+  const other = elsewhere && show.mode !== "work" && (
+    <div className="fx-other">
+      {show.node && (
+        <button type="button" className="orb-on" title={title(show.node)} onClick={() => go(show.node!, true)}>
+          {t("espace.orb.on", title(show.node))}
+        </button>
+      )}
+      <Words show={show} dismiss={dismiss} unfold={unfold} />
+    </div>
+  );
   const line = (
+    <>
+    {other}
     <div className={`fx-line${hot ? " hot" : ""}`}>
       <span ref={orb} className={`fx-orb${show.mode === "work" ? " working" : ""}`} aria-hidden="true" />
       {answering ? (
@@ -195,6 +212,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
       )}
       <span className="fx-acts">{acts}</span>
     </div>
+    </>
   );
   const count = (
     <button type="button" className="fx-count" aria-pressed={point || !front} title={t("espace.flux.point")} disabled={!front} onClick={() => setPoint(!point)}>
@@ -208,7 +226,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
         {key ? (
           <>
             <div className="fx-card" ref={card} key={key}>
-              <Page id={key} live={boot.live} talking={false} onTalk={() => undefined} onClose={() => void leave(key, false)} onOpen={(id) => go(id, true)} onAsked={() => setLeft(key)} />
+              <Page id={key} live={boot.live} talking={false} onTalk={() => undefined} onClose={() => (here ? put(key, "later") : void leave(key, false))} onOpen={(id) => go(id, true)} onAsked={() => setLeft(key)} />
             </div>
             <Near id={key} onOpen={(id) => go(id, true)} />
           </>

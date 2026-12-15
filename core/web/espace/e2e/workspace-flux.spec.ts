@@ -3,7 +3,9 @@ import { expect, test } from "./fixtures";
 
 // Flux, the workspace's other display (src/flux/), against the test core of
 // TestEspaceScenario: three subjects wait (/e2e/flux). It is chosen in the
-// settings and left there; meanwhile the subjects come one at a time.
+// settings and left there; meanwhile the subjects come one at a time. Its
+// nodes stay on the test core's graph: named to play last, after the specs
+// that measure where the bubbles are.
 
 const front = (page: Page) => page.locator(".fx-card article.pg");
 const line = (page: Page) => page.locator(".fx-line");
@@ -112,4 +114,35 @@ test("flux: nothing comes while the user writes", async ({ page, request }) => {
   await expect(front(page)).toHaveCount(0);
   await input.fill("");
   await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
+});
+
+test("flux: what Eriphe says of the subject before never takes the line of the one in front", async ({ page, request }) => {
+  const problems = errors(page);
+  await request.post("/e2e/flux");
+  await page.goto("/espace");
+  await choose(page, "Flux");
+  await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
+  // Eriphe is held at work on the quote; meanwhile the user goes on.
+  const input = page.locator(".cs-bar input:not([type=file])");
+  await input.fill("Prends ton temps.");
+  await input.press("Enter");
+  await expect(page.locator(".fx-orb")).toHaveClass(/working/);
+  await line(page).getByRole("button", { name: "La suite" }).click();
+  await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
+  await expect(page.locator(".fx-orb")).toHaveClass(/working/);
+  await expect(line(page).locator(".fx-said")).toHaveText("L'article attend ton choix de version.");
+  // Its answer comes: said apart, under the quote's name.
+  expect((await request.post("/e2e/finish/hold")).ok()).toBe(true);
+  await expect(page.locator(".fx-other")).toContainText("Devis pour Nova");
+  await expect(line(page).locator(".fx-said")).toHaveText("L'article attend ton choix de version.");
+
+  // Closed while it waits, a subject is put off: it does not come back alone.
+  await front(page).getByRole("button", { name: "Fermer cette page" }).click();
+  await expect(front(page)).toHaveAttribute("aria-label", "Voyage à Lisbonne");
+  await line(page).getByRole("button", { name: "C'est vu" }).click();
+  await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
+  await front(page).getByRole("button", { name: "Fermer cette page" }).click();
+  await page.waitForTimeout(2600);
+  await expect(front(page)).toHaveCount(0);
+  expect(problems).toEqual([]);
 });

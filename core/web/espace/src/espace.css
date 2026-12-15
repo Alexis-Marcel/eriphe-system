@@ -1147,7 +1147,7 @@ li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 .fx-card > .pg::before { display: none; }
 /* The question at a page's end and its answers stay in sight. */
 .fx-card .pg-doc { --fx-acts: 64px; }
-.fx-card .pg-doc > .md-p:has(+ .md-acts:last-child) { position: sticky; bottom: calc(var(--fx-acts) - var(--sp-5)); z-index: 2; margin: var(--sp-4) calc(-1 * var(--pg-pad)) 0; padding: var(--sp-4) var(--pg-pad) 0; border-top: 1px solid var(--line); background: var(--card); color: var(--fg); font-weight: 500; }
+.fx-card .pg-doc > .md-p:has(+ .md-acts:last-child) { position: sticky; bottom: calc(var(--fx-acts) - var(--sp-5)); z-index: 2; margin: var(--sp-4) calc(-1 * var(--pg-pad)) 0; padding: var(--sp-4) var(--pg-pad) 0; border-top: 1px solid var(--line); background: var(--card); color: var(--fg); font-weight: 500; max-height: 8em; overflow-y: auto; }
 .fx-card .pg-doc > .md-acts:last-child { position: sticky; bottom: calc(-1 * var(--sp-5)); z-index: 2; height: var(--fx-acts); margin: calc(-1 * var(--sp-5)) calc(-1 * var(--pg-pad)) calc(-1 * var(--sp-5)); padding: 0 var(--pg-pad) var(--sp-3); display: flex; align-items: flex-end; background: var(--card); }
 .fx-card .md-acts:last-child .a2-asks { width: 100%; margin: 0; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .fx-card .md-acts:last-child .btn { flex: none; }
@@ -1159,6 +1159,12 @@ li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 .fx-orb.working { animation: orb-work 1.6s ease-in-out infinite; }
 .fx-said { flex: 1; min-width: 0; margin: 0; display: flex; align-items: flex-start; gap: 8px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
 .fx-said > .orb-text, .fx-said > .orb-answer { flex: 1; min-width: 0; }
+.fx-other { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 0 0 2px 42px; font-size: 13.5px; line-height: 1.45; color: var(--fg2); }
+.fx-other > :is(.orb-text, .orb-answer) { flex: 1; min-width: 0; }
+.fx-other > .orb-on { max-width: 24ch; }
+.ls-flux { margin: 0 4px 10px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.4; }
+.ls-flux span { flex: 1; min-width: 0; }
+.ls-flux .btn { flex: none; }
 .fx-line.hot .fx-said { color: var(--hot-text); font-weight: 500; }
 .fx-acts { flex: none; display: flex; gap: 8px; }
 .fx-acts .btn { white-space: nowrap; }

@@ -1445,7 +1445,7 @@ func (sc *scenario) handleView(rw http.ResponseWriter, r *http.Request) {
 	rw.WriteHeader(http.StatusNoContent)
 }
 
-// handleFlux is POST /e2e/flux (flux.spec.ts): what other specs left
+// handleFlux is POST /e2e/flux (workspace-flux.spec.ts): what other specs left
 // waiting put away, and three subjects that wait: a quote to settle (4),
 // an article to read (3) and a trip to book (3), the article with what is
 // around it. Their ids, by name.
@@ -1484,8 +1484,7 @@ func (sc *scenario) handleFlux(rw http.ResponseWriter, r *http.Request) {
 	writeJSON(rw, http.StatusOK, ids)
 }
 
-// handleFluxEnd is POST /e2e/flux/end: nothing waits any more, so that the
-// next spec finds its own nodes alone lit.
+// handleFluxEnd is POST /e2e/flux/end: nothing waits any more.
 func (sc *scenario) handleFluxEnd(rw http.ResponseWriter, r *http.Request) {
 	c := sc.c
 	for _, it := range c.attentionOpen() {

@@ -28,11 +28,13 @@ export function queue(nodes: Record<string, GraphNode>): GraphNode[] {
     });
 }
 
-// glances are what is there to see, and asks nothing.
+// glances are what is there to see, and asks nothing: the light items, and
+// the results of a work finished, which stay until the user says it done
+// (node_status.go: waits, with no item).
 export function glances(nodes: Record<string, GraphNode>): GraphNode[] {
   return Object.values(nodes)
-    .filter((n) => n.attention && n.attention.weight < BROUGHT && !n.attention.act)
-    .sort((a, b) => time(b.attention!.at) - time(a.attention!.at));
+    .filter((n) => (n.attention ? n.attention.weight < BROUGHT && !n.attention.act : n.status === "waits"))
+    .sort((a, b) => time(b.attention?.at ?? b.updated) - time(a.attention?.at ?? a.updated));
 }
 
 export const running = (nodes: Record<string, GraphNode>): GraphNode[] => Object.values(nodes).filter((n) => n.status === "running").sort((a, b) => time(b.updated) - time(a.updated));
@@ -41,7 +43,7 @@ export const running = (nodes: Record<string, GraphNode>): GraphNode[] => Object
 // changed last, neither at work nor waiting.
 export const latest = (nodes: Record<string, GraphNode>, n: number): GraphNode[] =>
   Object.values(nodes)
-    .filter((x) => !x.file && !x.attention && x.status !== "running")
+    .filter((x) => !x.file && !x.attention && x.status !== "running" && x.status !== "waits")
     .sort((a, b) => time(b.updated) - time(a.updated))
     .slice(0, n);
 

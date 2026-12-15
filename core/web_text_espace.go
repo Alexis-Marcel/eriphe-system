@@ -67,6 +67,7 @@ var espaceStrings = map[string]map[string]string{
 		"espace.flux.held":          "D'accord. Dis-moi quand tu veux.",
 		"espace.flux.go":            "On y va",
 		"espace.flux.idle":          "Dis-moi ce que tu veux avancer.",
+		"espace.flux.point.result":  "Fini, à relire quand tu veux",
 
 		// Le graphe, ses pages et l'affichage tête haute (graph/, page/,
 		// hud/). À l'écran, une bulle ou un sujet, jamais un nœud.
@@ -317,6 +318,7 @@ var espaceStrings = map[string]map[string]string{
 		"espace.flux.held":          "All right. Tell me when.",
 		"espace.flux.go":            "Let's go",
 		"espace.flux.idle":          "Tell me what you want to move forward.",
+		"espace.flux.point.result":  "Finished, to read when you like",
 
 		// The graph, its pages and the head-up display (graph/, page/, hud/).
 		"espace.graph":          "Your subjects and their bubbles",

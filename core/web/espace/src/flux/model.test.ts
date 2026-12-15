@@ -26,9 +26,9 @@ describe("the queue", () => {
   });
 
   it("leaves what is only a glance to the overview, but never a yes to give", () => {
-    const g = graph(n("glance", { weight: 2 }), n("rule", { weight: 1, act: true }));
+    const g = graph(n("glance", { weight: 2 }), n("result", undefined, { status: "waits" }), n("rule", { weight: 1, act: true }));
     expect(ids(queue(g))).toEqual(["rule"]);
-    expect(ids(glances(g))).toEqual(["glance"]);
+    expect(ids(glances(g))).toEqual(["glance", "result"]);
   });
 
   it("lets only what is heavy, and heavier than what is read, speak", () => {
