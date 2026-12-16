@@ -10,7 +10,6 @@ import { Page } from "../page/Page";
 import { cuts, itemKey, next, queue } from "./model";
 import { Near } from "./Near";
 import { Overview } from "./Overview";
-import { Talk, useRoom, useTalk } from "./Talk";
 
 // Flux, the workspace's other display (espace_mode.go): one subject at a
 // time, brought to the user from the attention queue. The same pages, the
@@ -60,12 +59,10 @@ export function Flux({ boot }: { boot: api.Boot }) {
   const [held, setHeld] = useState(false); // the overview, asked for: nothing comes by itself
   const [brought, setBrought] = useState<string | null>(null); // a page Eriphe opened while the user wrote
   const [away, setAway] = useState(""); // back from an absence: when they left, until they go on
+  const [folded, setFolded] = useState<string | null>(null); // the answer put away, by its key
   const card = useRef<HTMLDivElement>(null);
   const orb = useRef<HTMLSpanElement>(null);
   const moving = useRef(false);
-
-  const lines = useTalk(front, boot.live);
-  const talks = useRoom() && lines.length > 0;
 
   const title = (id: string) => titleOf(nodes[id], t("espace.external"));
   const waiting = queue(nodes);
@@ -225,10 +222,13 @@ export function Flux({ boot }: { boot: api.Boot }) {
   // above, under that subject's name, and its work is the orb's to show.
   const speaks = show.mode !== "rest" && !cutting && !left && !brought;
   const elsewhere = speaks && !!front && show.node !== front;
-  // The exchange on this subject is beside its page, when there is room:
-  // the line does not say it again, but for a failure and its way out.
-  const beside = talks && !elsewhere && (show.mode === "answer" || (show.mode === "work" && !!show.draft));
-  const answering = speaks && !elsewhere && !beside;
+  // Its answer on this subject is whole, and stays until the user moves
+  // on; a click on the page puts it away, the orb brings it back.
+  const answer = speaks && !!front && !elsewhere && show.mode === "answer" ? show.key : null;
+  useLayoutEffect(() => {
+    if (answer) unfold();
+  }, [answer, unfold]);
+  const answering = speaks && !elsewhere && (!answer || answer !== folded);
   const other = elsewhere && show.mode !== "work" && (
     <div className="fx-other">
       {show.node && (
@@ -243,10 +243,12 @@ export function Flux({ boot }: { boot: api.Boot }) {
     <>
     {other}
     <div className={`fx-line${hot ? " hot" : ""}`}>
-      <span ref={orb} className={`fx-orb${show.mode === "work" ? " working" : ""}`} aria-hidden="true" />
+      <span ref={orb} className={`fx-orb${show.mode === "work" ? " working" : ""}`} aria-hidden={answer ? undefined : "true"}>
+        {answer && <button type="button" aria-label={t("espace.orb.last")} title={t("espace.orb.last")} aria-expanded={answering} onClick={() => setFolded(answering ? answer : null)} />}
+      </span>
       {answering ? (
         <div className="fx-said">
-          <Words show={show.words?.full ? { ...show, full: true } : show} dismiss={dismiss} unfold={unfold} />
+          <Words show={show} dismiss={answer ? () => setFolded(answer) : dismiss} unfold={unfold} />
         </div>
       ) : (
         <p className="fx-said" role="status">
@@ -263,12 +265,11 @@ export function Flux({ boot }: { boot: api.Boot }) {
   );
 
   return (
-    <main className={talks ? "fx talks" : "fx"}>
-      {talks && <Talk lines={lines} draft={show.mode === "work" && show.node === front ? show.draft : undefined} />}
+    <main className="fx">
       <div className="fx-stage">
         {key ? (
           <>
-            <div className="fx-card" ref={card} key={key}>
+            <div className="fx-card" ref={card} key={key} onClick={() => answer && setFolded(answer)}>
               <Page id={key} live={boot.live} talking={false} onTalk={() => undefined} onClose={() => (here ? put(key) : void leave(key, false))} onOpen={(id) => go(id, true)} flux />
             </div>
             <Near id={key} onOpen={(id) => go(id, true)} />

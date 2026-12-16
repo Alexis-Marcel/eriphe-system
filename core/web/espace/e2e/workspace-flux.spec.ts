@@ -59,20 +59,19 @@ test("flux: subjects come one at a time, each until it is answered, and the grap
   // No button to move on: a question keeps it, Eriphe answers on it.
   await expect(line(page).getByRole("button")).toHaveCount(0);
   await say(page, "Pourquoi ce prix ?");
-  // The exchange is whole beside the page; the line keeps why it waits.
-  const talk = page.locator(".fx-talk");
-  await expect(talk.locator("li").first()).toHaveText("Pourquoi ce prix ?");
-  await expect(talk.locator("li").nth(1)).toContainText("une dernière phrase, tout au bout.");
+  // Its answer is whole over the bar, and the page gives it the room.
+  const answer = line(page).locator(".orb-answer"), orb = line(page).getByRole("button", { name: "Revoir la dernière réponse" });
+  await expect(answer).toContainText("une dernière phrase, tout au bout.");
+  await expect(line(page).getByRole("button", { name: "Voir plus" })).toHaveCount(0);
+  const [a, b] = [(await front(page).boundingBox())!, (await line(page).boundingBox())!];
+  expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/line1440.png` });
+  // A click on the page puts it away, the orb brings it back.
+  await front(page).getByText("Le devis fait 2 400 €.").click();
+  await expect(answer).toHaveCount(0);
   await expect(line(page)).toContainText("Sam attend le devis avant ce soir.");
-  const [a, b] = [(await talk.boundingBox())!, (await front(page).boundingBox())!];
-  expect(a.x + a.width).toBeLessThanOrEqual(b.x);
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/talk1440.png` });
-  // No room beside: the answer is over the bar, whole too.
-  await page.setViewportSize({ width: 1100, height: 800 });
-  await expect(talk).toHaveCount(0);
-  await expect(line(page)).toContainText("une dernière phrase, tout au bout.");
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/talk1100.png` });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await orb.click();
+  await expect(answer).toContainText("une dernière phrase, tout au bout.");
   await page.waitForTimeout(2000);
   await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
   await expect(page.locator(".fx-count")).toHaveText("3 t'attendent");

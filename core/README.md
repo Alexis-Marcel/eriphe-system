@@ -4099,8 +4099,6 @@ token in `X-CSRF-Token`:
   kv `espace_mode`, apart from the view, which any open tab writes whole; the boot gives it (`mode`).
 - `GET /api/espace/back`: `{left}`, when the user had left, once they are back from an absence of an
   hour or more (`lastAbsence`) and have not seen what moved since; `PUT` `{left}`: they saw it.
-- `GET /api/nodes/{id}/talk`: `{lines: [{seq, at, mine, text}]}`, what the user and Eriphe said on the node in the
-  last day (`node_talk.go`), which Flux shows whole beside its page.
 - `POST /api/nodes/{id}/attention` `{do: later}`: what waits on the node goes after the rest (its page
   was closed in Flux).
 - `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, fileNodes}`: the pages open, the one the bar talks
@@ -4118,7 +4116,8 @@ token in `X-CSRF-Token`:
 
 - `flux/`: the other display (`Flux.tsx`), chosen in the settings of the corner: the subject in
   front, brought from the attention queue (`model.ts`: the order, what may speak while the user
-  reads, what is around a subject), Eriphe's line over the bar, the overview when nothing is in
+  reads, what is around a subject), Eriphe's line over the bar (its last answer whole, until the
+  user writes, moves on or clicks the page; the orb brings it back), the overview when nothing is in
   front or on request, and beside the subject what it belongs to, holds and links (`Near.tsx`). On a
   phone the workspace is the list in both displays.
 - `data/`: the requests (`api.ts`), the stream (`stream.ts`: one per page) and the store (`store.ts`, Zustand): the graph as streamed, what is

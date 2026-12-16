@@ -74,7 +74,7 @@ export function OrbProvider({ children }: { children: ReactNode }) {
   }, []);
   const now = clock();
   const base = orbShow(feed, { now, sent, closed, met: (k) => met.get(k), nodes });
-  const show = base.words?.full && unfolded.has(base.key) ? { ...base, full: true } : base;
+  const show = base.words && unfolded.has(base.key) ? { ...base, full: true } : base;
   if (show.mode !== "rest" && !met.has(show.key)) met.set(show.key, now);
   const current = useRef(show);
   current.current = show;
