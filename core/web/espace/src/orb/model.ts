@@ -39,7 +39,7 @@ export type Show = {
   words?: OrbWords; // Eriphe's words
   draft?: string; // the first line of what it writes
   pinned?: boolean; // stays until the user moves on
-  full?: boolean; // its words unfolded whole (« Voir plus »): they stay until the user moves on
+  full?: boolean; // its words unfolded whole (« Voir plus », or in Flux): they stay until the user moves on
 };
 
 // WORDS_MS is how long Eriphe's words stay beside a subject when nothing

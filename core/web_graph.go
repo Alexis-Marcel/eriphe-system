@@ -44,7 +44,6 @@ func (w *web) graphRoutes(mux *webMux) {
 	w.nodeFileRoutes(mux) // web_node_files.go: the file a node carries
 	mux.Handle("GET /api/nodes/{id}", w.auth(w.handleNodePage))
 	mux.Handle("GET /api/nodes/{id}/trace", w.auth(w.handleNodeTrace))
-	mux.Handle("GET /api/nodes/{id}/talk", w.auth(w.handleNodeTalk))
 	mux.Handle("GET /api/nodes/{id}/md", w.auth(w.handleNodeMD))
 	mux.Handle("GET /api/proposals/{ref}", w.auth(w.handleProposal)) // web_proposals.go
 	mux.Handle("GET /api/report/turns", w.auth(w.handleTurnReport))  // turn_report.go

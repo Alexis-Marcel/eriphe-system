@@ -428,13 +428,6 @@ export async function sawBack(left: string): Promise<boolean> {
   return (await sendJSON("PUT", "/api/espace/back", { left })).status === 204;
 }
 
-// What was said on a node lately (node_talk.go), the oldest first; mine:
-// the user's words.
-export type TalkLine = { seq: number; at: string; mine?: boolean; text: string };
-export async function nodeTalk(id: string): Promise<TalkLine[]> {
-  return (await getJSON<{ lines: TalkLine[] }>(`${nodePath(id)}/talk`))?.lines ?? [];
-}
-
 // putOff puts what waits on a node after the rest: its page was closed.
 export async function putOff(id: string): Promise<boolean> {
   return (await sendJSON("POST", `${nodePath(id)}/attention`, { do: "later" })).status === 204;

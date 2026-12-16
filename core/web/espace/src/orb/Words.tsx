@@ -44,7 +44,7 @@ export function Words({ show, dismiss, unfold }: { show: Show; dismiss: () => vo
       );
     case "answer":
       if (!show.words) return null;
-      if (show.words.whole || show.full) {
+      if (show.words.whole || (show.full && show.words.full)) {
         return (
           <>
             <div className="orb-answer">
