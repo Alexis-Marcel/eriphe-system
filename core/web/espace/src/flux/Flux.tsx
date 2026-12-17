@@ -23,8 +23,7 @@ import { Overview } from "./Overview";
 //
 // There is no button to move on: the user writes, or picks an answer of the
 // page's, and Eriphe judges whether the subject is settled (flux_move.go).
-// Its answer comes first, on the subject they wrote about, with what comes
-// next under it; once there was time to read it (readingTime), the subject
+// Its answer comes first, on the subject they wrote about; once there was time to read it (readingTime), the subject
 // goes into Eriphe's orb and the next one comes, with Eriphe's words on what
 // it wants of the user. A card answered does the same, after what Eriphe
 // says of it. Nothing ever takes the place of what they read: what
@@ -240,9 +239,11 @@ export function Flux({ boot }: { boot: api.Boot }) {
   };
 
   // Eriphe's line: what it answers, else what happens now.
-  const then = left ? (open.length > 1 ? open.filter((x) => x !== left).at(-1) : after?.id) : undefined;
   const says = (): string => {
-    if (left) return then ? t("espace.flux.left.next", title(then)) : t("espace.flux.left");
+    if (left) {
+      const n = open.length > 1 ? open.filter((x) => x !== left).at(-1) : after?.id;
+      return n ? t("espace.flux.left.next", title(n)) : t("espace.flux.left");
+    }
     if (heard) return t("espace.flux.heard");
     if (brought && nodes[brought]) return t("espace.flux.brought", title(brought));
     if (cutting) return t("espace.flux.cut", title(cutting.id), cutting.attention!.why);
@@ -301,11 +302,6 @@ export function Flux({ boot }: { boot: api.Boot }) {
         </p>
       )}
     </div>
-    {left && then && answering && (
-      <button type="button" className="fx-then" onClick={() => void leave(left, true)}>
-        {t("espace.flux.then", title(then))}
-      </button>
-    )}
     </>
   );
   const count = (

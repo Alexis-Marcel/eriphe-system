@@ -55,8 +55,7 @@ away, and the same bubbles are behind both.
   the rest, the one that has waited longest first. Beside it, where it sits: what it belongs to,
   what is under it and what it is linked to.
 - There is no button to move on: you write, and Eriphe judges. « Go ahead », « seen » or « later »,
-  and Eriphe answers on the subject first; once you had time to read it, the next one comes (it is
-  named under the answer: click it to go at once), while Eriphe works on the one you left; what it
+  and Eriphe answers on the subject first; once you had time to read it, the next one comes, while Eriphe works on the one you left; what it
   needs from you then brings it back. A question or a correction, and the page stays. Wrong? Say « next », or « back to
   the quote ». Closing a page (✕) puts it after the others.
 - Eriphe's answer is whole, over the bar, and the page gives it the room. It goes when you write or

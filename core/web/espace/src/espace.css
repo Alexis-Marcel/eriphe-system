@@ -1202,8 +1202,6 @@ li:hover .a2-inline-no, .a2-inline-no:focus-visible { opacity: 1; }
 @media (max-width: 1259px) { .fx-near { display: none; } }
 /* Eriphe's answer, whole: the orb at its first line. */
 .fx-line:has(.orb-answer) { align-items: flex-start; padding-bottom: 8px; }
-.fx-then { justify-self: start; margin: -6px 0 2px 42px; padding: 2px 0; border: 0; background: none; color: var(--fg3); font-size: 13.5px; text-align: left; cursor: pointer; }
-.fx-then:hover { color: var(--fg); }
 .fx-said .orb-answer { max-height: 45vh; }
 .fx-said .orb-answer .a2-markdown { font-size: 15px; }
 @media (min-width: 1260px) { .fx-card .pg-kicker { display: none; } }
