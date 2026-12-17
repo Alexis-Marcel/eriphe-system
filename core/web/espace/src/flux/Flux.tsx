@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Markdown } from "../a2ui/markdown";
 import * as api from "../data/api";
 import { closePage, openPage, step, store, talkTo, useGraph } from "../data/store";
 import { titleOf } from "../graph/model";
@@ -7,7 +8,7 @@ import { Bar } from "../orb/Bar";
 import { useOrb } from "../orb/useOrb";
 import { Words } from "../orb/Words";
 import { Page } from "../page/Page";
-import { cuts, itemKey, next, queue } from "./model";
+import { cuts, itemKey, next, queue, readingTime } from "./model";
 import { Near } from "./Near";
 import { Overview } from "./Overview";
 
@@ -22,13 +23,17 @@ import { Overview } from "./Overview";
 //
 // There is no button to move on: the user writes, or picks an answer of the
 // page's, and Eriphe judges whether the subject is settled (flux_move.go).
-// It then goes into Eriphe's orb, and the next one comes; a card answered
-// moves on by itself. Nothing ever takes the place of what they read: what
+// Its answer comes first, on the subject they wrote about, with what comes
+// next under it; once there was time to read it (readingTime), the subject
+// goes into Eriphe's orb and the next one comes, with Eriphe's words on what
+// it wants of the user. A card answered does the same, after what Eriphe
+// says of it. Nothing ever takes the place of what they read: what
 // is heavier says so in Eriphe's line. With nothing in front, the next
 // subject is announced, then comes, unless the user writes, asked for the
 // overview, or put it off.
 
-export const LEAVES_AFTER = 1600; // ms the line says what comes next before the subject goes
+export const LEAVES_AFTER = 1600; // ms the line says what comes next before the subject goes, with no answer to read
+export const HEARD_AFTER = 20_000; // ms a card answered waits for what Eriphe says of it
 export const COMES_AFTER = 2000; // ms between a subject's announcement and its coming
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -56,6 +61,8 @@ export function Flux({ boot }: { boot: api.Boot }) {
   const front = talk && nodes[talk] ? talk : null;
   const leaving = useGraph((s) => s.leaving);
   const [left, setLeft] = useState<string | null>(null); // the subject settled, about to go
+  const [heard, setHeard] = useState<string | null>(null); // its card answered, Eriphe about to speak
+  const [starts, setStarts] = useState(false); // from the home, the first subject is about to come
   const [held, setHeld] = useState(false); // the overview, asked for: nothing comes by itself
   const [brought, setBrought] = useState<string | null>(null); // a page Eriphe opened while the user wrote
   const [away, setAway] = useState(""); // back from an absence: when they left, until they go on
@@ -108,6 +115,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
 
   const go = useCallback((id: string, behind = false) => {
     setLeft(null);
+    setStarts(false);
     setHeld(false);
     setBrought(null);
     step(store, openPage, id, behind);
@@ -146,23 +154,52 @@ export function Flux({ boot }: { boot: api.Boot }) {
   useEffect(() => {
     if (!leaving || leaving.seq === done.current) return;
     done.current = leaving.seq;
-    const first = queue(store.getState().nodes)[0];
     if (front && leaving.node === front) setLeft(front);
-    else if (!front && !leaving.node && first) go(first.id);
-  }, [leaving, front, go]);
+    else if (!front && !leaving.node) setStarts(true);
+  }, [leaving, front]);
   // A card answered settles the subject in front, when it was what waited
-  // there and nothing does any more.
+  // there and nothing does any more: once Eriphe said what came of it (it
+  // moves on then), or had nothing to say.
   const was = useRef<{ id: string | null; act: boolean }>({ id: null, act: false });
   useEffect(() => {
-    if (was.current.id === front && was.current.act && front && !here) setLeft(front);
+    if (was.current.id === front && was.current.act && front && !here) setHeard(front);
     was.current = { id: front, act: !!here?.act };
   }, [front, here]);
   useEffect(() => {
+    if (!heard) return;
+    if (heard !== front || here || left) return setHeard(null);
+    const id = setTimeout(() => setLeft(heard), HEARD_AFTER);
+    return () => clearTimeout(id);
+  }, [heard, front, here, left]);
+  // They wrote again: Eriphe judges anew, nothing goes by what it said before.
+  const sent = useGraph((s) => s.sent);
+  useEffect(() => {
+    if (!sent) return;
+    setLeft(null);
+    setHeard(null);
+    setStarts(false);
+  }, [sent]);
+  // Its answer is read before the subject goes.
+  const busy = show.mode === "work" && show.node === front;
+  const stays = show.mode === "answer" && show.node === front ? readingTime(show.words?.full ?? show.words?.text ?? "") : LEAVES_AFTER;
+  useEffect(() => {
     if (!left) return;
     if (left !== front) return setLeft(null);
-    const id = setTimeout(() => (writing() ? setLeft(null) : void leave(left, true)), LEAVES_AFTER);
+    if (busy) return;
+    const id = setTimeout(() => (writing() ? setLeft(null) : void leave(left, true)), stays);
     return () => clearTimeout(id);
-  }, [left, front, leave]);
+  }, [left, front, busy, stays, leave]);
+  useEffect(() => {
+    if (!starts) return;
+    if (front) return setStarts(false);
+    if (busy) return;
+    const id = setTimeout(() => {
+      const first = queue(store.getState().nodes)[0];
+      if (first && !writing()) go(first.id);
+      else setStarts(false);
+    }, stays);
+    return () => clearTimeout(id);
+  }, [starts, front, busy, stays, go]);
 
   // A page Eriphe opens (node_show) comes in front, the one read stays
   // behind it; while the user writes, it waits to be asked.
@@ -203,11 +240,10 @@ export function Flux({ boot }: { boot: api.Boot }) {
   };
 
   // Eriphe's line: what it answers, else what happens now.
+  const then = left ? (open.length > 1 ? open.filter((x) => x !== left).at(-1) : after?.id) : undefined;
   const says = (): string => {
-    if (left) {
-      const n = open.length > 1 ? open.filter((x) => x !== left).at(-1) : after?.id;
-      return n ? t("espace.flux.left.next", title(n)) : t("espace.flux.left");
-    }
+    if (left) return then ? t("espace.flux.left.next", title(then)) : t("espace.flux.left");
+    if (heard) return t("espace.flux.heard");
     if (brought && nodes[brought]) return t("espace.flux.brought", title(brought));
     if (cutting) return t("espace.flux.cut", title(cutting.id), cutting.attention!.why);
     if (away) return waiting.length ? t("espace.flux.return", title(waiting[0].id)) : t("espace.flux.return.none");
@@ -220,7 +256,7 @@ export function Flux({ boot }: { boot: api.Boot }) {
   // What Eriphe says of the subject in front, or with none there, is the
   // line. Of another one, the line stays this subject's: its words come
   // above, under that subject's name, and its work is the orb's to show.
-  const speaks = show.mode !== "rest" && !cutting && !left && !brought;
+  const speaks = show.mode !== "rest" && !cutting && !brought;
   const elsewhere = speaks && !!front && show.node !== front;
   // Its answer on this subject is whole, and stays until the user moves
   // on; a click on the page puts it away, the orb brings it back.
@@ -229,6 +265,9 @@ export function Flux({ boot }: { boot: api.Boot }) {
     if (answer) unfold();
   }, [answer, unfold]);
   const answering = speaks && !elsewhere && (!answer || answer !== folded);
+  // What Eriphe says of the subject in front as it comes: what it is, and
+  // what it wants of the user.
+  const intro = front && !answering && !left && !heard && !brought && !cutting ? here?.say : undefined;
   const other = elsewhere && show.mode !== "work" && (
     <div className="fx-other">
       {show.node && (
@@ -243,12 +282,18 @@ export function Flux({ boot }: { boot: api.Boot }) {
     <>
     {other}
     <div className={`fx-line${hot ? " hot" : ""}`}>
-      <span ref={orb} className={`fx-orb${show.mode === "work" ? " working" : ""}`} aria-hidden={answer ? undefined : "true"}>
+      <span ref={orb} className={`fx-orb${show.mode === "work" || heard ? " working" : ""}`} aria-hidden={answer ? undefined : "true"}>
         {answer && <button type="button" aria-label={t("espace.orb.last")} title={t("espace.orb.last")} aria-expanded={answering} onClick={() => setFolded(answering ? answer : null)} />}
       </span>
       {answering ? (
         <div className="fx-said">
           <Words show={show} dismiss={answer ? () => setFolded(answer) : dismiss} unfold={unfold} />
+        </div>
+      ) : intro ? (
+        <div className="fx-said" role="status">
+          <div className="orb-answer">
+            <Markdown text={intro} newTab={t("espace.a2.newtab")} />
+          </div>
         </div>
       ) : (
         <p className="fx-said" role="status">
@@ -256,6 +301,11 @@ export function Flux({ boot }: { boot: api.Boot }) {
         </p>
       )}
     </div>
+    {left && then && answering && (
+      <button type="button" className="fx-then" onClick={() => void leave(left, true)}>
+        {t("espace.flux.then", title(then))}
+      </button>
+    )}
     </>
   );
   const count = (

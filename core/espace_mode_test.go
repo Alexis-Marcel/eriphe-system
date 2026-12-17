@@ -99,6 +99,10 @@ func TestFluxKeepsAnItemUntilEripheMovesOn(t *testing.T) {
 	if _, err := c.fluxMove(fluxMoveIn{Do: "next"}); err != nil || lit() {
 		t.Fatalf("next: %v, lit %v", err, lit())
 	}
+	if x, _ := c.lastShown(); x.Leave {
+		t.Fatalf("the screen goes on before the answer: %+v", x)
+	}
+	c.fluxTurnEnded(false)
 	if x, _ := c.lastShown(); !x.Leave || x.Node != id {
 		t.Fatalf("the screen is not told: %+v", x)
 	}
@@ -122,6 +126,7 @@ func TestFluxMoveFromHome(t *testing.T) {
 	if _, err := c.fluxMove(fluxMoveIn{Do: "next"}); err != nil {
 		t.Fatal(err)
 	}
+	c.fluxTurnEnded(false)
 	a := c.graphRow(mustSum(t, c, id)).Attention
 	if x, _ := c.lastShown(); !x.Leave || x.Node != "" || a == nil || a.Later != nil {
 		t.Fatalf("next: %+v, %+v", x, a)
@@ -205,7 +210,7 @@ func TestFluxInstructions(t *testing.T) {
 	if h := c.turnHead(time.Now()); strings.Contains(h, "flux") {
 		t.Fatalf("the way back is said twice: %q", h)
 	}
-	if n := len([]rune(fluxPrompt)); n > 2600 {
+	if n := len([]rune(fluxPrompt)); n > 2700 {
 		t.Errorf("read at every turn, Flux's lines are %d runes", n)
 	}
 	for _, key := range []string{"`until`", "`next`", "`waiting`"} { // what the page's head draws (web/espace, flux/Aim.tsx)

@@ -775,6 +775,9 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 	// What settles a subject in Flux, or not (workspace-flux.spec.ts).
 	case sc.c.flux() && slices.Contains([]string{"Envoie-le", "C'est bon pour moi.", "On y va."}, said):
 		b.self("flux_move", map[string]any{"do": "next"})
+		if said == "Envoie-le" {
+			return "C'est parti : j'envoie le devis à Sam."
+		}
 		return "C'est noté."
 	case sc.c.flux() && said == "Plus tard.":
 		b.self("flux_move", map[string]any{"do": "later"})
@@ -1493,6 +1496,8 @@ func (sc *scenario) handleFlux(rw http.ResponseWriter, r *http.Request) {
 			sc.t.Errorf("flux: %v", err)
 		}
 	}
+	// What Eriphe wrote of the trip on its own: the subject comes with it.
+	c.store.addNodeMessage(roleBrain, "J'ai trouvé tes vols pour **Lisbonne**, celui du matin est le moins cher.\n\nDis-moi lequel je prends.", "", ids["trip"], true)
 	cur, err := c.nodes.Read(ids["devis"], 0)
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)

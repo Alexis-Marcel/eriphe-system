@@ -55,11 +55,14 @@ away, and the same bubbles are behind both.
   the rest, the one that has waited longest first. Beside it, where it sits: what it belongs to,
   what is under it and what it is linked to.
 - There is no button to move on: you write, and Eriphe judges. « Go ahead », « seen » or « later »,
-  and the next subject comes, while Eriphe works on the one you left; what it needs from you then
-  brings it back. A question or a correction, and the page stays. Wrong? Say « next », or « back to
+  and Eriphe answers on the subject first; once you had time to read it, the next one comes (it is
+  named under the answer: click it to go at once), while Eriphe works on the one you left; what it
+  needs from you then brings it back. A question or a correction, and the page stays. Wrong? Say « next », or « back to
   the quote ». Closing a page (✕) puts it after the others.
 - Eriphe's answer is whole, over the bar, and the page gives it the room. It goes when you write or
   click the page; click the orb to read it again.
+- A subject comes with a sentence of Eriphe's: what happened, what you have to do or check, and why
+  it takes you. A work that ended and needs nothing of you does not come: the overview lists it.
 - Nothing takes the place of what you read, and nothing comes while you write. Something heavier
   says so in Eriphe's line, above the bar.
 - With nothing in front, or when you click how many are waiting (again to go back), the overview: what waits and why,

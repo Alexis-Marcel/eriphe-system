@@ -78,8 +78,14 @@ test("flux: subjects come one at a time, each until it is answered, and the grap
 
   // Answered, it goes, and the next comes: who waited the longest.
   await front(page).getByRole("button", { name: "Envoie-le" }).click();
-  await expect(line(page)).toContainText("Je t'amène « Article sur les agents »");
+  // Eriphe's answer first, on the quote, with what comes next.
+  await expect(line(page)).toContainText("C'est parti : j'envoie le devis à Sam.");
+  await expect(page.locator(".fx-then")).toHaveText("Ensuite : « Article sur les agents »");
+  await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/then.png` });
   await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
+  await expect(page.locator(".fx-other")).toHaveCount(0);
+  await expect(line(page)).toContainText("L'article attend ton choix de version.");
   await expect(page.locator(".fx-count")).toHaveText("2 t'attendent");
 
   // What is around it; one of them opens over it, and closing it comes back.
@@ -93,6 +99,10 @@ test("flux: subjects come one at a time, each until it is answered, and the grap
   // Put off, it comes after the rest; seen, the other leaves the queue.
   await say(page, "Plus tard.");
   await expect(front(page)).toHaveAttribute("aria-label", "Voyage à Lisbonne");
+  // It comes with what Eriphe wants of them, whole.
+  await expect(line(page).locator(".orb-answer strong")).toHaveText("Lisbonne");
+  await expect(line(page)).toContainText("Dis-moi lequel je prends.");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/says.png` });
   // A long page: its question and its answers are in sight without a scroll.
   await expect(front(page).getByText("Je prends celui du matin ?")).toBeInViewport({ ratio: 1 });
   await expect(front(page).getByRole("button", { name: "Oui, celui-là" })).toBeInViewport({ ratio: 1 });

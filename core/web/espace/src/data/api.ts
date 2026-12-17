@@ -176,7 +176,8 @@ export type FileKind = "pdf" | "image" | "video" | "audio" | "text";
 // Attention is a node's heaviest item in the attention queue: 1 a
 // background thing to 5 what interrupts; act when a card waits for a yes.
 // at: since when; later: when the user put it off (Flux, flux/model.ts).
-export type Attention = { weight: number; why: string; act?: boolean; at?: string; later?: string };
+// say: Eriphe's own words on it, Markdown, in Flux (flux_turn.go).
+export type Attention = { weight: number; why: string; act?: boolean; at?: string; later?: string; say?: string };
 
 // Glance is a node's glance as eriphe-core reads it (graphGlance,
 // node_glance.go): its label (the author's words), its last value, the reference and the
