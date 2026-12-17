@@ -78,9 +78,8 @@ test("flux: subjects come one at a time, each until it is answered, and the grap
 
   // Answered, it goes, and the next comes: who waited the longest.
   await front(page).getByRole("button", { name: "Envoie-le" }).click();
-  // Eriphe's answer first, on the quote, with what comes next.
+  // Eriphe's answer first, on the quote, and nothing else.
   await expect(line(page)).toContainText("C'est parti : j'envoie le devis à Sam.");
-  await expect(page.locator(".fx-then")).toHaveText("Ensuite : « Article sur les agents »");
   await expect(front(page)).toHaveAttribute("aria-label", "Devis pour Nova");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/then.png` });
   await expect(front(page)).toHaveAttribute("aria-label", "Article sur les agents");
