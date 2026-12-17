@@ -45,8 +45,8 @@ func (c *core) fluxMove(in fluxMoveIn) (map[string]any, error) {
 			}
 			return map[string]any{"note": "All that waits is put off: nothing comes by itself."}, nil
 		}
-		c.askScreen(nodeShown{By: byBrain, Leave: true})
-		return map[string]any{"note": "The first subject comes in front."}, nil
+		c.fluxLeaves(nodeShown{By: byBrain, Leave: true})
+		return map[string]any{"note": "The first subject comes in front once you answered."}, nil
 	}
 	if _, err := c.brainNode(id); err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func (c *core) fluxMove(in fluxMoveIn) (map[string]any, error) {
 	if do == "next" {
 		c.nodeAnswered(id)
 	}
-	c.nodePutOff(id) // what is left on it: a card, a permission
-	c.askScreen(nodeShown{Node: id, By: byBrain, Leave: true})
-	return map[string]any{"note": "It leaves the screen; the next subject comes."}, nil
+	c.nodePutOff(id)                                            // what is left on it: a card, a permission
+	c.fluxLeaves(nodeShown{Node: id, By: byBrain, Leave: true}) // at the turn's end, its answer read (flux_turn.go)
+	return map[string]any{"note": "Now answer the user: one sentence that says what you understood and did. They read it on this subject, then the next one comes."}, nil
 }

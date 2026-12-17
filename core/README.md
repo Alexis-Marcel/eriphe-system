@@ -3747,9 +3747,12 @@ is open in front of the user enters seen.
 sees, one node at a time, so opening a node answers nothing: and neither does a message said to it:
 its items stay until Eriphe judges from the user's words that it is settled, or put off (`later`:
 after everything else, until something new comes on it), with `flux_move` (`flux_move.go`), the
-brain's only, in a turn that answers the user. The user's screen then goes on to the next one (a
-`show` event that says `leave`). Its card answered settles it too; its page closed puts it off. A card or a permission is never
-seen away. Off Flux none of this applies.
+brain's only, in a turn that answers the user. The user's screen goes on to the next one at that
+turn's end (a `show` event that says `leave`, `flux_turn.go`), once there was time to read Eriphe's
+answer, and not if something waits there again. Its card answered settles it too, after what Eriphe says of it; its page closed puts it off. A card or a permission is never
+seen away. A subject comes with Eriphe's words on what it wants of the user (`say`: its question, or
+what it wrote there on its own since it waits). A task that ended enters the queue once the brain
+read it, three minutes at most, with what it says of it as the why, in the push too; one it says nothing of is a glance. Off Flux none of this applies.
 
 While Flux is on, and only then, the brain's turns open with how a subject comes in front and which
 one is there (`flux-prompt.md`, `fluxLines`), and `page_format` adds what a page brought to the user

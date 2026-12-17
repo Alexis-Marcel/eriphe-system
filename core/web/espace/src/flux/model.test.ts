@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Attention, GraphNode } from "../data/api";
-import { around, cuts, glances, itemKey, moved, next, queue, UNDER } from "./model";
+import { around, cuts, glances, itemKey, moved, next, queue, readingTime, UNDER } from "./model";
 
 const n = (id: string, attention?: Partial<Attention>, more: Partial<GraphNode> = {}): GraphNode => ({
   id, title: id, weight: 1, status: "idle", created: "2026-12-15T08:00:00Z", updated: "2026-12-15T08:00:00Z", version: 1,
@@ -47,6 +47,14 @@ describe("the queue", () => {
     expect(cuts(g, "front")?.id).toBe("quote");
     expect(cuts(g, "front", met)).toBeUndefined();
     expect(cuts({ ...g, quote: n("quote", { weight: 4, at: "2026-12-15T13:00:00Z" }) }, "front", met)?.id).toBe("quote");
+  });
+});
+
+describe("what comes", () => {
+  it("leaves the time to read an answer, within bounds", () => {
+    expect(readingTime("C'est lancé.")).toBe(2500);
+    expect(readingTime("x".repeat(200))).toBe(8200);
+    expect(readingTime("x".repeat(5000))).toBe(15_000);
   });
 });
 

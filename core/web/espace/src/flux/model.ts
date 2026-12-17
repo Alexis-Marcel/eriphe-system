@@ -55,6 +55,10 @@ export const moved = (nodes: Record<string, GraphNode>, left: string, n: number)
     .sort((a, b) => Number(time(b.done) > time(left)) - Number(time(a.done) > time(left)) || time(b.updated) - time(a.updated))
     .slice(0, n);
 
+// readingTime is how long an answer stays in front before the screen goes on:
+// the time to read it, in ms.
+export const readingTime = (text: string): number => Math.min(15_000, Math.max(2500, 1200 + 35 * text.length));
+
 // next is what comes after the subject the user leaves.
 export const next = (nodes: Record<string, GraphNode>, leaving: string | null): GraphNode | undefined => queue(nodes).find((n) => n.id !== leaving);
 
