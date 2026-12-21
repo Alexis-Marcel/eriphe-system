@@ -3324,7 +3324,12 @@ is, so they wait for their device. A device that answers but whose container eng
 says `"services": false`) is unavailable: its movable services wait on another device and go back
 once it runs services again, if it is always on. A service that fails 3 times in a row on a device,
 by its own fault (the device does not count failures while its engine does not answer), goes to
-another one, and that device is avoided until its spec changes or eriphe-core restarts. A
+another online device if one can take it, and that device is avoided for a while: 5 minutes, then
+3 times longer each time it fails there again, up to an hour. Once that while is over the device
+is a candidate again, and the service goes back to it if it is the better one (always on). Avoided
+is a penalty, not a ban: with no other device online, the service stays (or goes back) there, its
+device spacing out its restarts, rather than wait for a machine that is off. Its failures there
+are forgotten once it runs there, or when its spec changes. A
 forgotten device (`DELETE /v1/devices/{name}`) loses them all.
 A changed spec starts the service over on its device, or elsewhere if the device no longer fits; a
 server left out of the configuration is removed, and its device stops it (the volume stays).
