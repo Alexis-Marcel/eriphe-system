@@ -161,7 +161,9 @@ func TestTurnReportEmpty(t *testing.T) {
 
 func TestTurnReportRoute(t *testing.T) {
 	tw := newTestWeb(t)
-	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	// Today, not a fixed date: the session cookie expires a month after
+	// now, and the test's client, on the real clock, drops an expired one.
+	now := time.Now().UTC().Truncate(time.Hour)
 	tw.w.now = func() time.Time { return now }
 	reportFixture(t, tw.c.store, now)
 	tw.setup()
