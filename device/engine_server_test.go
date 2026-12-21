@@ -139,6 +139,12 @@ func (d *apiDaemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewDecoder(r.Body).Decode(&c)
 		name := r.URL.Query().Get("name")
 		d.mu.Lock()
+		if _, taken := d.labels[name]; taken {
+			d.mu.Unlock()
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprintf(w, `{"message":"Conflict. The container name \"/%s\" is already in use"}`, name)
+			return
+		}
 		missing := d.missing[c.Image]
 		if !missing {
 			d.created[name], d.labels[name], d.done[name] = c, c.Labels, make(chan struct{})
@@ -566,6 +572,45 @@ func TestEngineTaskStream(t *testing.T) {
 	}
 	if _, err := e.runTask(taskRunSpec{name: "other", taskID: "t4", image: "x"}); err == nil {
 		t.Error("a task's container of another name")
+	}
+}
+
+// A service's container left created but never started (the engine
+// restarted between the two) does not hold the service's name forever: the
+// next start removes it. A container of that name that is not the
+// service's stays, and the start fails on it.
+func TestEngineReplacesAServiceLeftBehind(t *testing.T) {
+	f := newEngineFixture(t)
+	n := newDevice(options{root: f.root, hostRoot: f.root, engine: engineDocker, engineURL: f.url, serviceMemory: "1g"})
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
+	f.d.mu.Lock()
+	f.d.labels["eriphe-svc-time"] = map[string]string{"eriphe.service": "time"}
+	f.d.labels["eriphe-svc-other"] = map[string]string{"eriphe.service": "someone-else"}
+	f.d.mu.Unlock()
+	start := func(name string) error {
+		run, err := n.serviceRun(name, serviceSpec{Image: "mcp/time", Transport: "stdio"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, _, err := n.engine().runService(run)
+		if err != nil {
+			return err
+		}
+		r.stdin.Close()
+		return r.Wait()
+	}
+	if err := start("time"); err != nil {
+		t.Errorf("the service left behind was not replaced: %v", err)
+	}
+	if !slices.Contains(f.d.calls(), "DELETE /containers/eriphe-svc-time?force=1") {
+		t.Errorf("the container left behind was not removed: %v", f.d.calls())
+	}
+	if err := start("other"); err == nil || !strings.Contains(err.Error(), "already in use") {
+		t.Errorf("another service's container was replaced: %v", err)
+	}
+	if slices.Contains(f.d.calls(), "DELETE /containers/eriphe-svc-other?force=1") {
+		t.Error("another service's container was removed")
 	}
 }
 
