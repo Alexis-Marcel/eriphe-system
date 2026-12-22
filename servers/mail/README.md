@@ -97,6 +97,21 @@ at each start, and the container stays read-only.
   sync nor when its UIDVALIDITY changed. A monitor of eriphe-core reads it (core/README.md,
   Monitors: `cond: new`, `path: events`, `id: id`) and writes one `monitor.new` per event; a
   skill tells arrivals from departures by `kind`. Without the cache nothing is listed.
+- **Nothing lost across a restart**: that log lives as long as the server, so an arrival while
+  it was stopped, moved to another machine or disconnected is not in it. Every read of
+  `mail://events` also returns `"position"`, an opaque string: where the reader stands in each
+  account's INBOX (its UIDVALIDITY and the last UID told). Reading
+  `mail://events?after=<position>` (the resource template `mail://events{?after}`) returns every
+  INBOX arrival numbered after it, from the cache, its first sync included, oldest first and at
+  most 200 (the next read goes on from there), then the `gone` events of the log, and the next
+  `position`. A reader keeps the last position and passes it back: an outage of any length is
+  caught up. An account whose INBOX was renumbered (another UIDVALIDITY) gives its last 7 days
+  once; one the position does not hold (added since), or only by a time (its cache was not warm
+  when the position was given), gives what arrived after that time; an account whose cache is not
+  warm or not followed keeps its place. Arrivals received more than 24 hours before the account was last caught up are old
+  messages moved back to INBOX, not news. Departures cannot be found again from the numbers:
+  they are only those seen live (the reader tells those it already had by their ids). Without
+  `after`, the read is the log as above, and its position is where a first reader starts.
 - **Changes**: the MCP resource `mail://changes` says when each cached folder of each account
   last changed, with counts and no message, `{"folders": [{"account", "folder", "changed",
   "new", "gone", "flags"}]}`, wherever the change was made (another mail app, the webmail, this
