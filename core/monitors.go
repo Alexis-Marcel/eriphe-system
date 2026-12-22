@@ -111,12 +111,15 @@ type monitorSpec struct {
 	Tool     string         `json:"tool,omitempty"`     // a read-only tool it calls, or
 	Resource string         `json:"resource,omitempty"` // a resource it reads, by its URI
 	Args     map[string]any `json:"args,omitempty"`
-	Every    int            `json:"every"` // minutes
-	Cond     string         `json:"cond"`
-	Path     string         `json:"path,omitempty"`  // changed: the value; new: the list
-	ID       string         `json:"id,omitempty"`    // new: an item's id, a path in the item
-	Above    *float64       `json:"above,omitempty"` // cross: holds when the number is above
-	Below    *float64       `json:"below,omitempty"` // cross: holds when the number is below
+	// Carry: arguments that take their value from the last look's result,
+	// each to its path in the whole result (monitors_carry.go).
+	Carry map[string]string `json:"carry,omitempty"`
+	Every int               `json:"every"` // minutes
+	Cond  string            `json:"cond"`
+	Path  string            `json:"path,omitempty"`  // changed: the value; new: the list
+	ID    string            `json:"id,omitempty"`    // new: an item's id, a path in the item
+	Above *float64          `json:"above,omitempty"` // cross: holds when the number is above
+	Below *float64          `json:"below,omitempty"` // cross: holds when the number is below
 	// listen: the address checks a signature, in that header.
 	Signed    bool   `json:"signed,omitempty"`
 	SigHeader string `json:"sig_header,omitempty"`
@@ -124,18 +127,20 @@ type monitorSpec struct {
 
 // monitorLook is what its looks saw, kept between them.
 type monitorLook struct {
-	Known   bool     `json:"known,omitempty"` // the baseline was taken
-	Value   string   `json:"value,omitempty"` // changed: the hash of the value
-	Shown   string   `json:"shown,omitempty"` // changed: the value, cut, for was
-	Seen    []string `json:"seen,omitempty"`  // new: the ids seen, the latest last
-	Pending bool     `json:"pending,omitempty"`
-	Hit     bool     `json:"hit,omitempty"` // cross: the limit was crossed at the last confirmed look
-	PendHit bool     `json:"pend_hit,omitempty"`
-	Fails   int      `json:"fails,omitempty"`
-	Failed  bool     `json:"failed,omitempty"` // monitor.failed was written
-	Error   string   `json:"error,omitempty"`  // the last look's
-	Waiting string   `json:"waiting,omitempty"`
-	Checked int64    `json:"checked,omitempty"`
+	Known bool     `json:"known,omitempty"` // the baseline was taken
+	Value string   `json:"value,omitempty"` // changed: the hash of the value
+	Shown string   `json:"shown,omitempty"` // changed: the value, cut, for was
+	Seen  []string `json:"seen,omitempty"`  // new: the ids seen, the latest last
+	// Carried: what the last look read for each carried argument.
+	Carried map[string]any `json:"carried,omitempty"`
+	Pending bool           `json:"pending,omitempty"`
+	Hit     bool           `json:"hit,omitempty"` // cross: the limit was crossed at the last confirmed look
+	PendHit bool           `json:"pend_hit,omitempty"`
+	Fails   int            `json:"fails,omitempty"`
+	Failed  bool           `json:"failed,omitempty"` // monitor.failed was written
+	Error   string         `json:"error,omitempty"`  // the last look's
+	Waiting string         `json:"waiting,omitempty"`
+	Checked int64          `json:"checked,omitempty"`
 	// The numbers its good looks read, the last ones: a block that reads
 	// it shows them (node_live.go).
 	Points []monitorPoint `json:"points,omitempty"`
@@ -246,8 +251,11 @@ func (s *monitorSpec) check() error {
 	if s.Server == "" || (s.Tool == "") == (s.Resource == "") {
 		return errors.New("a monitor names a catalog server and one of its read-only tools, or one of its resources")
 	}
-	if s.Resource != "" && len(s.Args) > 0 {
-		return errors.New("a resource is read without arguments")
+	if s.Resource != "" && !scalarArgs(s.Args) {
+		return errors.New("a resource's arguments are strings, numbers or booleans: they go in its URI's query")
+	}
+	if err := s.checkCarry(); err != nil {
+		return err
 	}
 	if s.Every == 0 {
 		s.Every = 5
@@ -407,16 +415,32 @@ func (c *core) lookMonitor(ctx context.Context, m *monitor, now time.Time) {
 		raw, _ := json.Marshal(st)
 		c.store.db.Exec(`UPDATE monitors SET look = ?, next_at = ? WHERE id = ?`, string(raw), next.Unix(), m.ID)
 	}()
-	if why := c.monitorWhy(m.Spec); why != "" {
+	call := m.Spec.withCarried(st) // checked with what it sends
+	if why := c.monitorWhy(call); why != "" {
 		st.Waiting = why // its access changed: it waits, nothing is called
 		return
 	}
 	st.Waiting = ""
-	got, err := c.callMonitor(ctx, m.Spec)
+	whole, err := c.readSource(ctx, call, monitorTimeout)
+	var got any
+	if err == nil {
+		got, err = extract(whole, m.Spec.Path)
+	}
 	if !c.noteLook(m, &st, err) {
 		st.Pending = false
 		return
 	}
+	// The next look's carried arguments, once this one's events are
+	// written: a look that failed, or could not compare, keeps the last
+	// ones, so what it read is read again.
+	defer func() {
+		if st.Error != "" {
+			return
+		}
+		if err := noteCarried(m.Spec, &st, whole); err != nil {
+			st.Error = truncate(err.Error(), 300)
+		}
+	}()
 	notePoint(&st, got, now)
 	switch m.Spec.Cond {
 	case condNew:
@@ -479,7 +503,7 @@ func (c *core) readSource(ctx context.Context, s monitorSpec, timeout time.Durat
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if s.Resource != "" {
-		res, err := u.read(ctx, s.Resource)
+		res, err := u.read(ctx, resourceURI(s.Resource, s.Args))
 		if err != nil {
 			return nil, err
 		}
@@ -803,11 +827,15 @@ func (s monitorSpec) Text(lang string) string {
 // argsFields are a poll's arguments as its card shows them, in full: what
 // the user's yes lets eriphe-core send at every look. None without any.
 func (s monitorSpec) argsFields(lang string) []cardField {
-	if len(s.Args) == 0 {
-		return nil
+	var f []cardField
+	if len(s.Args) > 0 {
+		raw, _ := json.Marshal(s.Args)
+		f = append(f, cardField{Name: tr(lang, "card.monitor.args"), Value: string(raw)})
 	}
-	raw, _ := json.Marshal(s.Args)
-	return []cardField{{Name: tr(lang, "card.monitor.args"), Value: string(raw)}}
+	if len(s.Carry) > 0 {
+		f = append(f, cardField{Name: tr(lang, "card.monitor.carry"), Value: s.carryText()})
+	}
+	return f
 }
 
 // source is what a poll looks at: server.tool, or server and the
@@ -993,22 +1021,23 @@ func (in writeMonitorIn) spec() (monitorSpec, error) {
 		}
 		every = int(d / time.Minute)
 	}
-	return monitorSpec{Way: wayPoll, Server: in.Server, Tool: in.Tool, Resource: in.Resource, Args: in.Args, Every: every,
+	return monitorSpec{Way: wayPoll, Server: in.Server, Tool: in.Tool, Resource: in.Resource, Args: in.Args, Carry: in.Carry, Every: every,
 		Cond: strings.TrimSpace(in.Cond), Path: in.Path, ID: in.ID, Above: in.Above, Below: in.Below}, nil
 }
 
 type writeMonitorIn struct {
-	Name     string         `json:"name" jsonschema:"lowercase letters, digits and dashes: the key of its events"`
-	Server   string         `json:"server" jsonschema:"the catalog server (list_tools)"`
-	Tool     string         `json:"tool,omitempty" jsonschema:"one of its read-only tools, a read of yours not Never in the user's grid (one on approval is approved by the yes on the monitor's card); or resource"`
-	Resource string         `json:"resource,omitempty" jsonschema:"one of its resources, by URI"`
-	Args     map[string]any `json:"args,omitempty" jsonschema:"the tool's fixed arguments"`
-	Every    string         `json:"every,omitempty" jsonschema:"1m to 1d; 5m if empty"`
-	Cond     string         `json:"cond,omitempty" jsonschema:"changed (default), new (an event per new item at path) or cross (past above or below, and back)"`
-	Path     string         `json:"path,omitempty" jsonschema:"what it compares: fields by dots, * for every item, [field=value] or [field!=value] to keep some (data.rules[state=firing].name); the whole result if empty"`
-	ID       string         `json:"id,omitempty" jsonschema:"with new: the field that tells an item from another"`
-	Above    *float64       `json:"above,omitempty" jsonschema:"with cross: the upper limit"`
-	Below    *float64       `json:"below,omitempty" jsonschema:"with cross: the lower limit"`
+	Name     string            `json:"name" jsonschema:"lowercase letters, digits and dashes: the key of its events"`
+	Server   string            `json:"server" jsonschema:"the catalog server (list_tools)"`
+	Tool     string            `json:"tool,omitempty" jsonschema:"one of its read-only tools, a read of yours not Never in the user's grid (one on approval is approved by the yes on the monitor's card); or resource"`
+	Resource string            `json:"resource,omitempty" jsonschema:"one of its resources, by URI"`
+	Args     map[string]any    `json:"args,omitempty" jsonschema:"the tool's fixed arguments, or a resource's (in its URI's query: strings, numbers, booleans)"`
+	Carry    map[string]string `json:"carry,omitempty" jsonschema:"arguments that take their value from the last look's result: argument → its path in the whole result (not path's part). For a source that tells what came after a position and gives the position it reached, so nothing is lost between looks: mail://events with {\"after\": \"position\"}. The first look sends args' value, or nothing"`
+	Every    string            `json:"every,omitempty" jsonschema:"1m to 1d; 5m if empty"`
+	Cond     string            `json:"cond,omitempty" jsonschema:"changed (default), new (an event per new item at path) or cross (past above or below, and back)"`
+	Path     string            `json:"path,omitempty" jsonschema:"what it compares: fields by dots, * for every item, [field=value] or [field!=value] to keep some (data.rules[state=firing].name); the whole result if empty"`
+	ID       string            `json:"id,omitempty" jsonschema:"with new: the field that tells an item from another"`
+	Above    *float64          `json:"above,omitempty" jsonschema:"with cross: the upper limit"`
+	Below    *float64          `json:"below,omitempty" jsonschema:"with cross: the lower limit"`
 }
 
 type nameIn struct {
@@ -1016,16 +1045,17 @@ type nameIn struct {
 }
 
 type tryMonitorIn struct {
-	Name     string         `json:"name,omitempty" jsonschema:"one of the user's monitors; empty for a draft"`
-	Server   string         `json:"server,omitempty" jsonschema:"a draft's catalog server"`
-	Tool     string         `json:"tool,omitempty" jsonschema:"a draft's read-only tool, or"`
-	Resource string         `json:"resource,omitempty" jsonschema:"a draft's resource, by its URI"`
-	Args     map[string]any `json:"args,omitempty"`
-	Cond     string         `json:"cond,omitempty" jsonschema:"changed (default), new or cross"`
-	Path     string         `json:"path,omitempty" jsonschema:"as write_monitor's"`
-	ID       string         `json:"id,omitempty"`
-	Above    *float64       `json:"above,omitempty"`
-	Below    *float64       `json:"below,omitempty"`
+	Name     string            `json:"name,omitempty" jsonschema:"one of the user's monitors; empty for a draft"`
+	Server   string            `json:"server,omitempty" jsonschema:"a draft's catalog server"`
+	Tool     string            `json:"tool,omitempty" jsonschema:"a draft's read-only tool, or"`
+	Resource string            `json:"resource,omitempty" jsonschema:"a draft's resource, by its URI"`
+	Args     map[string]any    `json:"args,omitempty"`
+	Carry    map[string]string `json:"carry,omitempty" jsonschema:"as write_monitor's"`
+	Cond     string            `json:"cond,omitempty" jsonschema:"changed (default), new or cross"`
+	Path     string            `json:"path,omitempty" jsonschema:"as write_monitor's"`
+	ID       string            `json:"id,omitempty"`
+	Above    *float64          `json:"above,omitempty"`
+	Below    *float64          `json:"below,omitempty"`
 }
 
 // registerMonitorTools gives the brain its read of the monitors; a task

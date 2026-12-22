@@ -68,7 +68,7 @@ func registerSkillMakerTools(s *mcp.Server, c *core, task string, grant []string
 		func(ctx context.Context, in writeSkillIn) (map[string]any, error) {
 			return c.writeSkill(in, raise)
 		})
-	tool(s, "write_monitor", "Propose a monitor, or a change of one: eriphe-core calls one read-only tool (or reads a resource) at an interval, without a model, and writes an event keyed by its name: monitor.changed, monitor.new (a new item of a list), monitor.crossed (a number past a limit, and back), monitor.failed then monitor.recovered. It only detects: a skill reacts (write_skill's when). For a tool that does not tell by itself, never a timed skill that calls it. Mail arrived and gone: resource mail://events, cond new, path events, id id, one event per message arrived in or gone from the inbox, a skill tells which by its kind (added, gone); invitations: calendar://invitations, path invitations. Nothing looks before the user's yes on its card, which also approves a read on approval for its arguments, at every look.",
+	tool(s, "write_monitor", "Propose a monitor, or a change of one: eriphe-core calls one read-only tool (or reads a resource) at an interval, without a model, and writes an event keyed by its name: monitor.changed, monitor.new (a new item of a list), monitor.crossed (a number past a limit, and back), monitor.failed then monitor.recovered. It only detects: a skill reacts (write_skill's when). For a tool that does not tell by itself, never a timed skill that calls it. Mail arrived and gone: resource mail://events, cond new, path events, id id, carry {\"after\": \"position\"} (so an arrival while it was down is not lost), one event per message arrived in or gone from the inbox, a skill tells which by its kind (added, gone); invitations: calendar://invitations, path invitations. Nothing looks before the user's yes on its card, which also approves a read on approval for its arguments, at every look.",
 		func(ctx context.Context, in writeMonitorIn) (map[string]any, error) {
 			spec, err := in.spec()
 			if err != nil {
@@ -78,7 +78,7 @@ func registerSkillMakerTools(s *mcp.Server, c *core, task string, grant []string
 		})
 	tool(s, "try_monitor", "Try a monitor once, writing nothing: one of the user's by name, or a draft as write_monitor's, of a tool or a server you are lent. It says what its path extracts, or why not; a read on approval is not tried before the user's yes (propose it); for changed, moves_by_itself says the value moves on its own (a time in the path).",
 		func(ctx context.Context, in tryMonitorIn) (map[string]any, error) {
-			return c.tryMonitorSaid(ctx, task, grant, lent, strings.TrimSpace(in.Name), monitorSpec{Way: wayPoll, Server: in.Server, Tool: in.Tool, Resource: in.Resource, Args: in.Args,
+			return c.tryMonitorSaid(ctx, task, grant, lent, strings.TrimSpace(in.Name), monitorSpec{Way: wayPoll, Server: in.Server, Tool: in.Tool, Resource: in.Resource, Args: in.Args, Carry: in.Carry,
 				Cond: strings.TrimSpace(in.Cond), Path: in.Path, ID: in.ID, Above: in.Above, Below: in.Below})
 		})
 }

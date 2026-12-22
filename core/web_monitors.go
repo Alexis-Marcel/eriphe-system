@@ -51,8 +51,8 @@ type monitorEventView struct {
 
 // monitorForm is the add or edit form, as typed.
 type monitorForm struct {
-	Name, Tool, Args, Every, Cond, Path, ID, Above, Below string
-	Edit                                                  bool
+	Name, Tool, Args, Carry, Every, Cond, Path, ID, Above, Below string
+	Edit                                                         bool
 }
 
 type monitorsPage struct {
@@ -96,6 +96,10 @@ func formOf(name string, s monitorSpec) monitorForm {
 	if s.Args != nil {
 		raw, _ := json.Marshal(s.Args)
 		f.Args = string(raw)
+	}
+	if s.Carry != nil {
+		raw, _ := json.Marshal(s.Carry)
+		f.Carry = string(raw)
 	}
 	if s.Above != nil {
 		f.Above = strconv.FormatFloat(*s.Above, 'f', -1, 64)
@@ -159,6 +163,11 @@ func specOfForm(r *http.Request) (string, monitorSpec, error) {
 	if a := strings.TrimSpace(r.PostFormValue("args")); a != "" {
 		if err := json.Unmarshal([]byte(a), &s.Args); err != nil {
 			return "", s, fmt.Errorf("the arguments are a JSON object: {\"service\": \"web\"}")
+		}
+	}
+	if a := strings.TrimSpace(r.PostFormValue("carry")); a != "" {
+		if err := json.Unmarshal([]byte(a), &s.Carry); err != nil {
+			return "", s, fmt.Errorf("what is taken from the previous answer is a JSON object of paths: {\"after\": \"position\"}")
 		}
 	}
 	if e := strings.TrimSpace(r.PostFormValue("every")); e != "" {
