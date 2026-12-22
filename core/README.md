@@ -3791,6 +3791,24 @@ it: it names the cards, whose held calls the display shows as they are. A subjec
 has its scene made again (the one in front keeps what the user sees until then); one whose scene
 failed twice shows what is to show and its material. It is on with the conductor.
 
+**The voice** (`talk.go`, `talk-prompt.md`): with the conductor on, the brain only talks. Its turn opens
+with the subject in front of the user, what its scene shows, the action that waits there and the
+subjects that come next, in place of the graph's lines and of the open items; the tasks' reports go to
+the conductor. `subject_set` applies what the user decided (done, later, or answered: what follows is
+the conductor's) and brings the next, `subject_show` brings the one they ask for; both only in answer
+to the user's own words. What they write while it works reaches it at its next step
+(`joinConversation`), where the agent and the machine take one.
+
+There is no button, and the brain still approves nothing: code reads the user's message before it
+(`answerInFront`). It answers the action in front of them when it is their own message, plainly a yes
+or a no, one action waits there, and it was there before they wrote: the message says which subject
+their screen showed (`subject`), and one that came since is not what they answer. Through a channel,
+where no scene is seen, only `ask_yes`'s question is answered. The action's own verb
+(« envoie-le ») is enough; a bare « oui » counts only as the answer to the action asked by its name just
+before (`ask_yes`), never to what the subject awaits. The action must be as it was when it came in front:
+a call added to its card since, and it is asked again. Any other word, and the brain reads it and asks.
+A subject holds one such action at most.
+
 **On the graph**: the item lights its node (`graphNode.attention`: weight, why, whether a card
 waits), the halo and the node's size growing with its
 weight, until the user opens the node (`attentionSeen`, from the view the workspace reports); a

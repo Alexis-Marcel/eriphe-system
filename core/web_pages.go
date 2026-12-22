@@ -295,7 +295,8 @@ func (w *web) handleSend(rw http.ResponseWriter, r *http.Request, s *session) {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.c.resolveByText(r.Context(), int(seq)) // a plain yes or no to the card just above (convo_cards.go)
+	saw, _ := strconv.ParseInt(r.PostFormValue("subject"), 10, 64) // the subject on their screen when they wrote
+	w.c.resolveByText(r.Context(), int(seq), saw)                  // a plain yes or no to the card just above (convo_cards.go)
 	w.c.ping()
 	w.notify()
 	rw.WriteHeader(http.StatusNoContent)

@@ -119,7 +119,7 @@ func (c *core) handleChannelIn(w http.ResponseWriter, r *http.Request) {
 	seq, err := c.store.addMessageVia(roleUser, strings.TrimSpace(in.Text), channelVia(ch, in.Place), false)
 	if err == nil {
 		if ch.Trusted {
-			c.resolveByText(r.Context(), int(seq)) // "oui" to the question just asked (convo_cards.go)
+			c.resolveByText(r.Context(), int(seq), 0) // "oui" to the question just asked (convo_cards.go)
 		} else {
 			err = c.store.setMsgFrom(int(seq), channelPrefix+ch.Name)
 		}

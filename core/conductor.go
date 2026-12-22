@@ -315,7 +315,7 @@ func (c *core) ideasWanted(now time.Time) {
 
 type subjectOpenIn struct {
 	Title    string   `json:"title" jsonschema:"what it is about, a few words, in the user's language, as they would say it"`
-	Awaits   string   `json:"awaits" jsonschema:"what is awaited of the user: one request, one sentence"`
+	Awaits   string   `json:"awaits" jsonschema:"what is awaited of the user, as Eriphe says it to them: one short sentence, one request (« Dis-moi si le col serre. »)"`
 	Show     string   `json:"show" jsonschema:"what to show them: the thing itself (which image, which text), in a sentence or two; neither the layout nor the question"`
 	Material string   `json:"material,omitempty" jsonschema:"what it is shown from, when no node holds it: the text, the figures, copied as they are"`
 	Refs     []string `json:"refs,omitempty" jsonschema:"the refs of what arrived that it is about, as given"`

@@ -109,7 +109,7 @@ func TestStrayYesDoesNotAnswerAccess(t *testing.T) {
 	c.store.addMessage(roleBrain, "Je l'archive ?", true)
 	request(t, c, "t-1", "p-1", "move")
 	seq, _ := c.store.addMessage(roleUser, "oui", true)
-	if _, ok := c.resolveByText(context.Background(), int(seq)); ok {
+	if _, ok := c.resolveByText(context.Background(), int(seq), 0); ok {
 		t.Fatal("a stray yes answered an access card")
 	}
 	if len(c.store.accessGrants("t-1")) != 0 {

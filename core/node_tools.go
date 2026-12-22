@@ -117,6 +117,19 @@ func registerNodeTools(s *mcp.Server, c *core) {
 		func(ctx context.Context, in nodeShowIn) (map[string]any, error) { return c.brainNodeShow(in) })
 	tool(s, "flux_move", "In Flux only: the subject in front of the user leaves the screen, settled for now (next) or put after the others (later), and the next one comes. The user has no button for it: you judge it from their words.",
 		func(ctx context.Context, in fluxMoveIn) (map[string]any, error) { return c.fluxMove(in) })
+	tool(s, "subject_set", "What the user decided of a subject, in their words: applied at once. One in front of them, settled or put off, leaves, and the next comes: the result says which, and what is awaited of them.",
+		func(ctx context.Context, in subjectSetIn) (map[string]any, error) { return c.voiceSet(in) })
+	tool(s, "subject_show", "Bring a subject in front of the user, when they ask for it; 0 for none.",
+		func(ctx context.Context, in struct {
+			ID int64 `json:"id" jsonschema:"the subject's number"`
+		}) (map[string]any, error) {
+			if err := c.voiceTurn(); err != nil {
+				return nil, err
+			}
+			return c.voiceShow(in.ID)
+		})
+	tool(s, "ask_yes", "Ask the user for their yes to the one action that waits in front of them: call it, then end your answer with that question. Their answer is read by code, and that very action runs; you never approve.",
+		func(_ context.Context, _ struct{}) (map[string]any, error) { return c.voiceAsk() })
 	tool(s, "turn_home", "The user's message, said in a node's bar, is not about that node: call it first. The turn is then about no node, as at the home: nothing of it is filed in that node.",
 		func(ctx context.Context, in struct{}) (map[string]any, error) { return c.turnHome() })
 	tool(s, "node_settle", "Decide on an exception of a work in steps, when a [nœud …] event wakes you. On a step: accept (its work holds though its proof failed; never failed checks), retry saying what to fix (2 at most), drop (with the steps after it), or replan (steps in place of it and those after it). On the work (no step): accept gives it more time or holds it done, retry runs its final check again, replan adds steps, drop stops it.",

@@ -212,6 +212,7 @@ type assistantTrigger struct {
 	relay   func(c *core, a Assistant, t *TaskRow)                                    // its new events, out
 	wrote   func(c *core, a Assistant, t *TaskRow, events bool, draft string)         // its device's report (Streams)
 	deliver func(c *core, ctx context.Context, a Assistant, t *TaskRow) (bool, error) // what waits, in: true if a turn started
+	during  func(c *core, ctx context.Context, a Assistant, t *TaskRow) error         // what waits while it works; nil: its idle has it
 }
 
 var assistantTriggers = map[string]assistantTrigger{}
@@ -302,6 +303,14 @@ func (c *core) tendAssistant(ctx context.Context, a Assistant, token string) err
 			return err
 		}
 		return c.deliverAssistant(ctx, a, t)
+	case stateRunning:
+		for _, kind := range a.wakeKinds() {
+			if h := assistantTriggers[kind].during; h != nil {
+				if err := h(c, ctx, a, t); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }

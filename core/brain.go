@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -229,6 +230,7 @@ func init() {
 		},
 		wrote:   func(c *core, a Assistant, t *TaskRow, events bool, draft string) { c.brainWrote(a, t, events, draft) },
 		deliver: (*core).deliverConversation,
+		during:  (*core).joinConversation, // talk.go
 	}
 }
 
@@ -266,6 +268,19 @@ func (c *core) messageRef(m Message) string {
 	return ref
 }
 
+// deliveredLine is a message or an event as the brain reads it.
+func (c *core) deliveredLine(m Message) string {
+	who := c.conf().User
+	if m.Role == roleEvent {
+		who = "événement"
+	}
+	line := fmt.Sprintf("[%s %s %s] %s", who, m.Time.Local().Format("15:04"), c.messageRef(m), m.Text) + c.fileLines(m.Files)
+	if m.Role == roleUser {
+		line += c.cardAnswerLine(m.Seq) // a plain yes or no that decided a card (convo_cards.go)
+	}
+	return line
+}
+
 // deliverConversation gives an idle assistant what waits in the
 // conversation: my messages and the events, in one turn. It holds
 // c.delivering from what it reads to its mark: a message withdrawn
@@ -280,21 +295,17 @@ func (c *core) deliverConversation(ctx context.Context, a Assistant, t *TaskRow)
 	if c.deliverRead != nil {
 		c.deliverRead() // a test's withdrawal, tried between the read and the mark
 	}
+	if c.conducts() && slices.ContainsFunc(msgs, func(m Message) bool { return m.Role == roleUser }) {
+		if err := c.userSpoke(); err != nil { // what is in front may change now (subjects.go)
+			log.Printf("subjects: %v", err)
+		}
+	}
 	parts := []string{c.turnHead(time.Now())} // the time and the user's state (user_state.go)
 	for _, m := range msgs {
-		who := c.conf().User
-		if m.Role == roleEvent {
-			who = "événement"
-		}
-		ref := c.messageRef(m)
-		line := fmt.Sprintf("[%s %s %s] %s", who, m.Time.Local().Format("15:04"), ref, m.Text) + c.fileLines(m.Files)
-		if m.Role == roleUser {
-			line += c.cardAnswerLine(m.Seq) // a plain yes or no that decided a card (convo_cards.go)
-		}
-		parts = append(parts, line)
+		parts = append(parts, c.deliveredLine(m))
 	}
 	// What waits for the user already, as the workspace shows it (attention.go).
-	if open := c.attentionBlock(); open != "" {
+	if open := c.attentionBlock(); open != "" && !c.conducts() {
 		parts = append(parts, open)
 	}
 	pack, packed := c.packForDelivery(a)

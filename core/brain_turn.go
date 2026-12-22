@@ -92,6 +92,18 @@ func (t *brainTurn) goOn(from, to, eventSeq int) {
 	t.save()
 }
 
+// join adds to the turn what the user wrote while it goes on: it answers
+// them from there.
+func (t *brainTurn) join(from, to int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.from == 0 {
+		t.from = from
+	}
+	t.to, t.asked = max(t.to, to), true
+	t.save()
+}
+
 // answersUser makes the turn gone on over events answer the user: one of
 // them tells what came of their Oui or Non on a card (nodeEvent). It
 // keeps its context: only who it answers changes.
