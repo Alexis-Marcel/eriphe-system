@@ -1085,6 +1085,15 @@ run is told to use it (`attentionInstruction`, after `receiptInstruction` in `sk
 item enters the [attention queue](#workspace-web) with its source (`brain`, `task:<id>`,
 `skill:<name>`), and goes by its weight and the user's rules, whatever was read. Its why holds no link.
 
+**What a run found (`found`, `findings.go`).** While the conductor works (in Flux), a skill's run also has
+`found`, and is told to use it (`foundInstruction`): what it found that the user may want to know, one
+entry for each thing that matters by itself, a single one for all that is only to be tidied. Each reaches
+the [conductor](#workspace-web) as a `finding`, with its `ref` (one told again in the same words is
+dropped), and nothing else happens: a run opens no subject, lights no node and sends nothing. The truth
+stays in the tool, and only what lasts goes in the graph. `draw_attention` works as before,
+and stays what reaches the user away from the screen, so a skill written before keeps working. On the graph
+the tool is not offered.
+
 A receipt may still carry an `attention` block, as runs wrote before the tool:
 
 ```json

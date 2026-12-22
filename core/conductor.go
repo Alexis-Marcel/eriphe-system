@@ -59,7 +59,7 @@ const (
 const arrivalsSchema = `CREATE TABLE IF NOT EXISTS arrivals (
 	id    INTEGER PRIMARY KEY AUTOINCREMENT,
 	time  INTEGER NOT NULL,
-	kind  TEXT NOT NULL,             -- task, attention, event, decision or ideas
+	kind  TEXT NOT NULL,             -- task, attention, event, decision, ideas or finding
 	ref   TEXT NOT NULL DEFAULT '',
 	node  TEXT NOT NULL DEFAULT '',
 	text  TEXT NOT NULL,
@@ -74,6 +74,7 @@ const (
 	arrivalEvent     = "event"
 	arrivalDecision  = "decision"
 	arrivalIdeas     = "ideas"
+	arrivalFinding   = "finding" // a skill's run's (findings.go)
 )
 
 //go:embed conductor-prompt.md
