@@ -18,6 +18,8 @@
     {{else}}<small>{{t "monitors.notools"}}</small>{{end}}</label>
   <p class="muted small">{{t "monitors.f.toolhint"}}</p>
   <label class="field"><span>{{t "monitors.f.args"}}</span><textarea name="args" rows="2" spellcheck="false" class="mono" placeholder='{"service": "web"}'>{{.Form.Args}}</textarea></label>
+  <label class="field"><span>{{t "monitors.f.carry"}}</span><textarea name="carry" rows="1" spellcheck="false" class="mono" placeholder='{"after": "position"}'>{{.Form.Carry}}</textarea></label>
+  <p class="muted small">{{t "monitors.f.carryhint"}}</p>
   <label class="field"><span>{{t "monitors.f.every"}}</span><input type="text" name="every" value="{{.Form.Every}}" placeholder="5m" pattern="\d{1,4}\s*(m|min|h|d|j)"></label>
   <label class="field"><span>{{t "monitors.f.cond"}}</span><select name="cond">
     <option value="changed" {{if eq .Form.Cond "changed"}}selected{{end}}>{{t "monitors.c.changed"}}</option>

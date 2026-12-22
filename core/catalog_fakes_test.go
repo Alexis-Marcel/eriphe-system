@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -21,15 +23,22 @@ import (
 // read-only tool), rollback (a tool that acts), and a resource,
 // monitor://received (like the mail server's mail://events).
 type fakeMonitor struct {
-	mu        sync.Mutex
-	state     string
-	version   string
-	failing   bool
-	calls     int
-	rules     []map[string]any // alerts: Grafana-like alert rules, each uid, name, state
-	stamped   bool             // alerts: each rule comes with its evaluation, new at each call
-	cpu       float64          // status: data.cpu
-	got       []map[string]any // monitor://received: messages, each id, subject
+	mu      sync.Mutex
+	state   string
+	version string
+	failing bool
+	calls   int
+	rules   []map[string]any // alerts: Grafana-like alert rules, each uid, name, state
+	stamped bool             // alerts: each rule comes with its evaluation, new at each call
+	cpu     float64          // status: data.cpu
+	got     []map[string]any // monitor://received: messages, each id, subject
+	// monitor://log: entries, each id and seq (1, 2…); read with after, those
+	// past it, else those since restarted (an index: what a restart forgot
+	// is not told without after). logRead: each URI it was read at.
+	log       []map[string]any
+	restarted int
+	logRead   []string
+	services  []string         // status: the service of each call
 	silenced  []string         // silence: the uids it was called on
 	discarded []string         // discard: the ids it was called on
 	invites   []map[string]any // monitor://invitations: invitations, each id, title
@@ -83,6 +92,7 @@ func (m *fakeMonitor) server() *mcp.Server {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			m.calls++
+			m.services = append(m.services, in.Service)
 			if m.failing {
 				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "unreachable"}}}, nil, nil
 			}
@@ -118,6 +128,36 @@ func (m *fakeMonitor) server() *mcp.Server {
 			raw, _ := json.Marshal(map[string]any{"messages": msgs})
 			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: "monitor://received", Text: string(raw)}}}, nil
 		})
+	readLog := func(_ context.Context, r *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.logRead = append(m.logRead, r.Params.URI)
+		if m.failing {
+			return nil, errors.New("unreachable")
+		}
+		u, err := url.Parse(r.Params.URI)
+		if err != nil {
+			return nil, err
+		}
+		entries, position := []any{}, 0
+		after, hasAfter := u.Query()["after"]
+		for i, e := range m.log {
+			seq := int(e["seq"].(float64))
+			position = seq
+			if hasAfter {
+				if n, _ := strconv.Atoi(after[0]); seq <= n {
+					continue
+				}
+			} else if i < m.restarted {
+				continue
+			}
+			entries = append(entries, e)
+		}
+		raw, _ := json.Marshal(map[string]any{"entries": entries, "position": strconv.Itoa(position)})
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: r.Params.URI, Text: string(raw)}}}, nil
+	}
+	s.AddResource(&mcp.Resource{URI: "monitor://log", Name: "log", MIMEType: "application/json"}, readLog)
+	s.AddResourceTemplate(&mcp.ResourceTemplate{URITemplate: "monitor://log{?after}", Name: "log", MIMEType: "application/json"}, readLog)
 	mcp.AddTool(s, &mcp.Tool{Name: "rollback"},
 		func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 			Version string `json:"version"`

@@ -203,7 +203,7 @@ func TestMonitorReadsResource(t *testing.T) {
 	spec := monitorSpec{Server: "monitor", Resource: "monitor://received", Every: 1, Cond: condNew, Path: "messages", ID: "id"}
 	for _, bad := range []monitorSpec{
 		{Server: "monitor", Resource: "monitor://nope", Cond: condChanged},
-		{Server: "monitor", Resource: "monitor://received", Args: map[string]any{"a": 1}},
+		{Server: "monitor", Resource: "monitor://received", Args: map[string]any{"a": map[string]any{"b": 1}}}, // a query holds no object
 		{Server: "monitor", Resource: "monitor://received", Tool: "status"},
 	} {
 		if err := c.saveMonitor("bad", bad); err == nil {

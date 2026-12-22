@@ -2592,7 +2592,7 @@ action, no notification. That is what the removed rules mixed with detection. Wh
 computed is its own (appeared, changed, crossed); what must be understood is a skill's, with a
 small model and `every` when the events are many.
 
-eriphe-core calls one tool of the catalog itself, with fixed arguments, or reads one of a catalog
+eriphe-core calls one tool of the catalog itself, with its arguments, or reads one of a catalog
 server's MCP resources, every 1 minute to 1 day, outside any task and without a model, and
 compares what a path extracts from the result with what it saw:
 
@@ -2608,8 +2608,10 @@ for every item of a list, `[field=value]` to keep some items: `data.rules[state=
 Once it went over a list its value is a list, sorted, so the same items in another order are no
 change. The result is read as JSON (its structured content, else its text; a resource's text).
 
-**A resource** (`resource`, its URI, instead of `tool`, with no arguments) is what a server offers
-to be read rather than called. The server must be in the catalog and list it (`resources/list`,
+**A resource** (`resource`, its URI, instead of `tool`) is what a server offers to be read rather
+than called. Its arguments, if any (strings, numbers, booleans), go in its URI's query, as a URI
+template's form-style query expands them (`mail://events{?after}` read as
+`mail://events?after=…`); the URI it is listed at is the one the monitor names. The server must be in the catalog and list it (`resources/list`,
 kept per server by the pool and listed again on `resources/list_changed`); a resource is only
 read, so it needs no access policy. The mail server's `mail://events` is the recent movements of
 the inboxes, `{"events": [{"id", "kind", "message", "account", "from", "subject", "date"}]}`, one
@@ -2619,6 +2621,21 @@ one `monitor.new` per event, its kind, sender and subject in the item, so a skil
 mail with `when: monitor.new key=mails` and tells arrivals from departures by `kind`. The calendar server's
 `calendar://invitations` is the same for the invitations waiting for the user's answer
 (`path: invitations`, `id: id`; its title, start, organizer and event id in the item).
+
+**Carried arguments** (`carry`, `monitors_carry.go`): an argument of the monitor's call may take
+its value from what the last look read, `carry: {"after": "position"}` meaning "send as `after` the
+value the last look read at `position`" (a path in the whole result, not the part `path`
+compares). A source that tells what came after a position, and gives the position it reached,
+then loses nothing between two looks, whatever happened in between: it restarted and forgot what
+it said, it moved to another machine, it was down a day. The mail server's `mail://events` is one
+(`carry: {"after": "position"}`): an arrival while it was down is told at the next look. Nothing
+in eriphe-core knows a source: the names are the monitor's, as its arguments are. The first look,
+with nothing read yet, sends the argument as `args` has it, or not at all; a look that reads no
+value at the path keeps the last one, and a look that failed or could not compare keeps them all,
+so what it read is read again. A carried value is data from the source, sent back to that source
+only. Up to 4 carried arguments, each value at most 2000 characters. The card shows which argument
+is carried and from where (`after ← position`), and each look is checked with the arguments it
+actually sends.
 
 **Told by its server** (`monitors_told.go`, `pool_follow.go`): a monitor on a resource does not
 only poll. While it is on, eriphe-core subscribes to its resource (`resources/subscribe`), and
