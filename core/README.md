@@ -3756,6 +3756,17 @@ What enters it: what the brain, a task or a skill's run
 failed 4; a sub-task never), a task's permission and a question the brain ends its message with
 (4, `pushWaiting`), a due intention's reminder (5, `notifyWake`).
 
+**Subjects** (`subjects.go`) lie over the queue: what the user is brought, one at a time and in
+order. A subject is one thing awaited of them: a title, what is awaited, what to show and from what,
+a weight, the refs of the items it is about (none is fine), a node or none, and a time past which it
+leaves by itself. Subjects send nothing and light nothing: the queue does, as before. Two write
+them, the user's decisions and the queue's keeper, and the user's win by code: a keeper's write names
+the revision it read, and one older than the user's last decision on that subject is refused
+(`errSubjectDecided`). The subject in front of the user is held still: a keeper's change of it is
+applied at their next message, or once another comes in front. One put off stays last until it weighs
+more or is about one more thing. An item of weight 5 no subject is about opens one at once, first,
+which leaves with the item. Nothing shows the subjects yet (epic #925).
+
 **On the graph**: the item lights its node (`graphNode.attention`: weight, why, whether a card
 waits), the halo and the node's size growing with its
 weight, until the user opens the node (`attentionSeen`, from the view the workspace reports); a

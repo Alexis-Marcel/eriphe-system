@@ -41,6 +41,9 @@ import (
 // stays until the user answers it, says it is seen, or puts it off
 // (nodeAnswered, nodePutOff).
 //
+// The subjects (subjects.go) lie over it: what the user is brought, in
+// order. They change nothing of what an item lights or sends.
+//
 // The brain reads the open items in its turn (attentionBlock), and nothing
 // waits on an item.
 
@@ -245,6 +248,9 @@ func (c *core) signal(s signalIn) (signalOut, error) {
 		c.store.db.Exec(`UPDATE attention SET seen = ? WHERE ref = ?`, now.Unix(), s.Ref) // on no node: sent or not, never on the graph
 	}
 	log.Printf("attention: %s on %s weight %d: %s (%s)", s.Ref, s.Node, out.Weight, out.Outcome, d.Reason)
+	if weight == weightInterrupts && s.Node != "" && seen == 0 {
+		c.urgentSubject(s, why) // subjects.go
+	}
 	c.nodeMoved(s.Node, false)
 	c.bump()
 	return out, nil
