@@ -696,7 +696,7 @@ describe("thousands of nodes", () => {
     expect(frames).toBeGreaterThan(100);
     expect(sliced.hurrying()).toBe(false);
     expect(sliced.positions()).toEqual(once.positions());
-  });
+  }, 20_000); // three layouts of 500 nodes: near 5 s on a slow CI machine
 
   // run gives the frames to the graph until it rests, as Graph.tsx does.
   const run = (sim: Sim) => {
