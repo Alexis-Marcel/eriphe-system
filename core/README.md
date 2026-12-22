@@ -1741,9 +1741,10 @@ sheet (`page_format`).
   the link's; one not read is counted. A reference whose words say nothing of the item read is
   `misleading` (`misleading`: none of its words of three letters or more in the item's title or
   sender): the page warns there, the item as read beside it; one not read is `unread` (« non
-<<<<<<< HEAD
-  vérifié »). `nodePageOf` sends `items` (each reference of an item where it is
-  written, with its card and the item as kept) and `placed`; it reads no server.
+  vérifié »), from the item as a call still waiting kept it (`itemReads`), never another
+  server's reference of the same id. `nodePageOf` sends `items` (each reference of an item where
+  it is written, its row, and the item as kept) and `placed` (the cards its `card:` lines and its
+  `do:` lines place); it reads no server.
 - **Actions the page places** (`page_acts.go`): a `do:` link alone on the first line under a
   heading acts on the references of its section to the tool's server's items; on an item's line,
   on that line's references alone, a button on its row (`nodefile.Page.Scope`); but those ticked
@@ -1766,23 +1767,6 @@ sheet (`page_format`).
   `decideCardChosen`); its calls keep the do: they came from (`access_asks.act`, `actKey`), so its
   line shows that card (`card`, `actCard`) and the page's `placed` holds it, never the foot
   (`actPlaced`). ([The format](../docs/node-format.md#actions-the-page-places).)
-=======
-  vérifié »), from the item as a call still waiting kept it (`itemReads`), never another
-  server's reference of the same id. `nodePageOf` sends `items` (each reference of an item where
-  it is written, its row, and the item as kept) and `placed` (the cards its `card:` lines
-  place); it reads no server.
-- **Actions on a heading's items** (`page_acts.go`): a `do:` link alone on the first line under a
-  heading acts on the references of its section to the tool's server's items (`nodefile.Page.Scope`),
-  but those ticked and those a call of the same tool already names in the node (`actedOn`). Its
-  calls are composed from the tool's input schema (`actArg`: the one required argument, else the
-  one named for ids; a list of strings in one call, a string in a call each); its author, whoever
-  wrote its line by the node's versions (`lineAuthor`), must have the tool (`authorHasTool`); the
-  grid applies (a tool never allowed acts on nothing; `catalogCall` at the run). Nothing is kept
-  before the yes: `POST /api/nodes/{id}/do` composes it from the stored page (its items read for
-  its words, `composeAct`); `POST /api/nodes/{id}/do/yes` with the ids ticked reads the page again
-  and runs those still under the heading as one calls card, kept on the node and said yes to at
-  once (`actYes`, `decideCardChosen`). ([The format](../docs/node-format.md#actions-on-a-headings-items).)
->>>>>>> origin/main
 - **Same-kind calls wait as one card** (`call_fold.go`): calls cards that wait untouched in the
   same node, whose calls do the same thing to other items (same server and tool, same arguments
   but one list whose values are ids of the items the call acts on, as its node's page references

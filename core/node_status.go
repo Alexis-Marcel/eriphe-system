@@ -98,16 +98,13 @@ func (c *core) statusFacts(only string) statusFacts {
 	}
 
 	f.attention = map[string]attentionItem{}
-	q, args := filter(`SELECT node, ref, weight, why, time, later FROM attention WHERE node != '' AND (seen = 0 OR ref LIKE 'card:%')`, `node`)
+	q, args := filter(`SELECT node, ref, weight, why, time FROM attention WHERE node != '' AND (seen = 0 OR ref LIKE 'card:%')`, `node`)
 	if rows, err := db.Query(q, args...); err == nil {
 		for rows.Next() {
 			var it attentionItem
-			var at, later int64
-			if rows.Scan(&it.Node, &it.Ref, &it.Weight, &it.Why, &at, &later) == nil {
+			var at int64
+			if rows.Scan(&it.Node, &it.Ref, &it.Weight, &it.Why, &at) == nil {
 				it.Time = time.Unix(at, 0)
-				if later > 0 {
-					it.Later = time.Unix(later, 0)
-				}
 				if was, ok := f.attention[it.Node]; !ok || it.Weight > was.Weight {
 					f.attention[it.Node] = it
 				}

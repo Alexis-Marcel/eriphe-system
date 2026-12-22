@@ -36,10 +36,8 @@ import (
 // lower, it is not sent again. A node is sent once at a weight until the
 // user opens it: its other items light it, they do not send again.
 //
-// The workspace's Flux display (espace_mode.go) brings the queue's nodes to
-// the user one at a time: there, opening a node answers nothing, so an item
-// stays until the user answers it, says it is seen, or puts it off
-// (nodeAnswered, nodePutOff).
+// In Flux (espace_mode.go), opening a node answers nothing: an item stays
+// until the subject about it is settled (settleItems).
 //
 // The subjects (subjects.go) lie over it: what the user is brought, in
 // order. They change nothing of what an item lights or sends.
@@ -58,8 +56,7 @@ const attentionSchema = `CREATE TABLE IF NOT EXISTS attention (
 	tainted INTEGER NOT NULL DEFAULT 0,
 	seen    INTEGER NOT NULL DEFAULT 0, -- unix: the user opened its node; 0 while it waits
 	pushed  INTEGER NOT NULL DEFAULT 0, -- the weight it was sent to the user at; 0 for none
-	about   TEXT NOT NULL DEFAULT '',   -- what the user's rules know it by: node:<id> or a key (about.go)
-	later   INTEGER NOT NULL DEFAULT 0  -- unix: the user put its node off (Flux); 0 when they did not
+	about   TEXT NOT NULL DEFAULT ''   -- what the user's rules know it by: node:<id> or a key (about.go)
 );`
 
 func init() {
@@ -80,9 +77,6 @@ func attentionToNodes(db *sql.DB) error {
 		if err := attentionAddNode(db); err != nil {
 			return err
 		}
-	}
-	if err := addColumn(db, "attention", "later", `INTEGER NOT NULL DEFAULT 0`); err != nil {
-		return err
 	}
 	_, err = db.Exec(`CREATE INDEX IF NOT EXISTS attention_node ON attention (node)`)
 	return err
@@ -131,7 +125,6 @@ type attentionItem struct {
 	Time   time.Time `json:"time"`
 	Seen   bool      `json:"seen,omitempty"`
 	Pushed int       `json:"pushed,omitempty"`
-	Later  time.Time `json:"-"` // the user put its node off; zero when they did not (read for the graph's rows only)
 }
 
 // signalIn is what enters the queue: signal's one argument.
@@ -228,9 +221,6 @@ func (c *core) signal(s signalIn) (signalOut, error) {
 			pushed = CASE WHEN seen > 0 THEN 0 ELSE pushed END,
 			seen = excluded.seen, why = excluded.why, say = excluded.say, source = excluded.source, time = excluded.time, about = excluded.about`,
 		s.Ref, s.Node, d.Weight, why, truncate(oneLine(s.Say), attentionWhyMax), s.Source, now.Unix(), seen, s.About)
-	if s.Node != "" {
-		c.store.db.Exec(`UPDATE attention SET later = 0 WHERE node = ? AND later > 0`, s.Node) // something new: no longer put off
-	}
 	var weight, pushed int
 	c.store.db.QueryRow(`SELECT weight, pushed FROM attention WHERE ref = ?`, s.Ref).Scan(&weight, &pushed)
 	out.Weight, out.Outcome = weight, signalGraph
@@ -306,34 +296,6 @@ func (c *core) nodesOpened(nodes []string) int64 {
 		c.store.set(nodeOpenedKey(id), strconv.FormatInt(now, 10))
 	}
 	return now
-}
-
-// nodeAnswered is the user done with what a node brought them in Flux: they
-// answered it, wrote about it or said it is seen. What has an answer of its
-// own (a card, a permission) waits for it.
-func (c *core) nodeAnswered(id string) {
-	res, err := c.store.db.Exec(`UPDATE attention SET seen = ? WHERE node = ? AND seen = 0 AND ref NOT LIKE 'card:%' AND ref NOT LIKE 'perm:%'`,
-		time.Now().Unix(), id)
-	if err != nil {
-		log.Printf("attention: %s answered: %v", id, err)
-		return
-	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		c.nodeMoved(id, false)
-	}
-}
-
-// nodePutOff puts what waits on a node after everything else that waits,
-// until something new comes on it.
-func (c *core) nodePutOff(id string) {
-	res, err := c.store.db.Exec(`UPDATE attention SET later = ? WHERE node = ? AND (seen = 0 OR ref LIKE 'card:%')`, time.Now().Unix(), id)
-	if err != nil {
-		log.Printf("attention: %s put off: %v", id, err)
-		return
-	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		c.nodeMoved(id, false)
-	}
 }
 
 // attentionDone takes an item out: the user answered it, or it is gone.
@@ -459,21 +421,6 @@ func (c *core) attentionWhere(where string, args ...any) []attentionItem {
 			}
 		}
 		out = append(out, it)
-	}
-	return out
-}
-
-// nodeAttention is what waits for the user on each node, by node: its
-// heaviest open item (the graph lights the node by it).
-func (c *core) nodeAttention() map[string]attentionItem {
-	out := map[string]attentionItem{}
-	for _, it := range c.attentionOpen() {
-		if it.Node == "" {
-			continue
-		}
-		if was, ok := out[it.Node]; !ok || it.Weight > was.Weight {
-			out[it.Node] = it
-		}
 	}
 	return out
 }

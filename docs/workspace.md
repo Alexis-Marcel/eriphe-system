@@ -48,26 +48,28 @@ A node keeps 20 files of 5 MB at most: Eriphe tells you when a photo is too larg
 ## Flux, one subject at a time
 
 The graph shows everything, and you go to what needs you. **Flux** is the other way round: Eriphe
-brings you one subject at a time. Choose it under the gear, **Display**; the graph is one click
-away, and the same bubbles are behind both.
+brings you one subject at a time, ready to be decided. Choose it under the gear, **Display**; the
+graph is one click away and is still where everything is kept. It works the same on a phone.
 
-- The subject in front is the one that matters most: what breaks, then what someone waits for, then
-  the rest, the one that has waited longest first. Beside it, where it sits: what it belongs to,
-  what is under it and what it is linked to.
-- There is no button to move on: you write, and Eriphe judges. « Go ahead », « seen » or « later »,
-  and Eriphe answers on the subject first; once you had time to read it, the next one comes, while Eriphe works on the one you left; what it
-  needs from you then brings it back. A question or a correction, and the page stays. Wrong? Say « next », or « back to
-  the quote ». Closing a page (✕) puts it after the others.
-- Eriphe's answer is whole, over the bar, and the page gives it the room. It goes when you write or
-  click the page; click the orb to read it again.
-- A subject comes with a sentence of Eriphe's: what happened, what you have to do or check, and why
-  it takes you. A work that ended and needs nothing of you does not come: the overview lists it.
-- Nothing takes the place of what you read, and nothing comes while you write. Something heavier
-  says so in Eriphe's line, above the bar.
-- With nothing in front, or when you click how many are waiting (again to go back), the overview: what waits and why,
-  what Eriphe works on, what is only there to see.
+- **The screen shows, Eriphe asks.** In front of you, what the subject is about: the text to send, the
+  two pictures to compare, the mails to tidy. Under it, one sentence says what is awaited of you.
+- **You just talk.** « Send it », « not that one », « tomorrow », « why this price? »: there is no button
+  to press. Once you decided, the next subject comes. To go back or ahead, say it.
+- **Nothing leaves without your yes.** What is about to be sent, merged or deleted is shown exactly as it
+  will be, and Eriphe asks by its name (« Shall I send it? »). A yes that is not clear, or said of
+  something else, is asked again. A permission a work needs to go on is answered on its own page, one
+  click from the subject.
+- **Eriphe always answers you.** Longer work (a search, a plan, a study) runs behind and comes back as a
+  subject. Meanwhile, what the works and the skills found is sorted without you: what needs nothing of
+  you never shows up; what is only to be tidied comes in one subject.
+- **Nothing takes the place of what you read**, and nothing comes while you write. What is urgent says so
+  in a line above the bar.
+- Beside the subject, where it sits in the graph. With nothing in front, or when you click how many are
+  waiting, the overview: what waits, in order, and what is being worked on.
+- When little is waiting, Eriphe looks for what would move your projects forward, once a day at most.
 
-On a phone the workspace is a list in both displays.
+Flux keeps two more assistants at work beside Eriphe, one that sorts and one that prepares the
+screens, so it uses more of your model's quota than the graph.
 
 ## Eriphe's orb
 
