@@ -170,7 +170,7 @@ func TestOutcomeToldWithAPlainYes(t *testing.T) {
 	seq, _ := c.store.addMessage(roleBrain, "Je te propose une règle pour la banque.", true)
 	c.attachTurnCards(int(seq))
 	yes := ownerSays(c, "oui")
-	if _, ok := c.resolveByText(context.Background(), yes); !ok {
+	if _, ok := c.resolveByText(context.Background(), yes, 0); !ok {
 		t.Fatal("the plain yes did not answer the card")
 	}
 	if told := toldSince(t, c, int(seq)); len(told) != 0 {

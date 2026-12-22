@@ -232,7 +232,7 @@ func TestCardAnsweredInWords(t *testing.T) {
 	r := proposedRule(t, c, "facture")
 	brainSays(c, "Je ne te préviens plus des factures avant le brief ?")
 	seq := user("Oui !")
-	if x, ok := c.resolveByText(ctx, seq); !ok || x.State != cardApproved || x.By != "text" {
+	if x, ok := c.resolveByText(ctx, seq, 0); !ok || x.State != cardApproved || x.By != "text" {
 		t.Fatalf("oui: %+v %v", x, ok)
 	}
 	if got, _ := c.notifyRule(r.ID); got.ID == r.ID && got.State == ruleProposed {
@@ -248,7 +248,7 @@ func TestCardAnsweredInWords(t *testing.T) {
 	// "non" rejects.
 	r = proposedRule(t, c, "banque")
 	brainSays(c, "Et la banque ?")
-	if x, ok := c.resolveByText(ctx, user("non merci")); !ok || x.State != cardRejected {
+	if x, ok := c.resolveByText(ctx, user("non merci"), 0); !ok || x.State != cardRejected {
 		t.Fatalf("non: %+v %v", x, ok)
 	}
 
@@ -299,7 +299,7 @@ func TestCardAnsweredInWords(t *testing.T) {
 		}, "page ask"},
 	} {
 		seq := tc.setup()
-		if x, ok := c.resolveByText(ctx, seq); ok {
+		if x, ok := c.resolveByText(ctx, seq, 0); ok {
 			t.Errorf("%s: resolved %+v", name, x)
 		}
 		c.cardsTurnEnded()
@@ -365,7 +365,7 @@ func TestBrainCannotApprove(t *testing.T) {
 	}
 	// Its own words are not the user's.
 	seq := brainSays(c, "oui")
-	if _, ok := c.resolveByText(ctx, seq); ok {
+	if _, ok := c.resolveByText(ctx, seq, 0); ok {
 		t.Error("the brain's oui answered a card")
 	}
 }
@@ -405,7 +405,7 @@ func TestChannelCardConfirm(t *testing.T) {
 	}
 	yes, _ := c.store.addMessageVia(roleUser, "oui", "Home Assistant, Salon", false)
 	c.store.setMsgFrom(int(yes), channelPrefix+"Home Assistant")
-	if _, ok := c.resolveByText(context.Background(), int(yes)); ok {
+	if _, ok := c.resolveByText(context.Background(), int(yes), 0); ok {
 		t.Fatal("a spoken yes answered a card")
 	}
 	if x := cardOf(t, c, cardRule, r.ID); x.State != cardPending {

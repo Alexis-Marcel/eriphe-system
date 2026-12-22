@@ -172,6 +172,9 @@ func (s *subjectRow) check() error {
 		}
 	}
 	s.Refs = refs
+	if len(sceneCards(*s)) > 1 {
+		return errors.New("one card: ref at most: each action to approve is a subject of its own, open another one")
+	}
 	return nil
 }
 
@@ -358,6 +361,8 @@ func (c *core) bringSubject(id int64) error {
 	if err := c.store.set(subjectFrontKey, strconv.FormatInt(id, 10)); err != nil {
 		return err
 	}
+	c.noteShown(id) // talk.go
+	c.bump()
 	return c.releaseSubject(was)
 }
 
@@ -366,7 +371,10 @@ func (c *core) bringSubject(id int64) error {
 func (c *core) userSpoke() error {
 	c.subjectsMu.Lock()
 	defer c.subjectsMu.Unlock()
-	return c.releaseSubject(c.subjectFront())
+	front := c.subjectFront()
+	err := c.releaseSubject(front)
+	c.noteShown(front)
+	return err
 }
 
 // releaseSubject applies the change held on a subject; subjectsMu held.

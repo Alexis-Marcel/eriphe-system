@@ -601,8 +601,17 @@ func (s *Store) cardAnswer(seq int) string {
 // anyone may write), a plain yes or no and nothing else, without a file; it comes
 // right after a message of the brain's, recent,
 // that shows exactly one card, still waiting.
-func (c *core) resolveByText(ctx context.Context, seq int) (convoCard, bool) {
+func (c *core) resolveByText(ctx context.Context, seq int, saw int64) (convoCard, bool) {
 	var none convoCard
+	if c.conducts() && c.subjectFront() != 0 { // what is in front of them is what they answer (talk.go)
+		me, err := c.store.messagesAfter(seq-1, 1)
+		if err != nil || len(me) == 0 || me[0].Seq != seq {
+			return none, false
+		}
+		if x, ok := c.answerInFront(ctx, me[0], saw); ok || saw != 0 {
+			return x, ok
+		}
+	}
 	// In the message's own node: the card above it in its exchange (node_turn.go).
 	msgs, err := c.store.queryMessages(`SELECT `+messageCols+` FROM messages WHERE seq <= ? AND role IN ('user', 'brain')
 		AND node = (SELECT node FROM messages WHERE seq = ?) ORDER BY seq DESC LIMIT 2`, seq, seq)

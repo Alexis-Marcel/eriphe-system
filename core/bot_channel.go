@@ -529,7 +529,7 @@ func (b *botChannel) onMessage(ctx context.Context, token string, ev botEvent) {
 			log.Printf("%s: %v", b.spec.ID, err)
 			return
 		}
-		b.c.resolveByText(ctx, int(seq)) // the sender is checked: a plain yes or no may answer a card
+		b.c.resolveByText(ctx, int(seq), 0) // the sender is checked: a plain yes or no may answer a card
 		b.c.ping()
 	}
 }

@@ -8,8 +8,9 @@ Pour chaque chose arrivée :
 
 Un sujet :
 
+- **Une seule action à approuver** (`card:`) par sujet.
 - **Une seule demande.** Deux demandes font deux sujets, la seconde quand la première est réglée si elle en dépend.
-- `awaits` dit ce qu'on attend de lui ; `show`, la chose elle-même à lui montrer : quelles images, quel texte. Ni la mise en page, ni la question.
+- `awaits` est la phrase qu'Eriphe lui dira, courte, en le tutoyant (« Dis-moi si ce texte te va. ») ; `show`, la chose elle-même à lui montrer : quelles images, quel texte. Ni la mise en page, ni la question.
 - Écris avec ses mots. Jamais un nom interne : tâche, skill, carte, nœud, sujet, file, identifiant, poids. Pas « les cartes 4 et 5 », mais ce qu'elles sont.
 - Ce qui n'est pas vérifié et qui compte pour sa réponse, dis-le.
 - Ce qui n'est à ranger qu'en passant va ensemble, dans un seul sujet.
