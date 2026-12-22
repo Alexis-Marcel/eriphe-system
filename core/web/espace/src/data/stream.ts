@@ -1,11 +1,11 @@
 import { signedOut, tab } from "./api";
 import {
-  applyDoc, applyMoved, applyNodes, applyNotes, applyOrb, applyProgress, applyShow, step, type Store,
+  applyDoc, applyMoved, applyNodes, applyNotes, applyOrb, applyProgress, applyShow, applySubjects, step, type Store,
 } from "./store";
 
 // The workspace's event stream, /events (web_sse.go): one per page, with
 // the page's tab id. Its events feed the store: "node", "doc",
-// "progress", "show", "orb", "proposals" and "notice".
+// "progress", "show", "orb", "subjects", "proposals" and "notice".
 
 export const streamURL = () => `/events?tab=${tab}`;
 
@@ -57,6 +57,7 @@ export function connect(store: Store): () => void {
     on("progress", (v) => step(store, applyProgress, v));
     on("show", (v) => step(store, applyShow, v, Date.now()));
     on("orb", (v) => step(store, applyOrb, v));
+    on("subjects", (v) => step(store, applySubjects, v));
     on("proposals", (v) => step(store, applyMoved, v));
     on("notice", (v) => step(store, applyNotes, v));
   };

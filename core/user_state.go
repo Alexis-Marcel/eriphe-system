@@ -199,9 +199,11 @@ func span(d time.Duration) string {
 func (c *core) turnHead(now time.Time) string {
 	head := nowLine(now) + "\n" + langLine(c.userLang())
 	if c.conducts() {
+		c.store.set(talkSaidKey, "1")
 		head += "\n" + c.voiceLines() // talk.go
-	} else if flux := c.fluxLines(); flux != "" {
-		head += "\n" + flux
+	} else if c.store.get(talkSaidKey) != "" { // the session still holds those rules
+		c.store.set(talkSaidKey, "")
+		head += "\n[à l'écran, c'est de nouveau le graphe : les règles des sujets ne valent plus]"
 	}
 	s, err := c.userState()
 	if err != nil {

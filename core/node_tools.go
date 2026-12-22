@@ -115,8 +115,6 @@ func registerNodeTools(s *mcp.Server, c *core) {
 	registerNodeArchiveTool(s, c) // node_archive (node_archive.go)
 	tool(s, "node_show", "Open a node's page on the user's screen: asked from the home, the bar moves into it; from a node, it opens beside it. It writes nothing.",
 		func(ctx context.Context, in nodeShowIn) (map[string]any, error) { return c.brainNodeShow(in) })
-	tool(s, "flux_move", "In Flux only: the subject in front of the user leaves the screen, settled for now (next) or put after the others (later), and the next one comes. The user has no button for it: you judge it from their words.",
-		func(ctx context.Context, in fluxMoveIn) (map[string]any, error) { return c.fluxMove(in) })
 	tool(s, "subject_set", "What the user decided of a subject, in their words: applied at once. One in front of them, settled or put off, leaves, and the next comes: the result says which, and what is awaited of them.",
 		func(ctx context.Context, in subjectSetIn) (map[string]any, error) { return c.voiceSet(in) })
 	tool(s, "subject_show", "Bring a subject in front of the user, when they ask for it; 0 for none.",
@@ -176,7 +174,7 @@ func (c *core) brainNodeOpen(ctx context.Context, in brainNodeOpenIn) (map[strin
 	id := d.Node.Meta.ID
 	c.turn.wrote()
 	c.turn.about(id)
-	if !in.Aside && !c.moveHomeTurn(id) && c.turnAnswersUser() { // a subject opened from the home: the exchange goes on in it (node_turn.go)
+	if !in.Aside && !c.conducts() && !c.moveHomeTurn(id) && c.turnAnswersUser() { // a subject opened from the home: the exchange goes on in it (node_turn.go)
 		c.showNode(id, byBrain, false) // from a node: beside it, the bar where it is
 	}
 	out := map[string]any{"id": id, "title": d.Node.Meta.Title, "version": d.Version.N, "hash": d.Version.Hash}

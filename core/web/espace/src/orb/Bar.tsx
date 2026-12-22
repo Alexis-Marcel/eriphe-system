@@ -47,7 +47,9 @@ export function waitingShown(x: api.OrbFeed | null, gone: ReadonlySet<number>): 
 
 // In Flux (flux/Flux.tsx) the orb is in Eriphe's line above the field (line),
 // and the field's end says how many subjects wait (count).
-export function Bar({ boot, narrow, line, count }: { boot: api.Boot; narrow: boolean; line?: ReactNode; count?: ReactNode }) {
+// There, subject is the one on screen, which the message says it was written
+// to (talk.go), and only the cards no subject holds show here (alone).
+export function Bar({ boot, narrow, line, count, subject, cards: alone }: { boot: api.Boot; narrow: boolean; line?: ReactNode; count?: ReactNode; subject?: number; cards?: string[] }) {
   const { t } = useWords();
   const talk = useGraph((s) => s.talk);
   const node = useGraph((s) => (s.talk ? s.nodes[s.talk] : undefined));
@@ -64,7 +66,7 @@ export function Bar({ boot, narrow, line, count }: { boot: api.Boot; narrow: boo
   const depth = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const cards = x?.cards ?? [];
+  const cards = alone ?? x?.cards ?? [];
   const dict = useDictation(t, (words) => {
     setDraft((d) => withWords(d, words));
     field.current?.focus();
@@ -130,7 +132,7 @@ export function Bar({ boot, narrow, line, count }: { boot: api.Boot; narrow: boo
     setNote("");
     if (!boot.live) return;
     step(store, setSent, { text: words || sending.map((f) => f.name).join(", "), after: lastSeq(store.getState().orb), to: talk });
-    const r = await api.send(words, talk, sending).catch((): api.Sending => ({ ok: false }));
+    const r = await api.send(words, talk, sending, subject).catch((): api.Sending => ({ ok: false }));
     if (!r.ok) {
       step(store, setSent, null);
       setDraft(words);

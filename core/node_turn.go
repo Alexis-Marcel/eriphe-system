@@ -149,7 +149,7 @@ func talkOf(msgs []Message) string {
 // the user talks to leaves the bar where it is (node_show.go). True
 // when it moved.
 func (c *core) moveHomeTurn(id string) bool {
-	if id == "" || c.turn.talkNode() != "" || !c.turnAnswersUser() {
+	if id == "" || c.turn.talkNode() != "" || !c.turnAnswersUser() || c.conducts() { // with a scene in front, the exchange stays with it (talk.go)
 		return false
 	}
 	from, to := c.turn.span()
@@ -205,7 +205,7 @@ func (c *core) turnHome() (map[string]any, error) {
 // answer is in front of them at once, never in a page they do not see.
 // A card no node holds waits above the bar already.
 func (c *core) showTurnCards(xs []convoCard) {
-	if !c.turnAnswersUser() || c.nodes == nil {
+	if !c.turnAnswersUser() || c.nodes == nil || c.conducts() { // the conductor brings them, as a subject
 		return
 	}
 	shown := map[string]bool{}

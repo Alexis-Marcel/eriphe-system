@@ -362,6 +362,9 @@ func (c *core) bringSubject(id int64) error {
 		return err
 	}
 	c.noteShown(id) // talk.go
+	if s, err := c.openOne(id); err == nil && s.Node != "" {
+		c.nodesOpened([]string{s.Node}) // seen: what comes next on it may call the user again
+	}
 	c.bump()
 	return c.releaseSubject(was)
 }
@@ -493,9 +496,49 @@ func (c *core) saveSubject(s subjectRow, closed bool) error {
 			state = ?, author = ?, changed = ?, later = ?, rev = rev + 1, held = '' WHERE id = ?`,
 		s.Title, s.Awaits, s.Show, s.Material, string(refs), s.Weight, expires, state, byKeeper, time.Now().Unix(), later, s.ID)
 	if err == nil {
+		if closed {
+			c.settleItems(s.Refs)
+		}
 		c.bump()
 	}
 	return err
+}
+
+// settleItems takes off the attention queue what a subject closed was
+// about; a card or a permission waits for its own yes or no.
+func (c *core) settleItems(refs []string) {
+	for _, r := range refs {
+		if kind, _, _ := strings.Cut(r, ":"); kind != refCard && kind != "perm" {
+			c.attentionDone(r)
+		}
+	}
+}
+
+// settleRead marks seen what the conductor read and made no subject of: in
+// Flux nobody opens its node, and unseen, what comes on it next would not be
+// sent. Called while the conductor is idle: it is done with what it was given.
+func (c *core) settleRead() {
+	if !c.conducts() {
+		return
+	}
+	open, err := c.subjectsOpen()
+	if err != nil {
+		return
+	}
+	for _, it := range c.attentionOpen() {
+		if kind, _, _ := strings.Cut(it.Ref, ":"); it.Node == "" || kind == refCard || kind == "perm" ||
+			slices.ContainsFunc(open, func(s subjectRow) bool { return s.Node == it.Node || slices.Contains(s.Refs, it.Ref) }) {
+			continue
+		}
+		var unread, read int
+		c.store.db.QueryRow(`SELECT COUNT(CASE WHEN read = 0 THEN 1 END), COUNT(CASE WHEN read > 0 THEN 1 END) FROM arrivals WHERE kind = ? AND ref = ?`,
+			arrivalAttention, it.Ref).Scan(&unread, &read)
+		if unread > 0 || read == 0 {
+			continue
+		}
+		c.store.db.Exec(`UPDATE attention SET seen = ? WHERE ref = ?`, c.nodesOpened([]string{it.Node}), it.Ref)
+		c.nodeMoved(it.Node, false)
+	}
 }
 
 // byKeeper is the author of what the queue's keeper wrote.
@@ -530,6 +573,9 @@ func (c *core) decideSubject(id int64, do, said string) error {
 	_, err = c.store.db.Exec(`UPDATE subjects SET state = ?, later = ?, said = ?, changed = ?, rev = rev + 1, decided = rev + 1, held = '' WHERE id = ?`,
 		state, later, truncate(strings.TrimSpace(said), subjectShowMax), time.Now().Unix(), id)
 	if err == nil {
+		if do == decideDone {
+			c.settleItems(was.Refs)
+		}
 		c.bump()
 		c.arrive(arrivalDecision, fmt.Sprintf("subject:%d", id), was.Node, fmt.Sprintf("Sur « %s » : %s. Ses mots : %s", was.Title, do, packQuote(cmpOr(strings.TrimSpace(said), "aucun"))))
 	}

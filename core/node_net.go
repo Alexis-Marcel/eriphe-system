@@ -56,6 +56,9 @@ func (c *core) fileTurnAnswer() {
 	}
 	from, to := c.turn.span()
 	talk := c.turn.talkNode()
+	if talk == "" && c.conducts() {
+		return // said beside a scene: what lasts of it is the conductor's to file
+	}
 	msgs, err := c.store.queryMessages(`SELECT `+messageCols+` FROM messages WHERE role = ? AND seq > ? AND node = ? AND filed = '' ORDER BY seq`,
 		roleBrain, after, talk)
 	if err != nil || len(msgs) == 0 {

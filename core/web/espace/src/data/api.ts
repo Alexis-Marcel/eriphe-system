@@ -19,7 +19,7 @@ import type { Lang } from "../i18n";
 //   line written on the last version), .../open (an item read in full), .../archive and
 //   .../reopen, PUT /api/espace/view (the pages open, the display settings:
 //   the theme, the graph's forces), PUT /api/espace/mode (the display) and
-//   POST .../attention (what Flux brought: seen, or later);
+//   PUT /api/subjects/front (the subject Flux brings);
 // - POST /presence: whether this tab is in front of the user (presence.ts).
 // No control of the page keeps a rule or a preference about what Eriphe
 // does: the user says it to Eriphe, who remembers it. Only how the page
@@ -175,9 +175,8 @@ export type FileKind = "pdf" | "image" | "video" | "audio" | "text";
 
 // Attention is a node's heaviest item in the attention queue: 1 a
 // background thing to 5 what interrupts; act when a card waits for a yes.
-// at: since when; later: when the user put it off (Flux, flux/model.ts).
-// say: Eriphe's own words on it, Markdown, in Flux (flux_turn.go).
-export type Attention = { weight: number; why: string; act?: boolean; at?: string; later?: string; say?: string };
+// at: since when.
+export type Attention = { weight: number; why: string; act?: boolean; at?: string };
 
 // Glance is a node's glance as eriphe-core reads it (graphGlance,
 // node_glance.go): its label (the author's words), its last value, the reference and the
@@ -429,9 +428,18 @@ export async function sawBack(left: string): Promise<boolean> {
   return (await sendJSON("PUT", "/api/espace/back", { left })).status === 204;
 }
 
-// putOff puts what waits on a node after the rest: its page was closed.
-export async function putOff(id: string): Promise<boolean> {
-  return (await sendJSON("POST", `${nodePath(id)}/attention`, { do: "later" })).status === 204;
+// The "subjects" event (subjects_view.go): what Flux shows. front: the
+// subject in front, as its scene (body, Markdown; refs: the nodes it names),
+// what is awaited of the user, the cards that wait for their yes, and where a
+// task's permission is answered; next: those that come, in order; cards: those that wait
+// and no subject holds.
+export type SubjectFront = { subject: number; title: string; body: string; awaits?: string; cards?: string[]; node?: string; ready: boolean; refs?: Record<string, PageRef>; approve?: string };
+export type SubjectNext = { id: number; title: string; awaits?: string; weight: number; later?: string; ready: boolean };
+export type Subjects = { front?: SubjectFront; next: SubjectNext[]; cards?: string[] };
+
+// bringSubject puts a subject in front of the user, 0 for none.
+export async function bringSubject(id: number): Promise<boolean> {
+  return (await sendJSON("PUT", "/api/subjects/front", { id })).status === 204;
 }
 
 // A message of the user's that waits for Eriphe (waitingLine,
@@ -472,9 +480,10 @@ export type Sending = { ok: true } | { ok: false; refused?: string };
 // send writes to Eriphe, said to a node (it belongs to it) or to the home,
 // with the files attached to it (message_files.go): as a form when it has
 // none, as multipart when it has some.
-export async function send(text: string, node?: string | null, files: readonly File[] = []): Promise<Sending> {
+export async function send(text: string, node?: string | null, files: readonly File[] = [], subject?: number): Promise<Sending> {
   const fields: Record<string, string> = { text, from: "workspace" };
   if (node) fields.node = node;
+  if (subject) fields.subject = String(subject); // what they answer (talk.go)
   let body: URLSearchParams | FormData = new URLSearchParams(fields);
   if (files.length) {
     const form = new FormData();

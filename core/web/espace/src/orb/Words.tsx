@@ -48,7 +48,7 @@ export function Words({ show, dismiss, unfold }: { show: Show; dismiss: () => vo
         return (
           <>
             <div className="orb-answer">
-              <Markdown text={show.full ? show.words.full! : show.words.text} newTab={t("espace.a2.newtab")} />
+              <Markdown text={(show.full && show.words.full) || show.words.text} newTab={t("espace.a2.newtab")} />
             </div>
             {x}
           </>

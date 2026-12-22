@@ -137,10 +137,7 @@ type graphAttention struct {
 	Weight int    `json:"weight"`        // 1 to 5
 	Why    string `json:"why"`           // one line, the user's language
 	Act    bool   `json:"act,omitempty"` // a card waits for their yes
-	// Say, in Flux: Eriphe's own words on it, Markdown (flux_turn.go).
-	Say string `json:"say,omitempty"`
-	// At: since when; Later: when the user put it off, absent when they did
-	// not. Flux orders its queue by them (web/espace, flux/model.ts).
+	// At: since when; Later: when the user put it off.
 	At    time.Time  `json:"at"`
 	Later *time.Time `json:"later,omitempty"`
 }
@@ -173,17 +170,6 @@ func (c *core) graphRowWith(sum nodestore.Summary, f statusFacts) graphNode {
 		g.Attention = &graphAttention{Weight: it.Weight, Why: it.Why, Act: strings.HasPrefix(it.Ref, refCard+":"), At: it.Time}
 		if !it.Later.IsZero() {
 			g.Attention.Later = &it.Later
-		}
-		if c.flux() {
-			if say := c.nodeSays(sum.ID); say != "" {
-				g.Attention.Say = say
-				if line, _ := ackLine(say); line != "" {
-					g.Attention.Why = line
-				}
-			} else if strings.HasPrefix(it.Ref, refTask+":") && it.Weight == weightProposal {
-				// Signalled on the graph, before Flux was chosen: a task done is no reason to come.
-				g.Attention.Weight, g.Attention.Why = weightBrief, tr(c.userLang(), "push.flux.done")
-			}
 		}
 	}
 	if p, ok := c.progressOf(sum.ID); ok && g.Status == nodeRunning && sum.Archived.IsZero() {

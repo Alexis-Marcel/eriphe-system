@@ -314,17 +314,14 @@ func (c *core) deliverConversation(ctx context.Context, a Assistant, t *TaskRow)
 	}
 	c.setWakeTurn(nil) // what it says now answers these, not a due intention
 	// Only a message of mine starts a turn: events alone go on with this one.
-	acted := "" // the node of a card I answered
 	if slices.ContainsFunc(msgs, func(m Message) bool { return m.Role == roleUser }) {
 		c.turn.start(msgs[0].Seq, msgs[len(msgs)-1].Seq, t.LastSeq)
 	} else {
 		c.turn.goOn(msgs[0].Seq, msgs[len(msgs)-1].Seq, t.LastSeq)
 		if slices.ContainsFunc(msgs, c.store.isUserAct) {
 			c.turn.answersUser() // what came of my Oui or Non on a card: its reply answers me (web_orb.go)
-			acted = talkOf(msgs)
 		}
 	}
-	c.fluxDelivered(acted)         // in Flux, the screen goes on at its end (flux_turn.go)
 	c.turn.delivered(len(msgs))    // its budget, for what it answers (brain_budget.go)
 	c.turn.answersIn(talkOf(msgs)) // where its answer goes (node_turn.go)
 	c.nodesDelivered(msgs)         // a node's message: the turn is about it (node_turn.go)
@@ -537,7 +534,6 @@ func (c *core) copyBrainOutput(a Assistant, t *TaskRow) (undecided string) {
 		if e.Type == "turn_end" {
 			c.fileTurnAnswer() // a long answer nothing filed goes in a node (node_net.go)
 			c.cardsTurnEnded() // what it proposed after its last message
-			c.fluxTurnEnded(failed != "")
 		}
 		if e.Type == "turn_end" && failed != "" {
 			c.brainFailed(failed, "turn")

@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { useStore } from "zustand";
-import type { GraphNode, Mode, Moved, Note, OrbClosed, OrbFeed, OrbWords, Theme, View, Waiting } from "./api";
+import type { GraphNode, Mode, Moved, Note, OrbClosed, OrbFeed, OrbWords, Subjects, Theme, View, Waiting } from "./api";
 import { DEFAULT_FORCES, forcesFrom, type Forces } from "../graph/layout";
 
 // The workspace's state: the graph as eriphe-core streams it (stream.ts),
@@ -16,7 +16,7 @@ import { DEFAULT_FORCES, forcesFrom, type Forces } from "../graph/layout";
 // the store only holds the result.
 
 export type Progress = { text: string; at: string };
-export type Shown = { node: string; by?: string; at?: string; seq: number; talk?: boolean; leave?: boolean };
+export type Shown = { node: string; by?: string; at?: string; seq: number; talk?: boolean };
 
 export type State = {
   nodes: Record<string, GraphNode>;
@@ -28,7 +28,8 @@ export type State = {
   open: string[];
   talk: string | null;
   shown: number; // the last show applied
-  leaving: { seq: number; node: string } | null; // Eriphe moved on from a subject ("": from none), in Flux
+  last: { seq: number; node: string } | null; // the last note Eriphe showed, for Flux
+  subjects: Subjects | null; // what Flux shows
   pending: Shown | null; // a show of a node the graph does not have yet, applied when it comes
   orb: OrbFeed | null; // what Eriphe's orb shows (orb/)
   sent: Sent | null; // what the user just sent, until eriphe-core has it
@@ -51,7 +52,8 @@ export const empty = (): State => ({
   open: [],
   talk: null,
   shown: 0,
-  leaving: null,
+  last: null,
+  subjects: null,
   pending: null,
   orb: null,
   sent: null,
@@ -180,20 +182,19 @@ export const SHOW_FRESH = 60_000;
 // talks to the home: the exchange goes on in that page. Each show once. A
 // show of a node the graph does not have yet (its row comes after) waits
 // for it (pending), the last show only: applyNodes opens it; a newer show
-// drops it, so that shows open in their order. One that leaves opens
-// nothing: the display moves on from that subject (flux/Flux.tsx).
+// drops it, so that shows open in their order.
 export function applyShow(s: State, ev: Shown, now = Date.now()): State {
   if (!ev || typeof ev.node !== "string" || !(ev.seq > s.shown)) return s;
   const first = s.shown === 0;
   const seen = { ...s, shown: ev.seq, pending: null };
   if (first && ev.at && now - Date.parse(ev.at) > SHOW_FRESH) return seen;
-  if (ev.leave) return { ...seen, leaving: { seq: ev.seq, node: ev.node } };
   if (!s.nodes[ev.node]) return { ...seen, pending: ev };
   return showNode(seen, ev);
 }
 
 // showNode opens the page of a show whose node the graph has.
-function showNode(s: State, ev: Shown): State {
+function showNode(was: State, ev: Shown): State {
+  const s = { ...was, last: { seq: ev.seq, node: ev.node } };
   if (ev.talk && s.talk === null) return openPage(s, ev.node, true);
   if (s.open.includes(ev.node)) return s;
   return { ...s, open: [...s.open, ev.node] };
@@ -216,6 +217,11 @@ export function applyOrb(s: State, x: OrbFeed): State {
   const waiting = Array.isArray(x.waiting) ? x.waiting.filter((w): w is Waiting => !!words(w)).map((w) => ({ ...w, files: names(w.files) })) : undefined;
   const orb: OrbFeed = { asked: typeof x.asked === "number" ? x.asked : undefined, work, answer: words(x.answer), failed, cards, waiting };
   return { ...s, orb, sent: landed(orb, s.sent) ? null : s.sent };
+}
+
+// The "subjects" event: what Flux shows, whole.
+export function applySubjects(s: State, x: Subjects): State {
+  return x && Array.isArray(x.next) ? { ...s, subjects: x } : s;
 }
 
 // landed tells whether the message sent is in the orb's feed: a message

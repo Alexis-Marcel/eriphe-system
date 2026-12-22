@@ -772,23 +772,29 @@ func (sc *scenario) script(b *brainPlay, said, node string) string {
 	}
 	day := n("day")
 	switch {
-	// What settles a subject in Flux, or not (workspace-flux.spec.ts).
-	case sc.c.flux() && slices.Contains([]string{"Envoie-le", "C'est bon pour moi.", "On y va."}, said):
-		b.self("flux_move", map[string]any{"do": "next"})
-		if said == "Envoie-le" {
-			return "C'est parti : j'envoie le devis à Sam."
+	// What the user says of a subject in Flux (workspace-flux.spec.ts).
+	case sc.c.flux() && slices.Contains([]string{"Envoie-le", "C'est bon pour moi.", "Plus tard."}, said):
+		do := decideDone
+		if said == "Plus tard." {
+			do = decideLater
 		}
-		return "C'est noté."
-	case sc.c.flux() && said == "Plus tard.":
-		b.self("flux_move", map[string]any{"do": "later"})
-		return "Je le garde pour plus tard."
-	case sc.c.flux() && said == "Montre.":
-		for _, it := range sc.c.attentionOpen() {
-			if it.Weight == 5 {
-				b.self("node_show", map[string]any{"id": it.Node})
+		out := b.self("subject_set", map[string]any{"id": sc.c.subjectFront(), "do": do, "words": said})
+		next := "Plus rien ne t'attend."
+		if front, _ := out["front"].(map[string]any); front != nil {
+			next, _ = front["awaits"].(string)
+		}
+		return map[string]string{"Envoie-le": "C'est parti. ", "Plus tard.": "Je le garde. "}[said] + next
+	case sc.c.flux() && said == "Montre l'urgence.":
+		open, _ := sc.c.subjectsOpen()
+		for _, s := range open {
+			if s.Weight == weightInterrupts {
+				b.self("subject_show", map[string]any{"id": s.ID})
 			}
 		}
-		return "Le voici."
+		return "Voilà le site."
+	case sc.c.flux() && said == "Ouvre mes sources.":
+		b.self("node_show", map[string]any{"id": n("flux.sources")})
+		return "Les voici."
 	case sc.c.flux() && strings.HasPrefix(said, "Pourquoi"):
 		return "Parce que la terrasse est plus grande.\n\n" + strings.Repeat("Le bois compte pour la moitié, la pose pour un tiers, et le reste couvre les finitions et le transport. ", 9) + "\n\nEt une dernière phrase, tout au bout."
 	case strings.Contains(said, "Prends ton temps"):
@@ -1465,62 +1471,61 @@ func (sc *scenario) handleView(rw http.ResponseWriter, r *http.Request) {
 }
 
 // handleFlux is POST /e2e/flux (workspace-flux.spec.ts): what other specs left
-// waiting put away, and three subjects that wait: a quote to settle (4),
-// an article to read (3) and a trip to book (3), the article with what is
-// around it. Their ids, by name.
+// waiting put away, and three subjects that wait, their scenes made: a quote
+// (4), an article (3), about a note with what is around it, and a trip (3).
 func (sc *scenario) handleFlux(rw http.ResponseWriter, r *http.Request) {
 	c := sc.c
 	c.store.db.Exec(`DELETE FROM attention`)
-	ids := map[string]string{}
-	add := func(name, title, parent, body string) {
+	c.store.db.Exec(`UPDATE subjects SET state = ?`, subjectGone)
+	c.bringSubject(0)
+	node := func(name, title, parent, body string) string {
 		d, err := c.nodes.Create(nodestore.New{Title: title, Parent: parent, Body: body, Author: byBrain})
 		if err != nil {
 			sc.t.Errorf("flux: %v", err)
-			return
+			return ""
 		}
-		ids[name] = d.Node.Meta.ID
-		c.nodeMoved(d.Node.Meta.ID, false)
+		id := d.Node.Meta.ID
+		sc.mu.Lock()
+		sc.nodes["flux."+name] = id
+		sc.mu.Unlock()
+		c.nodeMoved(id, false)
+		return id
 	}
-	add("writing", "Écriture", "", "Ce que j'écris.\n")
-	add("article", "Article sur les agents", ids["writing"], "Il est relu, il manque le titre.\n\nJe garde la version courte ?\n\n[La version courte](ask:) [La longue](ask:)\n")
-	add("sources", "Sources de l'article", ids["article"], "Trois études.\n")
-	add("devis", "Devis pour Nova", "", "Le devis fait 2 400 €.\n\nJe l'envoie à Sam ?\n\n[Envoie-le](ask:) [Pas encore](ask:)\n")
-	add("trip", "Voyage à Lisbonne", "", strings.Repeat("Un vol possible, avec ses horaires et son prix.\n\n", 40)+"Je prends celui du matin ?\n\n[Oui, celui-là](ask:) [Cherche encore](ask:)\n")
-	for _, s := range []signalIn{
-		{Node: ids["article"], Weight: 3, Why: "L'article attend ton choix de version."},
-		{Node: ids["devis"], Weight: 4, Why: "Sam attend le devis avant ce soir."},
-		{Node: ids["trip"], Weight: 3, Why: "Les vols sont trouvés."},
+	article := node("article", "Article sur les agents", node("writing", "Écriture", "", "Ce que j'écris.\n"), "Il est relu.\n")
+	node("sources", "Sources de l'article", article, "Trois études.\n")
+	for _, s := range []struct {
+		subjectRow
+		body string
+	}{
+		{subjectRow{Title: "Devis pour Nova", Awaits: "Dis-moi si je l'envoie à Sam.", Weight: 4}, "Le devis fait **2 400 €**, pose comprise.\n\n> Bonjour Sam,\n> voici le devis."},
+		{subjectRow{Title: "Titre de l'article", Awaits: "Dis-moi quelle version je garde.", Weight: 3, Node: article}, "La courte tient en un écran, voir [[Sources de l'article]]."},
+		{subjectRow{Title: "Voyage à Lisbonne", Awaits: "Dis-moi lequel je prends.", Weight: 3}, strings.Repeat("Un vol possible, avec ses horaires et son prix.\n\n", 40)},
 	} {
-		s.Source = "brain"
-		if _, err := c.signal(s); err != nil {
+		s.Author = byKeeper
+		got, err := c.openSubject(s.subjectRow)
+		if err != nil {
+			sc.t.Errorf("flux: %v", err)
+			continue
+		}
+		c.store.db.Exec(`INSERT INTO scenes (subject, of) VALUES (?, ?)`, got.ID, sceneOf(got))
+		if err := c.writeScene(got.ID, s.body); err != nil {
 			sc.t.Errorf("flux: %v", err)
 		}
 	}
-	// What Eriphe wrote of the trip on its own: the subject comes with it.
-	c.store.addNodeMessage(roleBrain, "J'ai trouvé tes vols pour **Lisbonne**, celui du matin est le moins cher.\n\nDis-moi lequel je prends.", "", ids["trip"], true)
-	cur, err := c.nodes.Read(ids["devis"], 0)
-	if err != nil {
-		http.Error(rw, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	c.nodes.Change(ids["devis"], cur.Version.Hash, byBrain, func(n *nodefile.Node) error {
-		n.Meta.SetProp("until", "le devis est signé")
-		n.Meta.SetProp("client", "Nova")
-		return n.Meta.SetProp("waiting", "la réponse de Sam")
-	})
-	// The article has waited longer than the trip.
-	c.store.db.Exec(`UPDATE attention SET time = time - 60 WHERE node = ?`, ids["article"])
-	c.nodeMoved(ids["article"], false)
 	c.bump()
-	writeJSON(rw, http.StatusOK, ids)
+	rw.WriteHeader(http.StatusNoContent)
 }
 
-// handleFluxEnd is POST /e2e/flux/end: nothing waits any more.
+// handleFluxEnd is POST /e2e/flux/end: nothing waits any more, and the
+// display is the graph.
 func (sc *scenario) handleFluxEnd(rw http.ResponseWriter, r *http.Request) {
 	c := sc.c
 	for _, it := range c.attentionOpen() {
 		c.attentionDone(it.Ref)
 	}
+	c.store.db.Exec(`UPDATE subjects SET state = ?`, subjectGone)
+	c.bringSubject(0)
+	c.store.set(espaceModeKey, modeGraph)
 	c.bump()
 	rw.WriteHeader(http.StatusNoContent)
 }

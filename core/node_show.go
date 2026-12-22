@@ -24,9 +24,6 @@ type nodeShown struct {
 	At   time.Time `json:"at"`
 	Seq  int64     `json:"seq"`
 	Talk bool      `json:"talk,omitempty"` // the bar, at the home, moves into it
-	// Leave: nothing to open; in Flux the subject in front (Node; "": none
-	// was) leaves the screen for the next one (flux_move, flux_move.go).
-	Leave bool `json:"leave,omitempty"`
 }
 
 // showNode asks the user's screen to open a node's page; talk: and to
