@@ -495,7 +495,25 @@ func (s *engineServer) handleService(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, http.StatusForbidden, err)
 		return
 	}
+	s.removeLeftService(r.Context(), sv.Service)
 	s.serveStream(w, r, servicePrefix+sv.Service, c, "", http.Header{"Eriphe-Target": {target}}, nil)
+}
+
+// removeLeftService removes a container of the service that is still there,
+// one created but never started when the engine restarted between the two,
+// say: it holds the name, and every new start would fail on it. The device
+// asks for a service only when it runs none of it, so whatever is left of it
+// goes; a container of that name that is not this service's stays.
+func (s *engineServer) removeLeftService(ctx context.Context, service string) {
+	name := servicePrefix + service
+	left, err := s.d.inspect(ctx, name)
+	if err != nil || left.Config.Labels["eriphe.service"] != service {
+		return
+	}
+	log.Printf("service %s: removing its container left from before", service)
+	if err := s.d.remove(ctx, name); err != nil {
+		log.Printf("service %s: remove its container left from before: %v", service, err)
+	}
 }
 
 // serveStream creates a container and runs it on a connection of its own:
