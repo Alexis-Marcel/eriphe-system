@@ -83,6 +83,7 @@ type assistantRole struct {
 	// assistant works through its MCP tools.
 	permission func(c *core, ctx context.Context, a Assistant, t *TaskRow) error
 	failing    func(c *core, a Assistant) // its starts keep failing
+	off        func(c *core) bool         // its assistants are stopped, as disabled ones
 }
 
 // assistantRoles by name. Each card registers itself (init).
@@ -270,7 +271,7 @@ func (c *core) tendAssistant(ctx context.Context, a Assistant, token string) err
 	if st.Task != "" {
 		t, _ = c.store.task(st.Task)
 	}
-	if a.Disabled {
+	if a.Disabled || r.off != nil && r.off(c) {
 		if t != nil && !finished(t.State) && c.store.get("brain_stopped:"+t.ID) == "" {
 			log.Printf("%s: disabled, stopping task %s", c.assistantLog(a), t.ID)
 			return c.stopByBrain(ctx, t.ID)
@@ -778,6 +779,10 @@ func (c *core) fetchAssistant(t *TaskRow, spec *deviceTaskSpec) error {
 		// Its own tools, used nearly every turn and named by its concept
 		// map: loaded upfront, never searched for first.
 		spec.AlwaysLoad = append(spec.AlwaysLoad, selfServer)
+	}
+	if a.isConductor() {
+		spec.Servers = append(spec.Servers, queueServer) // conductor.go
+		spec.AlwaysLoad = append(spec.AlwaysLoad, queueServer)
 	}
 	return nil
 }

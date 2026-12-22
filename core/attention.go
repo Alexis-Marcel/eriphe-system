@@ -251,6 +251,9 @@ func (c *core) signal(s signalIn) (signalOut, error) {
 	if weight == weightInterrupts && s.Node != "" && seen == 0 {
 		c.urgentSubject(s, why) // subjects.go
 	}
+	if s.Node != "" && seen == 0 && !strings.HasPrefix(s.Ref, refTask+":") { // a task's end is told with its report (brain.go)
+		c.arrive(arrivalAttention, s.Ref, s.Node, fmt.Sprintf("Signalé par %s, poids %d : %s", cmpOr(s.Source, "?"), weight, cmpOr(strings.TrimSpace(s.Say), why)))
+	}
 	c.nodeMoved(s.Node, false)
 	c.bump()
 	return out, nil

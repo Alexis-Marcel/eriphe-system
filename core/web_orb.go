@@ -210,6 +210,10 @@ func (c *core) nodeEvent(node, text string, userAct bool) {
 	if node != "" {
 		text = c.nodeHead(node) + " " + text
 	}
+	c.arrive(arrivalEvent, "", node, text) // conductor.go
+	if !userAct && c.conducts() {
+		return // the conductor's alone
+	}
 	res, err := c.store.db.Exec(`INSERT INTO messages (time, role, text, delivered, node, user_act) VALUES (?, ?, ?, 1, ?, ?)`,
 		time.Now().Unix(), roleEvent, text, node, userAct)
 	if err != nil {

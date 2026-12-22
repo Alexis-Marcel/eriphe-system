@@ -418,7 +418,7 @@ func (c *core) signalTaskEnded(id, state string) {
 	if node == "" {
 		return
 	}
-	if c.fluxTaskEnded(id, node, state) {
+	if !c.conducts() && c.fluxTaskEnded(id, node, state) {
 		return // in Flux, Eriphe calls them, with its own words (flux_turn.go)
 	}
 	weight, key := weightProposal, "push.task.done"

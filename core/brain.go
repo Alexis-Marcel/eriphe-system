@@ -146,6 +146,10 @@ func (c *core) notifyBrain(id, state string) {
 	default:
 		return
 	}
+	if c.conducts() && state != stateWaitingPermission {
+		c.taskArrived(t, text, st.LastText) // conductor.go; a permission is on its card, which arrives by the queue
+		return
+	}
 	// An event of a task belongs to its node: the turn that reads it is
 	// about the node (node_turn.go), and so is its answer.
 	c.store.addNodeMessage(roleEvent, text, "", c.taskEventNode(t.ID), false)

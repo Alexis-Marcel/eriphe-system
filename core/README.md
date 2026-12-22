@@ -3767,6 +3767,20 @@ applied at their next message, or once another comes in front. One put off stays
 more or is about one more thing. An item of weight 5 no subject is about opens one at once, first,
 which leaves with the item. Nothing shows the subjects yet (epic #925).
 
+**The conductor** (`conductor.go`, `conductor-prompt.md`) keeps the subjects. It is the second
+built-in assistant, beside the brain and on its agent, of role `conductor`: it never speaks to the
+user. What happens reaches it as arrivals (a table of its own, with its own mark), all that waits in
+one turn: a task's end with its report, what draws attention, an exception of a work in steps, what a
+yes on a card did (the brain hears that one too, to answer), the user's decisions on subjects. Its
+tools are its own server, `eriphe-queue`, relayed to its task alone: `subject_open`, `subject_edit`,
+`subject_order`, `launch`, `tell_task`, `node_settle`, `skills`, `node_find`, `node_read`; none of the
+catalog. It reads what others wrote, so nothing it does counts as the user's: what it launches is
+asked by an event, whatever the brain is answering, its start's card is shown at once, and its end
+comes back to it. Once a day, by day, when fewer than two ideas wait, it has some looked for by a
+task; an idea weighs 2 at most, comes after what is awaited, and three wait at most. It is off, not
+shown and given nothing until the kv `conductor` is `1` (nothing sets it yet): the brain then hears
+everything, as before.
+
 **On the graph**: the item lights its node (`graphNode.attention`: weight, why, whether a card
 waits), the halo and the node's size growing with its
 weight, until the user opens the node (`attentionSeen`, from the view the workspace reports); a

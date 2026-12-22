@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -314,6 +315,7 @@ func mergeAssistants(base *Config, m *Config, d dynamicCatalog) map[string]Assis
 		}
 		out[n] = a
 	}
+	withConductor(out) // conductor.go
 	return out
 }
 
@@ -353,7 +355,11 @@ func (c *Config) assistantTools(a Assistant) []string {
 // checkAssistants checks every assistant against the merged catalog.
 func (c *Config) checkAssistants() error {
 	conversation := ""
-	for _, n := range slices.Sorted(maps.Keys(c.Assistants)) {
+	names := slices.Sorted(maps.Keys(c.Assistants))
+	slices.SortStableFunc(names, func(a, b string) int { // the conductor runs on the brain's agent: what is wrong is the brain's to say
+		return cmp.Compare(boolInt(a == conductorAssistant), boolInt(b == conductorAssistant))
+	})
+	for _, n := range names {
 		a := c.Assistants[n]
 		if err := checkAssistant(c, n, a); err != nil {
 			return err
@@ -808,6 +814,9 @@ func (c *core) assistantViews() []assistantView {
 	m := c.conf()
 	out := []assistantView{}
 	for _, n := range slices.Sorted(maps.Keys(m.Assistants)) {
+		if off := assistantRoles[m.Assistants[n].Role].off; off != nil && off(c) {
+			continue // eriphe-core's own, not at work: nothing to show nor to set
+		}
 		out = append(out, c.assistantView(m.Assistants[n]))
 	}
 	return out
