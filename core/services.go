@@ -298,40 +298,48 @@ func movable(s RunSpec) bool { return s.Device == "" && !s.Volume }
 
 // serviceDevices narrows the devices a tool may go to. A tool must answer at
 // 8 am and at midnight: the always-on devices first, the others only when
-// none of those can run it. The device it kept failing on is left out while
-// another can take it.
+// none of those can run it. The device it kept failing on (service_avoid.go)
+// is left out while another online device can take it: with none, the tool
+// waits there rather than for a machine that is off.
 func serviceDevices(devices []DeviceRow, p placement, avoid string) []DeviceRow {
-	var steady, rest []DeviceRow
+	var steady, rest, avoided []DeviceRow
 	for _, n := range devices {
-		if n.Name == avoid || !p.fits(n) {
-			continue
-		}
-		if parseInfo(n).AlwaysOn {
+		switch {
+		case !p.fits(n):
+		case n.Name == avoid:
+			avoided = append(avoided, n)
+		case parseInfo(n).AlwaysOn:
 			steady = append(steady, n)
-		} else {
+		default:
 			rest = append(rest, n)
 		}
 	}
-	switch {
-	case len(steady) > 0:
-		return steady
-	case len(rest) > 0:
-		return rest
+	pick := steady
+	if len(pick) == 0 {
+		pick = rest
 	}
-	return devices // none other: the scheduler says why
+	online := func(n DeviceRow) bool { return n.Online }
+	switch {
+	case !slices.ContainsFunc(pick, online) && slices.ContainsFunc(avoided, online):
+		return avoided
+	case len(pick) == 0:
+		return devices // none other: the scheduler says why
+	}
+	return pick
+}
+
+// elsewhere reports whether an online device other than the one to avoid
+// can take a tool that keeps failing there.
+func elsewhere(devices []DeviceRow, p placement, avoid string) bool {
+	return slices.ContainsFunc(serviceDevices(devices, p, avoid), func(n DeviceRow) bool {
+		return n.Online && n.Name != avoid
+	})
 }
 
 // steadyOnline reports whether an online always-on device, other than the
 // one to avoid, can run p.
 func steadyOnline(devices []DeviceRow, p placement, avoid string) bool {
 	return slices.ContainsFunc(steadyDevices(devices, p), func(n DeviceRow) bool { return n.Name != avoid })
-}
-
-// avoided is the device a service kept failing on, if any.
-func (c *core) avoided(name string) string {
-	v, _ := c.failedOn.Load(name)
-	s, _ := v.(string)
-	return s
 }
 
 // placeServices gives a device to the services without one, and takes theirs
@@ -502,6 +510,7 @@ func (c *core) handleServiceReport(w http.ResponseWriter, r *http.Request) {
 	c.store.updateService(s.Name, map[string]any{"state": in.State, "restarts": in.Restarts,
 		"error": tail(in.Error, 2000)})
 	if in.State == stateRunning && s.State != stateRunning {
+		c.serviceRuns(s.Name, device)
 		c.serviceRunning(s.Name)
 	}
 	if in.State == stateFailed && in.Restarts >= serviceMoveAfter && movable(s.Spec) {
@@ -511,14 +520,25 @@ func (c *core) handleServiceReport(w http.ResponseWriter, r *http.Request) {
 }
 
 // moveFailed takes a service that keeps failing on a device (an image the
-// machine cannot pull, say) to another one. The device stays avoided until
-// the service's spec changes or eriphe-core restarts, so that it does not
-// come back to fail again. Only the service's own failures count: a device
-// whose container engine does not answer counts none (device/service.go),
-// it is unavailable and its services wait elsewhere (placeServices).
+// machine cannot pull, say) to another one, if another online device can
+// take it: else it stays, its device spacing out its restarts. The device is
+// then avoided for a while (service_avoid.go), longer each time, until the
+// service runs there or its spec changes. Only the service's own failures
+// count: a device whose container engine does not answer counts none
+// (device/service.go), it is unavailable and its services wait elsewhere
+// (placeServices).
 func (c *core) moveFailed(name, device string, restarts int) {
-	log.Printf("service %s failed %d times on %s, trying another device", name, restarts, device)
-	c.failedOn.Store(name, device)
+	devices, err := c.store.devices()
+	if err != nil {
+		log.Printf("store: %v", err)
+		return
+	}
+	s, err := c.store.service(name)
+	if err != nil || s.Device != device || !elsewhere(devices, s.Spec.placement(), device) {
+		return
+	}
+	d := c.avoid(name, device)
+	log.Printf("service %s failed %d times on %s, trying another device; %s avoided for %s", name, restarts, device, device, d)
 	c.store.unassignService(name, fmt.Sprintf("failed on device %s", device))
 	c.placeServices()
 	c.bump()

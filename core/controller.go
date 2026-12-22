@@ -60,7 +60,7 @@ type core struct {
 	draft          brainDraft // the brain's message being written (brain_draft.go)
 
 	placing  sync.Mutex // one pass at a time over the tasks waiting for a device
-	failedOn sync.Map   // service name → the device it kept failing on, avoided while another can take it
+	failedOn sync.Map   // service name → its avoidance: the device it kept failing on, for a while (service_avoid.go)
 
 	syncLinks syncLinks // the Syncthing connections joined between machines (sync_relay.go)
 	// syncMu: one pass at a time over the copies' plans; syncPushed, the
