@@ -42,6 +42,7 @@ const subjectsSchema = `CREATE TABLE IF NOT EXISTS subjects (
 	refs     TEXT NOT NULL DEFAULT '[]', -- the attention items and objects it is about
 	node     TEXT NOT NULL DEFAULT '',
 	weight   INTEGER NOT NULL,
+	idea     INTEGER NOT NULL DEFAULT 0, -- a proposal nobody awaits: after what is awaited
 	rank     INTEGER NOT NULL DEFAULT 0, -- its place among the open ones, from 1
 	state    TEXT NOT NULL,              -- open, done, gone (closed by its keeper) or expired
 	author   TEXT NOT NULL,
@@ -55,7 +56,10 @@ const subjectsSchema = `CREATE TABLE IF NOT EXISTS subjects (
 	held     TEXT NOT NULL DEFAULT ''    -- the keeper's change waiting while it is in front
 );`
 
-func init() { extraSchema = append(extraSchema, subjectsSchema) }
+func init() {
+	extraSchema = append(extraSchema, subjectsSchema)
+	schemaFixes = append(schemaFixes, func(db *sql.DB) error { return addColumn(db, "subjects", "idea", `INTEGER NOT NULL DEFAULT 0`) })
+}
 
 // A subject's states.
 const (
@@ -88,6 +92,7 @@ type subjectRow struct {
 	Refs     []string  `json:"refs,omitempty"`
 	Node     string    `json:"node,omitempty"`
 	Weight   int       `json:"weight"`
+	Idea     bool      `json:"idea,omitempty"`
 	State    string    `json:"state"`
 	Author   string    `json:"author"`
 	Created  time.Time `json:"created"`
@@ -118,13 +123,13 @@ var (
 	errSubjectDecided = errors.New("the user decided on this subject since you read it: read it again, their words hold")
 )
 
-const subjectCols = `id, title, awaits, show, material, refs, node, weight, state, author, created, changed, expires, later, rev, decided, said, held`
+const subjectCols = `id, title, awaits, show, material, refs, node, weight, idea, state, author, created, changed, expires, later, rev, decided, said, held`
 
 func scanSubject(row interface{ Scan(...any) error }) (subjectRow, error) {
 	var s subjectRow
 	var refs string
 	var created, changed, expires, later int64
-	err := row.Scan(&s.ID, &s.Title, &s.Awaits, &s.Show, &s.Material, &refs, &s.Node, &s.Weight, &s.State, &s.Author,
+	err := row.Scan(&s.ID, &s.Title, &s.Awaits, &s.Show, &s.Material, &refs, &s.Node, &s.Weight, &s.Idea, &s.State, &s.Author,
 		&created, &changed, &expires, &later, &s.Rev, &s.Decided, &s.Said, &s.held)
 	if err != nil {
 		return s, err
@@ -170,15 +175,11 @@ func (s *subjectRow) check() error {
 	return nil
 }
 
-// validSubjectRef tells a ref a subject may have: an attention item's,
-// eriphe-core's own kinds (a permission, a question) among them.
+// validSubjectRef tells a ref a subject may have: any an attention item may
+// have, kind:id on one line (signal asks no more of its callers).
 func validSubjectRef(ref string) bool {
-	if validAttentionRef(ref) {
-		return true
-	}
 	kind, id, ok := strings.Cut(ref, ":")
-	return ok && id != "" && slices.Contains([]string{"perm", "msg", "skill"}, kind) &&
-		len(ref) <= signalRefMax && !strings.ContainsAny(ref, "\r\n")
+	return ok && kind != "" && id != "" && len(ref) <= signalRefMax && !strings.ContainsAny(ref, "\r\n")
 }
 
 // openSubject opens a subject, placed by its weight: after those that weigh
@@ -186,6 +187,9 @@ func validSubjectRef(ref string) bool {
 func (c *core) openSubject(s subjectRow) (subjectRow, error) {
 	if err := s.check(); err != nil {
 		return s, err
+	}
+	if s.Idea {
+		s.Weight = min(s.Weight, ideaWeight)
 	}
 	if s.Node != "" && c.nodes != nil && !c.onGraph(s.Node) {
 		return s, fmt.Errorf("no node %s", s.Node)
@@ -201,6 +205,9 @@ func (c *core) insertSubject(s subjectRow) (subjectRow, error) {
 	if err != nil {
 		return s, err
 	}
+	if n := len(slices.DeleteFunc(slices.Clone(open), func(o subjectRow) bool { return !o.Idea })); s.Idea && n >= ideasMax {
+		return s, fmt.Errorf("%d ideas wait already: close one first, or drop this one", n)
+	}
 	now := time.Now()
 	refs, _ := json.Marshal(append([]string{}, s.Refs...))
 	var expires int64
@@ -210,9 +217,9 @@ func (c *core) insertSubject(s subjectRow) (subjectRow, error) {
 		}
 		expires = s.Expires.Unix()
 	}
-	res, err := c.store.db.Exec(`INSERT INTO subjects (title, awaits, show, material, refs, node, weight, state, author, created, changed, expires)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.Title, s.Awaits, s.Show, s.Material, string(refs), s.Node, s.Weight, subjectOpen, s.Author, now.Unix(), now.Unix(), expires)
+	res, err := c.store.db.Exec(`INSERT INTO subjects (title, awaits, show, material, refs, node, weight, idea, state, author, created, changed, expires)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.Title, s.Awaits, s.Show, s.Material, string(refs), s.Node, s.Weight, s.Idea, subjectOpen, s.Author, now.Unix(), now.Unix(), expires)
 	if err != nil {
 		return s, err
 	}
@@ -276,7 +283,7 @@ func (c *core) openOne(id int64) (subjectRow, error) {
 
 // readSubjects are the open subjects in order, those put off last.
 func (c *core) readSubjects() ([]subjectRow, error) {
-	rows, err := c.store.db.Query(`SELECT `+subjectCols+` FROM subjects WHERE state = ? ORDER BY later > 0, rank, id`, subjectOpen)
+	rows, err := c.store.db.Query(`SELECT `+subjectCols+` FROM subjects WHERE state = ? ORDER BY later > 0, idea, rank, id`, subjectOpen)
 	if err != nil {
 		return nil, err
 	}
@@ -434,6 +441,9 @@ func (e subjectEdit) apply(s *subjectRow) error {
 	set(&s.Refs, e.Refs)
 	set(&s.Weight, e.Weight)
 	set(&s.Expires, e.Expires)
+	if s.Idea {
+		s.Weight = min(s.Weight, ideaWeight)
+	}
 	return s.check()
 }
 
@@ -495,7 +505,8 @@ const (
 func (c *core) decideSubject(id int64, do, said string) error {
 	c.subjectsMu.Lock()
 	defer c.subjectsMu.Unlock()
-	if _, err := c.openOne(id); err != nil {
+	was, err := c.openOne(id)
+	if err != nil {
 		return err
 	}
 	state, later := subjectOpen, int64(0)
@@ -508,10 +519,11 @@ func (c *core) decideSubject(id int64, do, said string) error {
 	default:
 		return fmt.Errorf("a decision is %s, %s or %s", decideDone, decideLater, decideAnswered)
 	}
-	_, err := c.store.db.Exec(`UPDATE subjects SET state = ?, later = ?, said = ?, changed = ?, rev = rev + 1, decided = rev + 1, held = '' WHERE id = ?`,
+	_, err = c.store.db.Exec(`UPDATE subjects SET state = ?, later = ?, said = ?, changed = ?, rev = rev + 1, decided = rev + 1, held = '' WHERE id = ?`,
 		state, later, truncate(strings.TrimSpace(said), subjectShowMax), time.Now().Unix(), id)
 	if err == nil {
 		c.bump()
+		c.arrive(arrivalDecision, fmt.Sprintf("subject:%d", id), was.Node, fmt.Sprintf("Sur « %s » : %s. Ses mots : %s", was.Title, do, packQuote(cmpOr(strings.TrimSpace(said), "aucun"))))
 	}
 	return err
 }

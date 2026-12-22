@@ -73,6 +73,14 @@ func (c *core) taskMCPHandler() http.Handler {
 			h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), proxyServerKey{}, s)))
 			return
 		}
+		if server == queueServer {
+			if a, _, ok := c.assistantOf(t); !ok || !a.isConductor() {
+				http.Error(w, "this task has no access to "+server, http.StatusForbidden)
+				return
+			}
+			h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), proxyServerKey{}, c.conductorServer()))) // conductor.go
+			return
+		}
 		if server == nodesServer && t.Kind == "worker" && c.nodes != nil && c.taskNode(t.ID) != "" {
 			h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), proxyServerKey{}, c.taskNodesServer(t)))) // task_nodes.go
 			return

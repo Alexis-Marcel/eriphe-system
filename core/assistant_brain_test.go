@@ -18,7 +18,7 @@ func TestAssistantRolePowers(t *testing.T) {
 	}
 	brain := assistantRoles[assistantRoleBrain]
 	for _, p := range assistantPowers {
-		if !brain.can(p) {
+		if p != powerKeepsQueue && !brain.can(p) { // the conductor's alone
 			t.Errorf("the brain cannot %s", p)
 		}
 	}
