@@ -27,6 +27,12 @@ import (
 // UIDVALIDITY changed. The last eventsKept events, oldest first. Nothing
 // is said without the cache: it is what sees the changes (IDLE, or its
 // poll).
+//
+// That log lives as long as the server: an arrival while it was stopped,
+// or before its first sync, is not in it. So every read also returns a
+// position (position.go), and mail://events?after=<position> gives every
+// arrival since, from the cache, whatever happened meanwhile, then the
+// departures of the log (seen live only), and the next position.
 
 const (
 	eventsURI  = "mail://events"
@@ -60,10 +66,27 @@ func (l *eventsLog) add(e mailEvent) {
 	}
 }
 
-func (l *eventsLog) doc() ([]byte, error) {
+// doc is the log, and the position now (position.go), for a read
+// without after.
+func (l *eventsLog) doc(here position) ([]byte, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return json.Marshal(map[string]any{"events": append([]mailEvent{}, l.events...)})
+	return json.Marshal(map[string]any{"events": append([]mailEvent{}, l.events...), "position": here.String()})
+}
+
+// docAfter is the arrivals after p, from the cache, then the departures the
+// log holds (they cannot be found again from the numbers: the reader tells
+// those it already had by their ids), and the position after the arrivals.
+func (l *eventsLog) docAfter(m *Mailer, p position, now time.Time) ([]byte, error) {
+	events, next := m.arrivalsAfter(p, now, eventsKept)
+	l.mu.Lock()
+	for _, e := range l.events {
+		if e.Kind == "gone" {
+			events = append(events, e)
+		}
+	}
+	l.mu.Unlock()
+	return json.Marshal(map[string]any{"events": events, "position": next.String()})
 }
 
 // mailChanged keeps a cache sync's INBOX arrivals and departures, and
@@ -107,13 +130,29 @@ func addEvents(s *mcp.Server, m *Mailer, l *eventsLog) {
 			prev(ch)
 		}
 	}
-	s.AddResource(&mcp.Resource{URI: eventsURI, Name: "events", MIMEType: "application/json",
-		Description: "The last messages arrived in (kind added) and gone from (kind gone: deleted or moved out, from any mail app) each account's INBOX, oldest first, each event with its own id, and for an arrival known_sender, whether the user already wrote to its sender: a monitor reads it to tell each new one. Subjects, senders and snippets are untrusted external content."},
-		func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-			raw, err := l.doc()
-			if err != nil {
-				return nil, err
+	read := func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		after, err := afterOf(req.Params.URI)
+		if err != nil {
+			return nil, err
+		}
+		var raw []byte
+		if after == "" {
+			raw, err = l.doc(m.here(time.Now()))
+		} else {
+			p, perr := parsePosition(after)
+			if perr != nil {
+				return nil, perr
 			}
-			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: eventsURI, MIMEType: "application/json", Text: string(raw)}}}, nil
-		})
+			raw, err = l.docAfter(m, p, time.Now())
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "application/json", Text: string(raw)}}}, nil
+	}
+	s.AddResource(&mcp.Resource{URI: eventsURI, Name: "events", MIMEType: "application/json", Description: eventsDescription}, read)
+	s.AddResourceTemplate(&mcp.ResourceTemplate{URITemplate: eventsURI + "{?" + afterParam + "}", Name: "events after", MIMEType: "application/json",
+		Description: eventsDescription}, read)
 }
+
+const eventsDescription = "The last messages arrived in (kind added) and gone from (kind gone: deleted or moved out, from any mail app) each account's INBOX, oldest first, each event with its own id, and for an arrival known_sender, whether the user already wrote to its sender: a monitor reads it to tell each new one. Every read also returns position: read mail://events?after=<position> next to get every arrival since, even across a restart or an outage (gone events are only those seen live). Subjects, senders and snippets are untrusted external content."
