@@ -23,7 +23,7 @@ func conductorCore(t *testing.T, now time.Time) *core {
 	m := *c.conf()
 	withConductor(&m, m.Assistants)
 	c.snap.Store(&m)
-	c.store.set(conductorKey, "1")
+	c.store.set(espaceModeKey, modeFlux)
 	return c
 }
 
@@ -54,7 +54,7 @@ func TestConductorOffByDefault(t *testing.T) {
 	if len(tasksOfKind(t, c.core, assistantRoleConductor)) != 0 || len(arrivalKinds(t, c.core)) != 0 {
 		t.Fatal("off, it works")
 	}
-	c.store.set(conductorKey, "1")
+	c.store.set(espaceModeKey, modeFlux)
 	c.tendAssistants(t.Context(), "tok")
 	if len(tasksOfKind(t, c.core, assistantRoleConductor)) != 1 {
 		t.Fatal("on, it does not start")
@@ -62,7 +62,7 @@ func TestConductorOffByDefault(t *testing.T) {
 	if c.brainTaskID() == c.assistantStatus(conductorAssistant).Task {
 		t.Fatal("taken for the brain")
 	}
-	c.store.set(conductorKey, "")
+	c.store.set(espaceModeKey, modeGraph)
 	c.tendAssistants(t.Context(), "tok")
 	if c.store.get("brain_stopped:"+c.assistantStatus(conductorAssistant).Task) == "" {
 		t.Fatal("turned off, it goes on")
@@ -120,7 +120,7 @@ func TestTaskEndGoesToTheConductor(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		c := conductorCore(t, at(t, "2026-11-04", "23:30"))
 		if !on {
-			c.store.set(conductorKey, "")
+			c.store.set(espaceModeKey, modeGraph)
 		}
 		tk, err := c.runTask(t.Context(), runRequest{Title: "Study", Prompt: "Study."})
 		if err != nil {

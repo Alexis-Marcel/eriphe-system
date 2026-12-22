@@ -60,7 +60,7 @@ export function App({ boot, dev }: { boot: Boot; dev?: Dev }) {
 
   const theme = useGraph((s) => s.theme);
   const narrow = useNarrow();
-  const flux = useGraph((s) => s.mode) === "flux" && !narrow;
+  const flux = useGraph((s) => s.mode) === "flux";
   useEffect(() => applyTheme(theme), [theme]);
   // The graph's forces and its centring, as set (hud/Settings.tsx) or kept:
   // the graph, warmed, moves to them at once.
@@ -74,7 +74,7 @@ export function App({ boot, dev }: { boot: Boot; dev?: Dev }) {
       <MotionConfig reducedMotion="user">
         <OrbProvider>
           <div className="espace">
-            {narrow ? <List live={boot.live} /> : flux ? <Flux boot={boot} /> : <Graph live={boot.live} />}
+            {flux ? <Flux boot={boot} narrow={narrow} /> : narrow ? <List live={boot.live} /> : <Graph live={boot.live} />}
             <Hud live={boot.live} narrow={narrow} />
             {!flux && <Bar boot={boot} narrow={narrow} />}
             <Sample live={boot.live} />

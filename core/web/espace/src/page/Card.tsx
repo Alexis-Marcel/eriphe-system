@@ -37,7 +37,9 @@ function Fields({ fields }: { fields: NonNullable<ProposalView["fields"]> }) {
   );
 }
 
-export function Card({ refText, surface }: { refText: string; surface: string }) {
+// shown: only what it would do, whole, with nothing to press: the scene of
+// a subject (flux/Scene.tsx), where the user answers in words.
+export function Card({ refText, surface, shown }: { refText: string; surface: string; shown?: boolean }) {
   const { t } = useWords();
   const homeNode = useContext(HomeNode);
   const src = useProposals();
@@ -71,7 +73,7 @@ export function Card({ refText, surface }: { refText: string; surface: string })
     };
   }, [src, ref, moved]);
   const choices = p?.choices ?? [];
-  const choosing = p?.state === "pending" && choices.length > 1;
+  const choosing = !shown && p?.state === "pending" && choices.length > 1;
   const count = choices.filter((c) => !left.has(c.id)).reduce((n, c) => n + c.n, 0);
   const answer = async (yes: boolean) => {
     if (!p || busy) return;
@@ -190,7 +192,7 @@ export function Card({ refText, surface }: { refText: string; surface: string })
         </p>
       )}
       {!home && pending && p.yes && <p className="a2-proposal-yes">{p.yes}</p>}
-      {pending && (
+      {pending && !shown && (
         <div className="a2-proposal-actions">
           <button type="button" className={`btn a2-button a2-button-primary${busy === "yes" ? " is-busy" : ""}`} disabled={!!busy || (choosing && count === 0)} aria-busy={busy === "yes"} onClick={() => answer(true)}>
             {yes}

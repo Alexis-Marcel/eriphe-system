@@ -3765,7 +3765,7 @@ the revision it read, and one older than the user's last decision on that subjec
 (`errSubjectDecided`). The subject in front of the user is held still: a keeper's change of it is
 applied at their next message, or once another comes in front. One put off stays last until it weighs
 more or is about one more thing. An item of weight 5 no subject is about opens one at once, first,
-which leaves with the item. Nothing shows the subjects yet (epic #925).
+which leaves with the item. They show in Flux (below).
 
 **The conductor** (`conductor.go`, `conductor-prompt.md`) keeps the subjects. It is the second
 built-in assistant, beside the brain and on its agent, of role `conductor`: it never speaks to the
@@ -3777,9 +3777,9 @@ tools are its own server, `eriphe-queue`, relayed to its task alone: `subject_op
 catalog. It reads what others wrote, so nothing it does counts as the user's: what it launches is
 asked by an event, whatever the brain is answering, its start's card is shown at once, and its end
 comes back to it. Once a day, by day, when fewer than two ideas wait, it has some looked for by a
-task; an idea weighs 2 at most, comes after what is awaited, and three wait at most. It is off, not
-shown and given nothing until the kv `conductor` is `1` (nothing sets it yet): the brain then hears
-everything, as before.
+task; an idea weighs 2 at most, comes after what is awaited, and three wait at most. It works
+while the workspace is in Flux (`conducts`); on the graph it is off, not shown and given nothing, and
+the brain hears everything.
 
 **Scenes** (`scenes.go`, `composer-prompt.md`): what the user sees of a subject, a Markdown page made
 for it and gone with it, never a node. The third built-in assistant, the composer, makes them: always
@@ -3789,7 +3789,7 @@ each as soon as it is made (`scene_write`, its own server `eriphe-scenes`). A sc
 with an answer or an action (`ask:`, `do:`, `card:`, `on:`) is refused. What is to approve is never in
 it: it names the cards, whose held calls the display shows as they are. A subject whose words changed
 has its scene made again (the one in front keeps what the user sees until then); one whose scene
-failed twice shows what is to show and its material. It is on with the conductor.
+failed twice shows what is to show and its material. It is on with the conductor, in Flux.
 
 **The voice** (`talk.go`, `talk-prompt.md`): with the conductor on, the brain only talks. Its turn opens
 with the subject in front of the user, what its scene shows, the action that waits there and the
@@ -3818,22 +3818,16 @@ same ref merge while unseen (the
 highest weight, the latest why); seen, a new one starts afresh. An item that enters while its node
 is open in front of the user enters seen.
 
-**In Flux** (`espace_mode.go`), the workspace's other display, the queue itself is what the user
-sees, one node at a time, so opening a node answers nothing: and neither does a message said to it:
-its items stay until Eriphe judges from the user's words that it is settled, or put off (`later`:
-after everything else, until something new comes on it), with `flux_move` (`flux_move.go`), the
-brain's only, in a turn that answers the user. The user's screen goes on to the next one at that
-turn's end (a `show` event that says `leave`, `flux_turn.go`), once there was time to read Eriphe's
-answer, and not if something waits there again. Its card answered settles it too, after what Eriphe says of it; its page closed puts it off. A card or a permission is never
-seen away. A subject comes with Eriphe's words on what it wants of the user (`say`: its question, or
-what it wrote there on its own since it waits). A task that ended enters the queue once the brain
-read it, three minutes at most, with what it says of it as the why, in the push too; one it says nothing of is a glance. Off Flux none of this applies.
-
-While Flux is on, and only then, the brain's turns open with how a subject comes in front and which
-one is there (`flux-prompt.md`, `fluxLines`), and `page_format` adds what a page brought to the user
-asks of them (`flux-page-prompt.md`). A subject that lasts says where it goes in three plain
-properties, drawn under its title: `until` (what finishes it), `next`, `waiting`. They are properties
-like any other: the file format is the same.
+**In Flux** (`espace_mode.go`), the workspace's other display, the user sees the subjects (above), one
+at a time. Choosing it turns the conductor, the voice and the composer on, and tells the conductor
+what waited already; the graph turns them off, and changes nothing else. Opening a node answers
+nothing there: an item leaves the queue with the subject about it, once it is settled; a card or a
+permission waits for its own yes or no. What the conductor read and made no subject of is seen
+(`settleRead`), so what comes next on its node is sent again. The stream's `subjects` event (`subjects_view.go`) carries the
+subject in front (its scene, what is awaited, its cards as held, the page that answers a permission)
+and those that come next. The screen brings the next one when none is in front, once its scene is
+made, or 45 seconds later (`PUT /api/subjects/front`); every other move is Eriphe's, from the user's
+words. A card no subject holds after two minutes shows above the bar with its buttons.
 
 **Out of the graph**: from weight 3 the item is also sent to the user, once at a weight and
 once per node until the user opens it (a batch of cards raised on one node is one notification), by the
@@ -4177,8 +4171,8 @@ token in `X-CSRF-Token`:
   kv `espace_mode`, apart from the view, which any open tab writes whole; the boot gives it (`mode`).
 - `GET /api/espace/back`: `{left}`, when the user had left, once they are back from an absence of an
   hour or more (`lastAbsence`) and have not seen what moved since; `PUT` `{left}`: they saw it.
-- `POST /api/nodes/{id}/attention` `{do: later}`: what waits on the node goes after the rest (its page
-  was closed in Flux).
+- `PUT /api/subjects/front` `{id}`: the subject the screen brings in Flux, `0` for none; 404 for one
+  that left (`subjects_view.go`). `POST /messages` takes `subject`, the one on the screen.
 - `PUT /api/espace/view` `{open, talk, shown, theme, orb, forces, centring, fileNodes}`: the pages open, the one the bar talks
   to, the last of Eriphe's shows the page took (a page the user closed does not open again on the
   next visit), the theme (`""` follows the system, `light`, `dark`), and what the user closed of
@@ -4193,11 +4187,11 @@ token in `X-CSRF-Token`:
 **The app** (`web/espace/src`):
 
 - `flux/`: the other display (`Flux.tsx`), chosen in the settings of the corner: the subject in
-  front, brought from the attention queue (`model.ts`: the order, what may speak while the user
-  reads, what is around a subject), Eriphe's line over the bar (its last answer whole, until the
-  user writes, moves on or clicks the page; the orb brings it back), the overview when nothing is in
-  front or on request, and beside the subject what it belongs to, holds and links (`Near.tsx`). On a
-  phone the workspace is the list in both displays.
+  front as its scene (`Scene.tsx`), which holds nothing to press, a held action shown as it is
+  (`Card`, `shown`); Eriphe's line over the bar: what it awaits, or its last answer whole, until the
+  user writes, moves on or clicks the scene (the orb brings it back), and what is urgent above it; the
+  overview when nothing is in front or on request; and beside the subject what its node belongs to,
+  holds and links (`Near.tsx`). A note opens over the scene. On a phone it is the same.
 - `data/`: the requests (`api.ts`), the stream (`stream.ts`: one per page) and the store (`store.ts`, Zustand): the graph as streamed, what is
   open, the theme and the graph's settings, each event a pure step tested on its own. `keep.ts` sends what
   is open, the theme and the graph's settings back to eriphe-core a moment after they change. `presence.ts` says the

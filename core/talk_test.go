@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -118,12 +119,30 @@ func TestYesNotForTheNextSubject(t *testing.T) {
 	}
 }
 
+// Brought and asked in the same turn, as Eriphe is told to: a bare yes then
+// answers it, at the first time.
+func TestYesToTheActionBrought(t *testing.T) {
+	c, x, a, b := talkCore(t)
+	c.bringSubject(b.ID)
+	userSaysIn(c)
+	out, err := c.voiceSet(subjectSetIn{ID: b.ID, Do: decideDone, Words: "ok"})
+	if raw, _ := json.Marshal(out); err != nil || c.subjectFront() != a.ID || !strings.Contains(string(raw), "ask_yes") {
+		t.Fatalf("%s %v", raw, err)
+	}
+	if _, err := c.voiceAsk(); err != nil {
+		t.Fatal(err)
+	}
+	if !writes(t, c, "oui") || cardStateOf(t, c, x.ID) != cardApproved {
+		t.Fatalf("asked twice: %s", cardStateOf(t, c, x.ID))
+	}
+}
+
 // A held call of a tool's, as the real ones are: their yes runs the calls
 // they saw; one added to the card since, and it is asked again.
 func TestYesToHeldCalls(t *testing.T) {
 	c, node, _ := mailView(t)
 	setBrain(c, &BrainConfig{Agent: "sonnet"})
-	c.store.set(conductorKey, "1")
+	c.store.set(espaceModeKey, modeFlux)
 	l := func(id string) itemLabel { return itemLabel{ID: id, Title: "Mail " + id, Detail: "news@example.org"} }
 	add := func(id string) int64 {
 		n := askOn(t, c, node, "mcp__monitor__move", moveMail("sam@example.org", "archive", id), l(id))
@@ -154,6 +173,11 @@ func TestOneActionASubject(t *testing.T) {
 	c := conductorCore(t, at(t, "2026-11-04", "23:30"))
 	if _, err := c.openSubject(subjectRow{Title: "a", Weight: 3, Refs: []string{"card:1", "card:2"}}); err == nil {
 		t.Fatal("two actions on one subject")
+	}
+	s := mustSubject(t, c, "b", 3, "card:1")
+	refs := []string{"card:1", "card:2"}
+	if _, err := c.editSubject(s.ID, s.Rev, subjectEdit{Refs: &refs}); err == nil {
+		t.Fatal("a second action added to a subject")
 	}
 }
 
@@ -264,7 +288,7 @@ func TestVoiceDecides(t *testing.T) {
 	if _, err := c.voiceSet(subjectSetIn{ID: b.ID, Do: decideDone}); err == nil {
 		t.Error("decided without the user")
 	}
-	c.store.set(conductorKey, "")
+	c.store.set(espaceModeKey, modeGraph)
 	if _, err := c.voiceSet(subjectSetIn{ID: b.ID, Do: decideDone}); !errors.Is(err, errNoVoice) {
 		t.Errorf("off: %v", err)
 	}
@@ -280,9 +304,15 @@ func TestVoiceLines(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, head)
 		}
 	}
-	c.store.set(conductorKey, "")
-	if head := c.turnHead(c.notifyClock()); strings.Contains(head, "subject_set") {
-		t.Error("off, it is told of the subjects")
+	if n := len([]rune(talkPrompt)); n > 3000 {
+		t.Errorf("read at every turn, its rules are %d runes", n)
+	}
+	c.store.set(espaceModeKey, modeGraph)
+	if head := c.turnHead(c.notifyClock()); strings.Contains(head, "subject_set") || !strings.Contains(head, "de nouveau le graphe") {
+		t.Errorf("back on the graph, it is not told: %s", head)
+	}
+	if head := c.turnHead(c.notifyClock()); strings.Contains(head, "graphe") {
+		t.Error("told twice")
 	}
 }
 
@@ -316,7 +346,7 @@ func TestUserJoinsTheTurn(t *testing.T) {
 	if from, to := c.turn.span(); from != int(ev) || to != int(seq) || !c.turnAnswersUser() || !c.turnFromUser() {
 		t.Errorf("turn %d-%d", from, to)
 	}
-	c.store.set(conductorKey, "")
+	c.store.set(espaceModeKey, modeGraph)
 	c.store.addMessage(roleUser, "again", false)
 	if join() != 1 {
 		t.Error("off, it is cut")
@@ -351,4 +381,21 @@ func TestYesToWhatTheySaw(t *testing.T) {
 func userSaysIn(c *core) {
 	seq, _ := c.store.addMessage(roleUser, "?", false)
 	c.turn.start(int(seq), int(seq), 0)
+}
+
+// What Eriphe opens or writes at length beside a scene takes nothing of the
+// screen: only a note it shows does.
+func TestTheSceneStays(t *testing.T) {
+	c, _, _, _ := talkCore(t)
+	userSaysIn(c)
+	was, _ := c.lastShown()
+	if _, err := c.brainNodeOpen(t.Context(), brainNodeOpenIn{Description: "Un but.", Title: "Une recherche"}); err != nil {
+		t.Fatal(err)
+	}
+	c.turn.answersUser()
+	c.store.addMessage(roleBrain, strings.Repeat("Une longue réponse. ", 200), true)
+	c.fileTurnAnswer()
+	if x, _ := c.lastShown(); x.Seq != was.Seq {
+		t.Fatalf("over the scene: %+v", x)
+	}
 }

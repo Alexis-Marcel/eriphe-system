@@ -35,6 +35,9 @@ import (
 //     decided since, all of them first (proposalsEvent, card_moves.go),
 //     for what shows them to read them again.
 //
+//   - "subjects": in Flux, the subject in front, as its scene, and those
+//     that come next (subjects_view.go);
+//
 //   - "notice": the notifications routed to its tab (its id in the tab
 //     query, as the tab tells its presence, web_push.go).
 //
@@ -94,7 +97,7 @@ func (w *web) handleEvents(rw http.ResponseWriter, r *http.Request, s *session) 
 
 	// The orb: made again when a message, the draft or Eriphe's state
 	// changed, sent when it differs.
-	var lastOrb, orbDraft, orbWaiting string
+	var lastOrb, orbDraft, orbWaiting, lastSubjects string
 	thinking, orbThinking, orbStale := false, false, true
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -131,6 +134,13 @@ func (w *web) handleEvents(rw http.ResponseWriter, r *http.Request, s *session) 
 					writeEvent(rw, "orb", after, string(raw))
 					lastOrb, sent = string(raw), true
 				}
+			}
+		}
+		// What Flux shows (subjects_view.go).
+		if x := w.subjectsEvent(); x != lastSubjects {
+			if lastSubjects = x; x != "" {
+				writeEvent(rw, "subjects", after, x)
+				sent = true
 			}
 		}
 		// A notification routed to this tab, in front of the user (route_send.go).

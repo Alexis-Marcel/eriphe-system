@@ -45,7 +45,7 @@ func (w *web) gestureRoutes(mux *webMux) {
 	mux.Handle("PUT /api/espace/mode", w.auth(w.handleEspaceMode))
 	mux.Handle("GET /api/espace/back", w.auth(w.handleEspaceBack))
 	mux.Handle("PUT /api/espace/back", w.auth(w.handleEspaceBackSeen))
-	mux.Handle("POST /api/nodes/{id}/attention", w.auth(w.handleNodeAttention))
+	mux.Handle("PUT /api/subjects/front", w.auth(w.handleSubjectFront)) // subjects_view.go
 }
 
 // gestureBody reads a gesture's JSON body, 64 KiB at most (a node's text
@@ -467,7 +467,7 @@ func (w *web) handleEspaceView(rw http.ResponseWriter, r *http.Request, _ *sessi
 	// its page is open on a screen they act on (attention.go).
 	w.c.glanceOpened(slices.DeleteFunc(slices.Clone(in.Open), func(id string) bool { return slices.Contains(was, id) }))
 	if w.c.flux() {
-		w.c.nodesOpened(in.Open) // in Flux a subject in front still waits for its answer
+		w.c.nodesOpened(in.Open) // in Flux opening a node answers nothing: a subject does
 	} else {
 		w.c.attentionSeen(in.Open)
 	}

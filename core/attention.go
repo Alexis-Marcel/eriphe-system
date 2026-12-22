@@ -388,6 +388,11 @@ func (c *core) attendCard(x convoCard, p proposal, source string) {
 		weight = weightBlocksATask // asked by the brain in its turn: what the user is talking about, as an access was
 	}
 	if node == "" {
+		var told int // once: this card is attended to again as it moves
+		c.store.db.QueryRow(`SELECT COUNT(*) FROM arrivals WHERE ref = ?`, cardItemRef(x.ID)).Scan(&told)
+		if told == 0 {
+			c.arrive(arrivalAttention, cardItemRef(x.ID), "", fmt.Sprintf("Attend son oui, poids %d : %s", weight, why))
+		}
 		if !x.Turn && weight >= weightBlocksATask { // a turn's card goes with its message (attachTurnCards)
 			c.cardAlone(x, why)
 		}

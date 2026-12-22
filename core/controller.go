@@ -45,7 +45,6 @@ type core struct {
 	intents    *intentStore // what is owed and to remind, in core.db (intentions.go)
 	turn       brainTurn    // the brain's current turn (brain_turn.go)
 	subjectsMu sync.Mutex   // the subjects' writes, one at a time (subjects.go)
-	fluxTurn   fluxTurn     // what its end does in Flux (flux_turn.go)
 
 	nodes *nodestore.Store // the graph's nodes (nodes.go); nil if they could not open
 	steps stepStarts       // the tasks the step engine claimed, started once it lets go of stepMu (node_steps.go)

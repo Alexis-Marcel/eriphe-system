@@ -39,8 +39,6 @@ const (
 	powerKeepsQueue        = "keepsQueue"
 	queueServer            = "eriphe-queue" // its tools, relayed by its device
 
-	conductorKey = "conductor" // kv: "1" once it is on
-
 	// conductorTokens bounds its session: each turn carries all it needs.
 	conductorTokens = 60_000
 
@@ -95,10 +93,10 @@ func init() {
 	assistantTriggers[triggerArrivals] = assistantTrigger{deliver: (*core).deliverArrivals}
 }
 
-// conducts tells whether the conductor works: turned on, with a brain to
-// speak for it.
+// conducts tells whether the conductor works: the workspace is in Flux
+// (espace_mode.go), with a brain to speak for it.
 func (c *core) conducts() bool {
-	return c.store.get(conductorKey) == "1" && c.conf().brain() != nil
+	return c.flux() && c.conf().brain() != nil
 }
 
 // withConductor adds the conductor and the composer (scenes.go) beside the
@@ -174,6 +172,8 @@ func (c *core) unreadArrivals() ([]arrival, error) {
 // deliverArrivals gives the idle conductor all that arrived, in one turn,
 // with the subjects as they are now.
 func (c *core) deliverArrivals(ctx context.Context, a Assistant, t *TaskRow) (bool, error) {
+	c.settleRead()
+	c.subjectsOn() // subjects_view.go
 	c.ideasWanted(time.Now())
 	list, err := c.unreadArrivals()
 	if err != nil || len(list) == 0 {
