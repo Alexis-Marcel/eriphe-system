@@ -134,12 +134,10 @@ type graphNode struct {
 
 // graphAttention is what waits for the user on a node: its heaviest item.
 type graphAttention struct {
-	Weight int    `json:"weight"`        // 1 to 5
-	Why    string `json:"why"`           // one line, the user's language
-	Act    bool   `json:"act,omitempty"` // a card waits for their yes
-	// At: since when; Later: when the user put it off.
-	At    time.Time  `json:"at"`
-	Later *time.Time `json:"later,omitempty"`
+	Weight int       `json:"weight"`        // 1 to 5
+	Why    string    `json:"why"`           // one line, the user's language
+	Act    bool      `json:"act,omitempty"` // a card waits for their yes
+	At     time.Time `json:"at"`            // since when
 }
 
 // graphRow is a node's row.
@@ -168,9 +166,6 @@ func (c *core) graphRowWith(sum nodestore.Summary, f statusFacts) graphNode {
 	g.Glance = c.nodeGlance(sum.ID)
 	if it, ok := f.attention[sum.ID]; ok && sum.Archived.IsZero() {
 		g.Attention = &graphAttention{Weight: it.Weight, Why: it.Why, Act: strings.HasPrefix(it.Ref, refCard+":"), At: it.Time}
-		if !it.Later.IsZero() {
-			g.Attention.Later = &it.Later
-		}
 	}
 	if p, ok := c.progressOf(sum.ID); ok && g.Status == nodeRunning && sum.Archived.IsZero() {
 		g.Line = p.Text
