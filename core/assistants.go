@@ -315,7 +315,7 @@ func mergeAssistants(base *Config, m *Config, d dynamicCatalog) map[string]Assis
 		}
 		out[n] = a
 	}
-	withConductor(out) // conductor.go
+	withConductor(m, out) // conductor.go
 	return out
 }
 
@@ -356,8 +356,8 @@ func (c *Config) assistantTools(a Assistant) []string {
 func (c *Config) checkAssistants() error {
 	conversation := ""
 	names := slices.Sorted(maps.Keys(c.Assistants))
-	slices.SortStableFunc(names, func(a, b string) int { // the conductor runs on the brain's agent: what is wrong is the brain's to say
-		return cmp.Compare(boolInt(a == conductorAssistant), boolInt(b == conductorAssistant))
+	slices.SortStableFunc(names, func(a, b string) int { // those behind the brain run on its agent: what is wrong is its to say, first
+		return cmp.Compare(boolInt(c.Assistants[b].has(triggerConversation)), boolInt(c.Assistants[a].has(triggerConversation)))
 	})
 	for _, n := range names {
 		a := c.Assistants[n]

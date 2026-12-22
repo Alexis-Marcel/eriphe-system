@@ -51,6 +51,7 @@ type assistantRole struct {
 	// HarnessTools are the only harness tools it keeps (Claude Code's
 	// --tools); empty keeps them all.
 	HarnessTools []string
+	Server       string // the name of its own MCP server, relayed by its device to its task alone (serve)
 	NoWebSearch  string // told in its instructions when its harness cannot search the web
 	// Effort is how hard its agent thinks (Claude Code's effort level: low,
 	// medium, high); empty leaves the agent's own.
@@ -83,6 +84,7 @@ type assistantRole struct {
 	// assistant works through its MCP tools.
 	permission func(c *core, ctx context.Context, a Assistant, t *TaskRow) error
 	failing    func(c *core, a Assistant) // its starts keep failing
+	serve      func(c *core) *mcp.Server  // its Server
 	off        func(c *core) bool         // its assistants are stopped, as disabled ones
 }
 
@@ -780,9 +782,9 @@ func (c *core) fetchAssistant(t *TaskRow, spec *deviceTaskSpec) error {
 		// map: loaded upfront, never searched for first.
 		spec.AlwaysLoad = append(spec.AlwaysLoad, selfServer)
 	}
-	if a.isConductor() {
-		spec.Servers = append(spec.Servers, queueServer) // conductor.go
-		spec.AlwaysLoad = append(spec.AlwaysLoad, queueServer)
+	if r.Server != "" {
+		spec.Servers = append(spec.Servers, r.Server)
+		spec.AlwaysLoad = append(spec.AlwaysLoad, r.Server)
 	}
 	return nil
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"slices"
 	"strings"
 	"time"
 
@@ -90,6 +89,7 @@ func init() {
 		Prompt: conductorPrompt, StartPrompt: "Réponds « Prêt. » : ce qui arrive vient ensuite.",
 		HarnessTools: []string{"ToolSearch"}, AllowedTools: []string{"mcp__" + queueServer},
 		Effort: "low", Fresh: true, SessionTokens: conductorTokens,
+		Server: queueServer, serve: (*core).conductorServer,
 		off: func(c *core) bool { return !c.conducts() },
 	}
 	assistantTriggers[triggerArrivals] = assistantTrigger{deliver: (*core).deliverArrivals}
@@ -101,17 +101,22 @@ func (c *core) conducts() bool {
 	return c.store.get(conductorKey) == "1" && c.conf().brain() != nil
 }
 
-// withConductor adds the conductor beside the brain, on its agent and
-// device; the workspace may give it others, as to any assistant.
-func withConductor(all map[string]Assistant) {
-	if a, ok := all[conductorAssistant]; ok && a.Role != "" {
-		return
-	}
+// withConductor adds the conductor and the composer (scenes.go) beside the
+// brain, on its device: the first on its agent, the second on a lighter one.
+func withConductor(m *Config, all map[string]Assistant) {
 	for _, b := range all {
-		if b.has(triggerConversation) && !b.Disabled {
-			all[conductorAssistant] = Assistant{Name: conductorAssistant, Role: assistantRoleConductor, Agent: b.Agent, Device: b.Device}
-			return
+		if !b.has(triggerConversation) || b.Disabled {
+			continue
 		}
+		for _, a := range []Assistant{
+			{Name: conductorAssistant, Role: assistantRoleConductor, Agent: b.Agent, Device: b.Device},
+			{Name: composerAssistant, Role: assistantRoleComposer, Agent: lightAgent(m, b.Agent), Device: b.Device},
+		} {
+			if _, ok := all[a.Name]; !ok {
+				all[a.Name] = a
+			}
+		}
+		return
 	}
 }
 
@@ -472,6 +477,3 @@ func (c *core) conductorServer() *mcp.Server {
 		})
 	return s
 }
-
-// isConductor tells whether an assistant keeps the queue.
-func (a Assistant) isConductor() bool { return slices.Contains(a.powers(), powerKeepsQueue) }
