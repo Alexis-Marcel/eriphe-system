@@ -58,7 +58,7 @@ func TestUserLang(t *testing.T) {
 // A task's and a skill run's voice: the user's language, the code's rules
 // kept whatever it is.
 func TestVoicesInUserLang(t *testing.T) {
-	en, fr := skillVoice("en"), skillVoice("fr")
+	en, fr := skillVoice("en", false), skillVoice("fr", false)
 	if !strings.Contains(en, "in the user's language, English") || strings.Contains(en, "French") ||
 		!strings.Contains(en, "no entry, and nothing is told") || strings.Contains(en, "[brief]") {
 		t.Fatalf("en:\n%s", en)
