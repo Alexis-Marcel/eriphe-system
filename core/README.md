@@ -3781,6 +3781,16 @@ task; an idea weighs 2 at most, comes after what is awaited, and three wait at m
 shown and given nothing until the kv `conductor` is `1` (nothing sets it yet): the brain then hears
 everything, as before.
 
+**Scenes** (`scenes.go`, `composer-prompt.md`): what the user sees of a subject, a Markdown page made
+for it and gone with it, never a node. The third built-in assistant, the composer, makes them: always
+there, on a Sonnet of the brain's account when there is one, it is given all the open subjects without
+a scene in one turn, in their order, with their material and their node's page and images, and writes
+each as soon as it is made (`scene_write`, its own server `eriphe-scenes`). A scene only shows: one
+with an answer or an action (`ask:`, `do:`, `card:`, `on:`) is refused. What is to approve is never in
+it: it names the cards, whose held calls the display shows as they are. A subject whose words changed
+has its scene made again (the one in front keeps what the user sees until then); one whose scene
+failed twice shows what is to show and its material. It is on with the conductor.
+
 **On the graph**: the item lights its node (`graphNode.attention`: weight, why, whether a card
 waits), the halo and the node's size growing with its
 weight, until the user opens the node (`attentionSeen`, from the view the workspace reports); a

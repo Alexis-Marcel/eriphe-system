@@ -21,7 +21,7 @@ func conductorCore(t *testing.T, now time.Time) *core {
 	c, _ := attentionCore(t, now)
 	setBrain(c, &BrainConfig{Agent: "sonnet"})
 	m := *c.conf()
-	withConductor(m.Assistants)
+	withConductor(&m, m.Assistants)
 	c.snap.Store(&m)
 	c.store.set(conductorKey, "1")
 	return c
@@ -46,7 +46,7 @@ func arrivalKinds(t *testing.T, c *core) []string {
 func TestConductorOffByDefault(t *testing.T) {
 	c := brainCore(t, &BrainConfig{})
 	a, ok := c.conf().Assistants[conductorAssistant]
-	if !ok || !a.isConductor() || a.can(powerTalksToUser) || a.can(powerReceivesConversation) || a.can(powerLaunchesTasks) {
+	if !ok || !a.can(powerKeepsQueue) || a.can(powerTalksToUser) || a.can(powerReceivesConversation) || a.can(powerLaunchesTasks) {
 		t.Fatalf("conductor %+v", a)
 	}
 	c.arrive(arrivalEvent, "", "", "something")
